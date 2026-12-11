@@ -1,0 +1,216 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { YouTubeAdapter } from "@/lib/player/youtube-adapter";
+import {
+  loadYouTubeApi,
+  youtubeError,
+  type YouTubeApi,
+  type YouTubeOptions,
+} from "@/lib/player/youtube-api";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+function setup() {
+  const host = { replaceChildren: vi.fn() } as unknown as HTMLElement;
+  vi.stubGlobal("document", {
+    createElement: () => ({}),
+    visibilityState: "visible",
+  });
+  vi.stubGlobal("window", { location: { origin: "https://doomovie.example" } });
+  let intersection: IntersectionObserverCallback;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: IntersectionObserverCallback) {
+        intersection = callback;
+      }
+      observe() {}
+      disconnect = vi.fn();
+    },
+  );
+  let options: YouTubeOptions;
+  class Player {
+    state = -1;
+    cueVideoById = vi.fn(() => {
+      this.state = 5;
+      options.events.onStateChange({ data: 5, target: this });
+    });
+    playVideo = vi.fn(() => {
+      this.state = 1;
+      options.events.onStateChange({ data: 1, target: this });
+    });
+    pauseVideo = vi.fn(() => {
+      this.state = 2;
+    });
+    seekTo = vi.fn();
+    getPlayerState = () => this.state;
+    getCurrentTime = () => 12;
+    getDuration = () => 120;
+    getPlaybackRate = () => 1;
+    getIframe = () => ({}) as HTMLIFrameElement;
+    destroy = vi.fn();
+    constructor(_element: HTMLElement, config: YouTubeOptions) {
+      options = config;
+      instances.push(this);
+    }
+  }
+  const instances: Player[] = [];
+  const api: YouTubeApi = { Player };
+  const abort = new AbortController();
+  const action = {
+    token: 1,
+    signal: abort.signal,
+    isCurrent: () => !abort.signal.aborted,
+  };
+  const loader = vi.fn(async () => api);
+  const adapter = new YouTubeAdapter(host, vi.fn(), loader);
+  return {
+    adapter,
+    action,
+    abort,
+    instances,
+    api,
+    loader,
+    options: () => options,
+    ready: async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      options.events.onReady({ target: instances[0]! });
+    },
+    visible: () =>
+      intersection(
+        [{ intersectionRatio: 1 } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+  };
+}
+describe("YouTube official API adapter", () => {
+  it("cues without autoplay, exposes capabilities, gates visibility, seeks and destroys", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    expect(h.options().playerVars).toEqual({
+      controls: 1,
+      autoplay: 0,
+      playsinline: 1,
+      origin: "https://doomovie.example",
+    });
+    expect(h.adapter.capabilities.playbackRate).toBe(false);
+    expect(h.adapter.snapshot()).toMatchObject({
+      ready: true,
+      duration: 120,
+      position: 12,
+    });
+    await h.adapter.play(h.action);
+    expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
+    h.visible();
+    await h.adapter.play(h.action);
+    expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
+    await h.adapter.pause(h.action);
+    await h.adapter.seek(10, h.action);
+    expect(h.instances[0]!.seekTo).toHaveBeenCalledWith(10, true);
+    h.adapter.dispose();
+    expect(h.instances[0]!.destroy).toHaveBeenCalledOnce();
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+  it("rejects blocked autoplay until an actual playing event, without muting", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.options().events.onAutoplayBlocked();
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "NotAllowedError",
+    });
+    h.options().events.onStateChange({ data: 1, target: h.instances[0]! });
+    await expect(h.adapter.play(h.action)).resolves.toBeUndefined();
+    h.adapter.dispose();
+  });
+  it.each([100, 101, 150, 153, 2, 5])(
+    "reports actionable official error %s",
+    async (code) => {
+      const h = setup();
+      const load = h.adapter.load(
+        { provider: "youtube", ref: "abcdefghijk" },
+        h.action,
+      );
+      await h.ready();
+      await load;
+      h.options().events.onError({ data: code });
+      expect(h.adapter.failure()).toBe(youtubeError(code));
+      expect(h.adapter.snapshot().ready).toBe(false);
+      h.adapter.dispose();
+    },
+  );
+  it("cancels before shared script completion and never constructs a stale player", async () => {
+    const h = setup();
+    let release!: (api: YouTubeApi) => void;
+    const adapter = new YouTubeAdapter(
+      { replaceChildren: vi.fn() } as unknown as HTMLElement,
+      undefined,
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const load = adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    h.abort.abort();
+    await expect(load).rejects.toMatchObject({ name: "AbortError" });
+    release(h.api);
+    await Promise.resolve();
+    expect(h.instances).toHaveLength(0);
+    adapter.dispose();
+  });
+  it("times out an unready player and destroys its iframe", async () => {
+    vi.useFakeTimers();
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    const assertion = expect(load).rejects.toThrow("YouTube ยังไม่พร้อม");
+    await vi.advanceTimersByTimeAsync(15_000);
+    await assertion;
+    expect(h.instances[0]!.destroy).toHaveBeenCalledOnce();
+    h.adapter.dispose();
+  });
+  it("shares one lazy official script and restores an existing callback", async () => {
+    const previous = vi.fn();
+    const appendChild = vi.fn();
+    const script = {
+      dataset: {},
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal("document", {
+      createElement: () => script,
+      head: { appendChild },
+    });
+    vi.stubGlobal("window", { onYouTubeIframeAPIReady: previous });
+    const first = loadYouTubeApi();
+    const second = loadYouTubeApi();
+    expect(first).toBe(second);
+    expect(appendChild).toHaveBeenCalledOnce();
+    expect(script).toMatchObject({ src: "https://www.youtube.com/iframe_api" });
+    const api = { Player: class {} } as unknown as YouTubeApi;
+    window.YT = api;
+    window.onYouTubeIframeAPIReady?.();
+    await expect(first).resolves.toBe(api);
+    expect(previous).toHaveBeenCalledOnce();
+    expect(window.onYouTubeIframeAPIReady).toBe(previous);
+  });
+});

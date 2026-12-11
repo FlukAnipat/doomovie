@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Film, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useHtml5Player } from "@/hooks/use-html5-player";
+import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
 import { playbackStateSchema } from "@/lib/player/state";
 import type { Room } from "@/lib/room/realtime-model";
 import styles from "./live-room.module.css";
 import { PlaybackControls } from "./playback-controls";
 import { togglePlayerFullscreen } from "@/lib/player/fullscreen";
+import { YouTubeDisclosure } from "@/components/video-source/youtube-consent";
 export function LivePlayer({
   room,
   self,
@@ -23,19 +24,26 @@ export function LivePlayer({
   onReadiness: (ready: boolean) => void;
   onRefresh: () => void;
 }) {
-  const { video: videoRef, ...player } = useHtml5Player(
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [youtubeConsent, setYoutubeConsent] = useState(false);
+  const {
+    video: videoRef,
+    youtube: youtubeRef,
+    ...player
+  } = useRoomPlayer(
     room,
     self,
     connected,
     onReadiness,
     onRefresh,
+    youtubeConsent,
+    sourceOpen,
   );
   const parsed = playbackStateSchema.safeParse(room.state);
   const canonical = player.playback ?? (parsed.success ? parsed.data : null);
   const source = canonical?.source;
   const canControl =
     connected && (!room.host_only_control || room.host_id === self);
-  const [sourceOpen, setSourceOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -66,8 +74,9 @@ export function LivePlayer({
     }
   }
   const html5 = source?.provider === "html5";
+  const isYouTube = source?.provider === "youtube";
   const ready =
-    html5 &&
+    (html5 || isYouTube) &&
     !player.chatOnly &&
     player.sync.status !== "loading" &&
     player.mediaReady;
@@ -83,10 +92,10 @@ export function LivePlayer({
     error: "ซิงก์ไม่สำเร็จ",
   }[player.sync.status];
   return (
-    <section className={styles.player} aria-label="เครื่องเล่น HTML5">
+    <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
       <div
         ref={stage}
-        className={`${styles.stage} ${styles.videoStage}`}
+        className={`${styles.stage} ${styles.videoStage} ${isYouTube && !player.chatOnly && youtubeConsent ? styles.youtubeStage : ""}`}
         data-testid="live-room-stage"
       >
         <video
@@ -102,7 +111,17 @@ export function LivePlayer({
         >
           <track kind="captions" label="คำบรรยาย" srcLang="th" />
         </video>
-        {(!source || !html5 || player.chatOnly) && (
+        <div
+          ref={youtubeRef}
+          className={styles.youtubeFrame}
+          hidden={
+            !isYouTube || player.chatOnly || !youtubeConsent || sourceOpen
+          }
+        />
+        {(!source ||
+          (!html5 && !isYouTube) ||
+          player.chatOnly ||
+          (isYouTube && !youtubeConsent)) && (
           <div className={styles.stageContent}>
             <span className={styles.stageIcon}>
               <Film size={32} aria-hidden="true" />
@@ -110,14 +129,18 @@ export function LivePlayer({
             <h2>
               {!source
                 ? "ห้องพร้อมแล้ว"
-                : player.chatOnly
-                  ? "อยู่คุยด้วยกันได้เสมอ"
-                  : "แหล่งนี้ยังไม่เปิดใช้งาน"}
+                : isYouTube && !youtubeConsent
+                  ? "อนุญาต YouTube ก่อนเริ่มรับชม"
+                  : player.chatOnly
+                    ? "อยู่คุยด้วยกันได้เสมอ"
+                    : "แหล่งนี้ยังไม่เปิดใช้งาน"}
             </h2>
             <p>
               {!source
                 ? "เพิ่มลิงก์วิดีโอที่มีสิทธิ์ใช้งาน แล้วเริ่มดูด้วยกัน"
-                : "เลือกวิดีโอ HTML5 หรือคุยในแชทระหว่างรอ"}
+                : isYouTube && !youtubeConsent
+                  ? "อ่านข้อมูลด้านล่างแล้วเลือกเชื่อมต่อในเครื่องนี้"
+                  : "เลือกวิดีโอหรือคุยในแชทระหว่างรอ"}
             </p>
           </div>
         )}
@@ -173,6 +196,62 @@ export function LivePlayer({
           />
         )}
       </div>
+      {isYouTube && (
+        <div className={styles.youtubeDisclosure}>
+          <YouTubeDisclosure />
+          {!youtubeConsent && (
+            <Button onClick={() => setYoutubeConsent(true)}>
+              ยอมรับนโยบายและเชื่อมต่อ YouTube
+            </Button>
+          )}
+          {youtubeConsent && (
+            <p className="small muted">
+              ใช้ปุ่มของ YouTube สำหรับเสียง/เต็มจอ · ปุ่มทั้งห้องอยู่ด้านล่าง ไม่ทับตัวเล่น ·
+              หากเบราว์เซอร์บล็อก ให้แตะเล่นที่ YouTube
+            </p>
+          )}
+          {youtubeConsent && (
+            <Button variant="ghost" onClick={() => setYoutubeConsent(false)}>
+              หยุดเชื่อมต่อ YouTube
+            </Button>
+          )}
+        </div>
+      )}
+      {isYouTube && youtubeConsent && !player.chatOnly && (
+        <div className={styles.youtubeRoomControls}>
+          <h3>ควบคุม YouTube ทั้งห้อง</h3>
+          <PlaybackControls
+            key={source.ref}
+            playing={canonical?.status === "playing"}
+            position={player.position}
+            duration={player.duration}
+            canControl={canControl}
+            ready={ready}
+            busy={player.busy}
+            muted={false}
+            fullscreen={false}
+            youtube
+            onToggle={() => {
+              void player.command(
+                canonical?.status === "playing" ? "paused" : "playing",
+                player.position,
+                undefined,
+                source.ref,
+              );
+            }}
+            onSeek={(position) =>
+              player.command(
+                canonical?.status ?? "paused",
+                position,
+                undefined,
+                source.ref,
+              )
+            }
+            onMute={() => {}}
+            onFullscreen={() => {}}
+          />
+        </div>
+      )}
       {localNotice && (
         <p className="small muted" role="status">
           {localNotice}
@@ -224,7 +303,10 @@ export function LivePlayer({
         open={sourceOpen}
         onOpenChange={setSourceOpen}
         canLoad={canControl && !player.busy}
-        onLoad={(source) => player.command("paused", 0, source)}
+        onLoad={(source, startAt) => {
+          if (source.provider === "youtube") setYoutubeConsent(true);
+          return player.command("paused", startAt ?? 0, source);
+        }}
       />
     </section>
   );

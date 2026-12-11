@@ -36,6 +36,7 @@ export function PlaybackControls({
   onSeek,
   onMute,
   onFullscreen,
+  youtube = false,
 }: {
   playing: boolean;
   position: number;
@@ -45,6 +46,7 @@ export function PlaybackControls({
   busy: boolean;
   muted: boolean;
   fullscreen: boolean;
+  youtube?: boolean;
   onToggle: () => void;
   onSeek: (position: number) => Promise<boolean>;
   onMute: () => void;
@@ -151,19 +153,21 @@ export function PlaybackControls({
             <Play fill="currentColor" aria-hidden="true" />
           )}
         </Button>
-        <Button
-          className={styles.mediaButton}
-          variant="ghost"
-          size="icon"
-          aria-label={muted ? "เปิดเสียง" : "ปิดเสียง"}
-          onClick={onMute}
-        >
-          {muted ? (
-            <VolumeX aria-hidden="true" />
-          ) : (
-            <Volume2 aria-hidden="true" />
-          )}
-        </Button>
+        {!youtube && (
+          <Button
+            className={styles.mediaButton}
+            variant="ghost"
+            size="icon"
+            aria-label={muted ? "เปิดเสียง" : "ปิดเสียง"}
+            onClick={onMute}
+          >
+            {muted ? (
+              <VolumeX aria-hidden="true" />
+            ) : (
+              <Volume2 aria-hidden="true" />
+            )}
+          </Button>
+        )}
         <span className={styles.playbackTime}>
           {playbackTime(draft ?? position)}
           <span> / {playbackTime(duration)}</span>
@@ -172,19 +176,21 @@ export function PlaybackControls({
         {!canControl && (
           <span className={styles.controlRole}>เจ้าของห้องควบคุม</span>
         )}
-        <Button
-          className={styles.mediaButton}
-          variant="ghost"
-          size="icon"
-          aria-label={fullscreen ? "ออกจากเต็มจอ" : "เต็มจอ"}
-          onClick={onFullscreen}
-        >
-          {fullscreen ? (
-            <Minimize aria-hidden="true" />
-          ) : (
-            <Maximize aria-hidden="true" />
-          )}
-        </Button>
+        {!youtube && (
+          <Button
+            className={styles.mediaButton}
+            variant="ghost"
+            size="icon"
+            aria-label={fullscreen ? "ออกจากเต็มจอ" : "เต็มจอ"}
+            onClick={onFullscreen}
+          >
+            {fullscreen ? (
+              <Minimize aria-hidden="true" />
+            ) : (
+              <Maximize aria-hidden="true" />
+            )}
+          </Button>
+        )}
       </div>
     </div>
   );

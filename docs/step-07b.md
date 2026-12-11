@@ -1,0 +1,99 @@
+# Step 7b — official YouTube playback
+
+## Scope
+
+Added the official YouTube IFrame API adapter and switched the live hook to
+`use-room-player.ts`. `RoomAdapter` selects one active HTML5/YouTube adapter;
+the existing canonical revision, server clock, capability-based sync, CAS RPCs,
+host-only authorization and readiness remain authoritative. No SQL, dependency,
+environment, CSP, Netflix or HLS changes.
+
+The source contract remains `{ provider, ref, title? }`; YouTube `ref` is only
+the validated eleven-character video ID. Classifier timestamps are applied
+as a second checked, paused playback revision after source admission. If another
+controller changes the room between those RPCs, the timestamp is not forced
+over their change. Source admission and timestamp are not atomic.
+
+## Official documentation reviewed
+
+- https://developers.google.com/youtube/iframe_api_reference
+- https://developers.google.com/youtube/terms/developer-policies
+- https://developers.google.com/youtube/terms/required-minimum-functionality
+
+The official script is lazy and shared, with a 15-second deadline and retry on
+script failure. The iframe retains native controls, branding, links and ads.
+`origin` is the actual browser origin; `playsinline=1`, `controls=1`,
+`autoplay=0`. No deprecated branding-suppression flags, API keys, OAuth,
+download endpoints, scraping, hidden URL extraction or proxy.
+
+## Consent and UI
+
+Recognizing a YouTube URL never contacts YouTube. Rights confirmation and
+explicit acceptance of the linked doomovie/YouTube terms and privacy disclosure
+are required before creating a preview. The sender must **actually play** the
+preview before loading the source into the room. Edits, menu/rights/consent
+changes or closing destroy that preview and invalidate admission.
+
+Every viewer grants consent locally; it is not read from room Presence, stored
+in localStorage or granted by the host. Consent lasts only in this mounted room.
+Withdrawing consent, chat-only, disconnection or unmount unloads the iframe.
+Opening the source modal suspends the old room media before previewing another.
+The shared API script may remain loaded; no player is kept playing in the
+background. Hidden documents pause YouTube; programmatic play requires more
+than half the frame to be visible. The preview also pauses on page hiding.
+
+Room-wide controls are **below**, never over, the iframe. Native YouTube controls
+remain available even for guests; they affect local playback only, never publish
+canonical commands. The next sync correction returns local drift to room state.
+Audio/fullscreen use YouTube's own controls, with no duplicate custom overlays.
+The iframe has a minimum 200×200 viewport.
+
+Autoplay blocks never cause silent muting or an RPC. Users can press play inside
+YouTube to unlock locally. The adapter has no playback-rate capability; it uses
+normal play/pause/seek correction only. Official errors 2/5/100/101/150/153 have
+actionable Thai guidance, including embedding disabled and missing referrer
+identity. A viewer failure leaves chat and other viewers independent.
+
+## Limitations / public-release gate
+
+Buffering, browser policies, region/account restrictions and independently
+served ads can make viewers diverge. We do not inspect, conceal or bypass ads
+or restrictions; no frame-perfect or ad-aware synchronization is claimed. The
+public API does not provide a reliable advertisement-identification signal.
+Provider behavior and policy compliance need actual-provider acceptance before
+public release; mocked tests cannot certify them.
+
+`/privacy` and `/terms` disclose the current development behavior and link to
+YouTube Terms/Google Privacy. They explicitly mark retention/deletion policy,
+operator contact and legal/public-launch review as unfinished. These pages are
+not a claim that legal review or all production policy obligations are complete.
+No API activity is used to collect YouTube account data.
+
+## Verification
+
+Unit tests cover official parameters, lazy single script, existing callback,
+playback visibility, error codes, blocked autoplay, cancellation before script
+completion, unready-player timeout and destruction. Browser tests intercept the
+official script with an original local API double and iframe HTML: consent
+before any request, actual preview playing, timestamp, host controls, guest
+read-only behavior, minimum frame size, controls outside the image, withdrawal
+and chat-only cleanup.
+
+No external YouTube video, hosted mutation, Safari/iOS device or cross-device
+session was tested automatically. For user acceptance: choose a video you have
+rights to share and that permits embedding; play its preview, load it, have a
+second member consent, and test play/pause/seek, source switching, autoplay,
+fullscreen and unavailable/embedding-disabled videos. No SQL setup rerun.
+
+Final local verification:
+
+- `pnpm typecheck`, `pnpm lint` (zero warnings), `pnpm build`: passed.
+- `pnpm test`: 236 tests in 19 files passed.
+- `pnpm exec playwright test`: 34 desktop/mobile Chromium tests passed, including
+  observed adapter play/pause/seek in the second viewer, not just canonical labels.
+- Desktop/mobile source/player screenshots reviewed; browser geometry assertions
+  verify a minimum 200×200 iframe and room controls below the image.
+
+The first browser rerun caught an old test selector assuming a single checkbox.
+It now selects rights consent by accessible name; all native-media regressions
+remain intact. No automatic real-provider acceptance was performed.

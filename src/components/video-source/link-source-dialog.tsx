@@ -16,6 +16,8 @@ import { sourceMessages } from "@/lib/source/messages";
 import { probeVideo } from "@/lib/source/probe";
 import { directVideoUrl } from "@/lib/player/html5-source";
 import type { Source } from "@/lib/player/types";
+import { YouTubeDisclosure } from "./youtube-consent";
+import { YouTubePreview } from "./youtube-preview";
 
 const menus = [
   {
@@ -28,7 +30,7 @@ const menus = [
     value: "youtube",
     label: "YouTube",
     icon: SquarePlay,
-    help: "ใช้ลิงก์ watch, youtu.be, embed หรือ shorts · ตัวเล่นจริงจะเพิ่มใน Step 7b",
+    help: "ใช้ลิงก์ watch, youtu.be, embed หรือ shorts · เล่นผ่านตัวเล่นทางการของ YouTube",
   },
   {
     value: "external",
@@ -61,13 +63,21 @@ function SourcePicker({
 }: {
   demo: boolean;
   canLoad: boolean;
-  onLoad: (source: Source) => Promise<boolean>;
+  onLoad: (source: Source, startAt?: number) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [menu, setMenu] = useState("url");
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [rights, setRights] = useState(false);
+  const [youtubeConsent, setYoutubeConsent] = useState(false);
+  const previewEpoch = useRef(0);
+  const [preview, setPreview] = useState<{
+    videoId: string;
+    startAt?: number;
+    key: number;
+  } | null>(null);
+  const [playable, setPlayable] = useState(false);
   const [result, setResult] = useState<{
     label: string;
     source: Source | null;
@@ -85,12 +95,15 @@ function SourcePicker({
     [],
   );
   function invalidate() {
+    previewEpoch.current++;
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
     setResult(null);
     setError("");
     setInfo("");
+    setPreview(null);
+    setPlayable(false);
   }
   async function check() {
     invalidate();
@@ -110,13 +123,21 @@ function SourcePicker({
     }
     if (link.kind === "youtube") {
       setInfo(
-        `ตรวจพบ YouTube${link.startAt === undefined ? "" : ` · เริ่มที่ ${link.startAt} วินาที`} · ${demo ? "ตัวอย่าง UI เท่านั้น" : "รอเปิดใช้งานใน Step 7b"}`,
+        `ตรวจพบ YouTube${link.startAt === undefined ? "" : ` · เริ่มที่ ${link.startAt} วินาที`} · ${demo ? "ตัวอย่าง UI เท่านั้น" : "กดเล่นตัวอย่างก่อนโหลดเข้าห้อง"}`,
       );
       if (demo)
         setResult({
           label: "YouTube · ตัวอย่าง",
           source: { provider: "youtube", ref: link.videoId },
         });
+      else if (!youtubeConsent) setError("ยอมรับนโยบาย YouTube ก่อนเปิดตัวอย่าง");
+      else {
+        setPreview({ ...link, key: previewEpoch.current });
+        setResult({
+          label: "YouTube",
+          source: { provider: "youtube", ref: link.videoId },
+        });
+      }
       return;
     }
     if (link.kind === "external") {
@@ -229,14 +250,23 @@ function SourcePicker({
             setError("กดตรวจลิงก์ให้ผ่านก่อนโหลดเข้าห้อง");
             return;
           }
+          if (
+            !demo &&
+            source.provider === "youtube" &&
+            (!youtubeConsent || !playable)
+          )
+            return;
           const request = new AbortController();
           pending.current = request;
           setBusy(true);
           try {
-            const applied = await onLoad({
-              ...source,
-              ...(title.trim() ? { title: title.trim() } : {}),
-            });
+            const applied = await onLoad(
+              {
+                ...source,
+                ...(title.trim() ? { title: title.trim() } : {}),
+              },
+              preview?.startAt,
+            );
             if (request.signal.aborted) return;
             if (applied) onClose();
             else setError("บันทึกไม่สำเร็จ ตรวจสอบสถานะห้องและสิทธิ์ก่อนลองอีกครั้ง");
@@ -309,6 +339,24 @@ function SourcePicker({
             ? "ห้องจำลอง: ไม่ probe ไม่ส่งลิงก์ไปต้นทาง"
             : "การตรวจลิงก์ติดต่อโฮสต์จากเบราว์เซอร์ของคุณโดยตรง ผู้ให้บริการอาจเห็น IP · ไม่ scrape หรือ proxy"}
         </p>
+        {!demo &&
+          menu !== "upload" &&
+          (menu === "youtube" || classify(url).kind === "youtube") && (
+            <>
+              <YouTubeDisclosure />
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={youtubeConsent}
+                  onChange={(event) => {
+                    invalidate();
+                    setYoutubeConsent(event.target.checked);
+                  }}
+                />
+                ฉันยอมรับเงื่อนไขและอนุญาตการเชื่อมต่อ YouTube เมื่อตรวจพบลิงก์ YouTube
+              </label>
+            </>
+          )}
         {menu !== "upload" && (
           <Button
             type="button"
@@ -325,6 +373,13 @@ function SourcePicker({
           {result && <p>ตรวจพบ: {result.label}</p>}
           {info && <p className="small muted">{info}</p>}
         </div>
+        {preview && (
+          <YouTubePreview
+            key={preview.key}
+            videoId={preview.videoId}
+            onPlayable={setPlayable}
+          />
+        )}
         {error && (
           <p className="error-text" role="alert">
             {error}
@@ -336,6 +391,7 @@ function SourcePicker({
             busy ||
             !canLoad ||
             !rights ||
+            (!demo && result?.source?.provider === "youtube" && !playable) ||
             (menu === "upload" ? !demo || !file : !result?.source)
           }
         >
@@ -355,7 +411,7 @@ export function LinkSourceDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onLoad: (source: Source) => Promise<boolean>;
+  onLoad: (source: Source, startAt?: number) => Promise<boolean>;
   canLoad?: boolean;
   demo?: boolean;
 }) {

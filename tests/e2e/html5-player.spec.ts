@@ -253,7 +253,9 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   await dialog.getByRole("button", { name: "ตรวจลิงก์" }).click();
   await expect(dialog.getByRole("alert")).toContainText("ยืนยัน");
   expect(sourceWrites).toBe(0);
-  await dialog.getByRole("checkbox").check();
+  await dialog
+    .getByRole("checkbox", { name: "ฉันมีสิทธิ์ใช้งานและแชร์วิดีโอนี้กับสมาชิกในห้อง" })
+    .check();
   const link = dialog.getByLabel("วางลิงก์วิดีโอ");
   const check = dialog.getByRole("button", { name: "ตรวจลิงก์", exact: true });
   const load = dialog.getByRole("button", { name: "โหลดเข้าห้อง", exact: true });

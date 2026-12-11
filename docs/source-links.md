@@ -73,6 +73,10 @@ specific 403/404/CORS cause without supporting error information.
 
 ## UI and adapter availability
 
+This section records the initial classifier increment (`152edd6`). YouTube is
+now implemented separately in Step 7b; see `docs/step-07b.md` for current
+admission/consent and playback behavior. Netflix/HLS remain pending.
+
 Shared `LinkSourceDialog` is used by live and demo rooms:
 
 - Menus: Other links / YouTube / Netflix / Upload.

@@ -28,6 +28,7 @@ export type PlayerAction = {
 
 export interface PlayerAdapter {
   readonly provider: "html5" | "youtube";
+  supports?: (provider: Source["provider"]) => boolean;
   readonly capabilities: PlayerCapabilities;
   snapshot: () => PlayerSnapshot;
   load: (source: Source, action: PlayerAction) => Promise<void>;

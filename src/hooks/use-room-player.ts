@@ -13,11 +13,17 @@ import {
 } from "@/lib/room/playback-rpc";
 import type { Room } from "@/lib/room/realtime-model";
 import type { Source } from "@/lib/player/types";
-import { sameSource, type PlaybackState } from "@/lib/player/state";
+import {
+  playbackStateSchema,
+  sameSource,
+  type PlaybackState,
+} from "@/lib/player/state";
+import { RoomAdapter } from "@/lib/player/room-adapter";
+import { YouTubeAdapter } from "@/lib/player/youtube-adapter";
 
 type Runtime = {
   engine: SyncEngine;
-  adapter: Html5Adapter;
+  adapter: RoomAdapter;
   stop: AbortController;
   calibrate: (reset?: boolean) => Promise<void>;
 };
@@ -27,20 +33,26 @@ const initial: SyncView = {
   drift: 0,
   message: "",
 };
-export function useHtml5Player(
+export function useRoomPlayer(
   room: Room,
   self: string,
   connected: boolean,
   onReadiness: (ready: boolean) => void,
   onRefresh: () => void,
+  youtubeConsent: boolean,
+  suspended: boolean,
 ) {
   const video = useRef<HTMLVideoElement>(null);
+  const youtube = useRef<HTMLDivElement>(null);
   const runtime = useRef<Runtime | null>(null);
   const context = useRef({ room, self, connected });
   const [sync, setSync] = useState(initial);
   const [playback, setPlayback] = useState<PlaybackState | null>(null);
   const [chatOnly, setChatOnly] = useState(false);
-  const mode = useRef(false);
+  const access = useRef({ youtubeConsent, suspended, chatOnly });
+  useEffect(() => {
+    access.current = { youtubeConsent, suspended, chatOnly };
+  }, [youtubeConsent, suspended, chatOnly]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState(0);
@@ -55,17 +67,30 @@ export function useHtml5Player(
 
   useEffect(() => {
     const element = video.current;
-    if (!element) return;
+    const youtubeHost = youtube.current;
+    if (!element || !youtubeHost) return;
     const client = getBrowserClient();
     const clock = new ServerClock();
     const stop = new AbortController();
     let failedMedia = false;
     let loading = false;
-    const adapter = new Html5Adapter(
+    const html5 = new Html5Adapter(
       element,
       (source, signal) => resolveHtml5Source(client, source, roomId, signal),
       () => engine.reload(),
     );
+    const youtubeAdapter = new YouTubeAdapter(youtubeHost, () => {
+      if (stop.signal.aborted) return;
+      const failure = youtubeAdapter.failure();
+      if (failure) {
+        failedMedia = true;
+        setError(failure);
+        onReadiness(false);
+        engine.setCanPlay(false);
+      } else if (youtubeAdapter.snapshot().playing) engine.retryAfterGesture();
+      update();
+    });
+    const adapter = new RoomAdapter(html5, youtubeAdapter);
     const engine = new SyncEngine(
       adapter,
       () => clock.read(),
@@ -138,6 +163,14 @@ export function useHtml5Player(
       if (document.visibilityState === "visible") {
         void sample(true);
         engine.tick();
+      } else if (engine.canonical()?.source?.provider === "youtube") {
+        void youtubeAdapter
+          .pause({
+            token: 0,
+            signal: stop.signal,
+            isCurrent: () => !stop.signal.aborted,
+          })
+          .catch(() => {});
       }
     };
     document.addEventListener("visibilitychange", visible);
@@ -149,6 +182,14 @@ export function useHtml5Player(
       void sample();
     }, 60_000);
     engine.setConnected(context.current.connected);
+    const first = playbackStateSchema.safeParse(context.current.room.state);
+    engine.setCanPlay(
+      !access.current.chatOnly &&
+        !access.current.suspended &&
+        (first.success && first.data.source?.provider === "youtube"
+          ? access.current.youtubeConsent
+          : true),
+    );
     engine.accept(context.current.room.state);
     void sample();
     return () => {
@@ -184,21 +225,50 @@ export function useHtml5Player(
   useEffect(() => {
     const engine = runtime.current?.engine;
     if (!engine) return;
-    const previous = engine.canonical()?.source ?? null;
+    const before = engine.canonical();
+    const previous = before?.source ?? null;
+    const next = playbackStateSchema.safeParse(room.state);
+    if (
+      next.success &&
+      (!before || next.data.rev > before.rev) &&
+      !sameSource(previous, next.data.source)
+    ) {
+      engine.setCanPlay(
+        !access.current.chatOnly &&
+          !access.current.suspended &&
+          (next.data.source?.provider === "youtube"
+            ? access.current.youtubeConsent
+            : true),
+      );
+    }
     const accepted = engine.accept(room.state);
     if (
       accepted === "accepted" &&
       !sameSource(previous, engine.canonical()?.source ?? null)
     ) {
       setError("");
-      engine.setCanPlay(!mode.current);
     }
   }, [room.state]);
   useEffect(() => {
-    mode.current = chatOnly;
-    runtime.current?.engine.setCanPlay(!chatOnly);
-    if (chatOnly) onReadiness(false);
-  }, [chatOnly, onReadiness]);
+    const accepted = runtime.current?.engine.canonical();
+    runtime.current?.engine.setCanPlay(
+      !chatOnly &&
+        !suspended &&
+        (accepted?.source?.provider !== "youtube" || youtubeConsent),
+    );
+    if (
+      chatOnly ||
+      suspended ||
+      (accepted?.source?.provider === "youtube" && !youtubeConsent)
+    )
+      onReadiness(false);
+  }, [
+    chatOnly,
+    suspended,
+    youtubeConsent,
+    onReadiness,
+    playback?.source?.provider,
+  ]);
 
   async function command(
     status: "playing" | "paused",
@@ -249,9 +319,35 @@ export function useHtml5Player(
             signal,
           );
       if (instance.stop.signal.aborted) return false;
-      if (source) instance.engine.setCanPlay(!mode.current);
-      instance.engine.accept(result.state);
+      const acceptResult = (state: PlaybackState) => {
+        const current = instance.engine.canonical();
+        const effective = current && current.rev >= state.rev ? current : state;
+        instance.engine.setCanPlay(
+          !access.current.chatOnly &&
+            !access.current.suspended &&
+            (effective.source?.provider !== "youtube" ||
+              access.current.youtubeConsent),
+        );
+        instance.engine.accept(state);
+      };
+      acceptResult(result.state);
       if (!result.applied) setError("สถานะห้องเปลี่ยนแล้ว กรุณาตรวจสอบและสั่งใหม่");
+      if (source?.provider === "youtube" && at > 0 && result.applied) {
+        const initial = await commitPlayback(
+          getBrowserClient(),
+          {
+            roomId,
+            expectedRev: result.state.rev,
+            status: "paused",
+            position: at,
+          },
+          signal,
+        );
+        if (instance.stop.signal.aborted) return false;
+        acceptResult(initial.state);
+        if (!initial.applied)
+          setError("ห้องเปลี่ยนสถานะก่อนตั้งเวลาเริ่ม ตรวจสอบเวลาก่อนเล่น");
+      }
       return result.applied;
     } catch (cause) {
       if (!instance.stop.signal.aborted)
@@ -289,12 +385,18 @@ export function useHtml5Player(
   }
   function retry() {
     setError("");
-    runtime.current?.engine.setCanPlay(!chatOnly);
+    runtime.current?.engine.setCanPlay(
+      !chatOnly &&
+        !suspended &&
+        (runtime.current.engine.canonical()?.source?.provider !== "youtube" ||
+          youtubeConsent),
+    );
     runtime.current?.engine.reload();
     onRefresh();
   }
   return {
     video,
+    youtube,
     sync,
     playback,
     chatOnly,

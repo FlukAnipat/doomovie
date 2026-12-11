@@ -147,7 +147,10 @@ export class SyncEngine {
       !state ||
       !state.source ||
       state.source.provider === "external" ||
-      state.source.provider !== this.adapter.provider
+      !(
+        this.adapter.supports?.(state.source.provider) ??
+        state.source.provider === this.adapter.provider
+      )
     ) {
       await this.clear(action);
       if (action.isCurrent()) this.report(state?.source ? "chat-only" : "idle");

@@ -729,3 +729,34 @@
     padding-inline: 16px;
   }
 }
+.youtubeFrame {
+  width: 100%;
+  min-width: 200px;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+}
+.youtubeFrame[hidden] {
+  display: none;
+}
+.youtubeFrame iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  display: block;
+  border: 0;
+}
+.youtubeStage {
+  display: block;
+  height: auto;
+  min-height: 200px;
+  aspect-ratio: auto;
+  padding: 0;
+}
+.youtubeDisclosure,
+.youtubeRoomControls {
+  padding: 1rem;
+}
+.youtubeRoomControls .playbackControls {
+  position: static;
+  background: transparent;
+}

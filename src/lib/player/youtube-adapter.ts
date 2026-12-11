@@ -1,0 +1,228 @@
+import type { PlayerAction, PlayerAdapter, Source } from "./types";
+import {
+  loadYouTubeApi,
+  youtubeError,
+  type YouTubeApi,
+  type YouTubePlayer,
+} from "./youtube-api";
+
+function abortError() {
+  return new DOMException("ยกเลิก YouTube แล้ว", "AbortError");
+}
+export class YouTubeAdapter implements PlayerAdapter {
+  readonly provider = "youtube" as const;
+  readonly capabilities = {
+    play: true,
+    pause: true,
+    seek: true,
+    playbackRate: false,
+  };
+  private player: YouTubePlayer | null = null;
+  private disposed = false;
+  private generation = 0;
+  private pendingCancel: (() => void) | null = null;
+  private error = "";
+  private autoplayBlocked = false;
+  private visible = false;
+  private apiReady = false;
+  private observer: IntersectionObserver | null = null;
+  constructor(
+    private host: HTMLElement,
+    private onChange: () => void = () => {},
+    private apiLoader: () => Promise<YouTubeApi> = loadYouTubeApi,
+  ) {}
+
+  snapshot() {
+    const player = this.apiReady ? this.player : null;
+    const state = player?.getPlayerState() ?? -1;
+    const duration = player?.getDuration() ?? 0;
+    return {
+      ready: Boolean(player && !this.error && [0, 1, 2, 5].includes(state)),
+      playing: state === 1,
+      position: Math.max(0, player?.getCurrentTime() ?? 0),
+      duration: duration > 0 && Number.isFinite(duration) ? duration : null,
+      playbackRate: player?.getPlaybackRate() ?? 1,
+    };
+  }
+  failure() {
+    return this.error;
+  }
+  private check(action: PlayerAction) {
+    if (this.disposed || !action.isCurrent()) throw abortError();
+    if (this.error) throw new Error(this.error);
+  }
+  private clear() {
+    this.generation++;
+    this.pendingCancel?.();
+    this.pendingCancel = null;
+    this.observer?.disconnect();
+    this.observer = null;
+    const player = this.player;
+    this.player = null;
+    try {
+      player?.destroy();
+    } finally {
+      this.host.replaceChildren();
+    }
+    this.visible = false;
+    this.apiReady = false;
+  }
+  async load(source: Source, action: PlayerAction) {
+    if (this.disposed || !action.isCurrent()) throw abortError();
+    if (
+      source.provider !== "youtube" ||
+      !/^[A-Za-z0-9_-]{11}$/.test(source.ref)
+    )
+      throw new Error("รหัสวิดีโอ YouTube ไม่ถูกต้อง");
+    this.clear();
+    this.error = "";
+    this.autoplayBlocked = false;
+    const generation = this.generation;
+    const current = () =>
+      !this.disposed && generation === this.generation && action.isCurrent();
+    // Script loading is shared, but a canceled instance never creates a player later.
+    const api = await new Promise<YouTubeApi>((resolve, reject) => {
+      const abort = () => reject(abortError());
+      this.pendingCancel = abort;
+      action.signal.addEventListener("abort", abort, { once: true });
+      this.apiLoader()
+        .then(resolve, reject)
+        .finally(() => {
+          action.signal.removeEventListener("abort", abort);
+          if (this.pendingCancel === abort) this.pendingCancel = null;
+        });
+    });
+    if (!current()) throw abortError();
+    const mount = document.createElement("div");
+    this.host.replaceChildren(mount);
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        action.signal.removeEventListener("abort", abort);
+        if (this.pendingCancel === cancel) this.pendingCancel = null;
+        if (error) reject(error);
+        else resolve();
+      };
+      const cancel = () => finish(abortError());
+      const abort = () => {
+        finish(abortError());
+        if (generation === this.generation) this.clear();
+      };
+      const timer = setTimeout(() => {
+        finish(new Error("YouTube ยังไม่พร้อม ตรวจสอบเครือข่ายแล้วลองโหลดใหม่"));
+        if (generation === this.generation) this.clear();
+      }, 15_000);
+      this.pendingCancel = cancel;
+      action.signal.addEventListener("abort", abort, { once: true });
+      try {
+        const player = new api.Player(mount, {
+          width: "100%",
+          height: "100%",
+          playerVars: {
+            playsinline: 1,
+            controls: 1,
+            autoplay: 0,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: (event) => {
+              if (!current()) {
+                event.target.destroy();
+                return;
+              }
+              this.apiReady = true;
+              event.target.getIframe().referrerPolicy =
+                "strict-origin-when-cross-origin";
+              event.target.cueVideoById({ videoId: source.ref });
+            },
+            onStateChange: (event) => {
+              if (this.disposed || generation !== this.generation) return;
+              if (event.data === 1) this.autoplayBlocked = false;
+              if (event.data === 5 || event.data === 1 || event.data === 2)
+                finish();
+              this.onChange();
+            },
+            onError: (event) => {
+              if (this.disposed || generation !== this.generation) return;
+              this.error = youtubeError(event.data);
+              finish(new Error(this.error));
+              this.onChange();
+            },
+            onAutoplayBlocked: () => {
+              if (this.disposed || generation !== this.generation) return;
+              this.autoplayBlocked = true;
+              this.onChange();
+            },
+          },
+        });
+        this.player = player;
+        this.observer = new IntersectionObserver(
+          (entries) => {
+            if (generation !== this.generation || this.disposed) return;
+            this.visible = Boolean(
+              entries[0] &&
+              entries[0].intersectionRatio > 0.5 &&
+              document.visibilityState === "visible",
+            );
+            if (
+              !this.visible &&
+              this.apiReady &&
+              this.player?.getPlayerState() === 1
+            )
+              this.player.pauseVideo();
+          },
+          { threshold: [0, 0.5, 0.51, 1] },
+        );
+        this.observer.observe(this.host);
+      } catch (error) {
+        finish(
+          error instanceof Error
+            ? error
+            : new Error("สร้างตัวเล่น YouTube ไม่สำเร็จ"),
+        );
+        if (generation === this.generation) this.clear();
+      }
+    });
+    this.check(action);
+  }
+  async play(action: PlayerAction) {
+    this.check(action);
+    if (this.autoplayBlocked)
+      throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
+    if (
+      !this.apiReady ||
+      !this.visible ||
+      document.visibilityState !== "visible"
+    )
+      return;
+    this.player?.playVideo();
+  }
+  async pause(action: PlayerAction) {
+    this.check(action);
+    if (this.apiReady) this.player?.pauseVideo();
+  }
+  async seek(position: number, action: PlayerAction) {
+    this.check(action);
+    if (!Number.isFinite(position) || position < 0)
+      throw new Error("ตำแหน่ง YouTube ไม่ถูกต้อง");
+    const playing = this.player?.getPlayerState() === 1;
+    this.player?.seekTo(position, true);
+    if (!playing) this.player?.pauseVideo();
+  }
+  async setPlaybackRate(_rate: number, action: PlayerAction) {
+    this.check(action);
+  }
+  async unload(action: PlayerAction) {
+    if (this.disposed || !action.isCurrent()) throw abortError();
+    this.clear();
+    this.error = "";
+    this.onChange();
+  }
+  dispose() {
+    this.disposed = true;
+    this.clear();
+  }
+}
