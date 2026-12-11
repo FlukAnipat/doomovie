@@ -124,6 +124,11 @@ export class SyncEngine {
         if (error instanceof Error && error.name === "NotAllowedError") {
           this.gestureBlocked = true;
           this.report("awaiting-gesture", "แตะเพื่ออนุญาตให้เล่นวิดีโอในเบราว์เซอร์นี้");
+        } else if (
+          error instanceof Error &&
+          error.name === "PlayerNotVisibleError"
+        ) {
+          this.report("limited", error.message);
         } else this.report("error", "ซิงก์วิดีโอไม่สำเร็จ กรุณาลองใหม่");
       }
     }

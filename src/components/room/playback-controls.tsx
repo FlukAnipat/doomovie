@@ -135,7 +135,15 @@ export function PlaybackControls({
           className={styles.mediaButton}
           variant="ghost"
           size="icon"
-          aria-label={playing && !ended ? "หยุดวิดีโอ" : "เล่นวิดีโอ"}
+          aria-label={
+            youtube
+              ? playing && !ended
+                ? "หยุดทั้งห้อง"
+                : "เล่นทั้งห้อง"
+              : playing && !ended
+                ? "หยุดวิดีโอ"
+                : "เล่นวิดีโอ"
+          }
           title={ended ? "เล่นอีกครั้ง" : playing ? "หยุด" : "เล่น"}
           disabled={disabled}
           onClick={onToggle}
@@ -151,6 +159,9 @@ export function PlaybackControls({
             <Pause fill="currentColor" aria-hidden="true" />
           ) : (
             <Play fill="currentColor" aria-hidden="true" />
+          )}
+          {youtube && (
+            <span>{playing && !ended ? "หยุดทั้งห้อง" : "เล่นทั้งห้อง"}</span>
           )}
         </Button>
         {!youtube && (

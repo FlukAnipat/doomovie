@@ -106,7 +106,9 @@ describe("YouTube official API adapter", () => {
       duration: 120,
       position: 12,
     });
-    await h.adapter.play(h.action);
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
     expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
     h.visible();
     await h.adapter.play(h.action);

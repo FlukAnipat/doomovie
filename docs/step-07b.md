@@ -97,3 +97,39 @@ Final local verification:
 The first browser rerun caught an old test selector assuming a single checkbox.
 It now selects rights consent by accessible name; all native-media regressions
 remain intact. No automatic real-provider acceptance was performed.
+
+## Follow-up — authorized LAN-room diagnosis
+
+The user subsequently authorized testing their running LAN room. Joined as an
+ordinary test member, accepted YouTube locally, and observed the official
+IFrame API. The real embed loaded without an API/provider error. With the room
+paused, pressing native YouTube play produced `PLAYING` then `PAUSED` within
+about 32ms, because canonical host-only playback correctly remained paused.
+The UI previously said “synced” without explaining this distinction.
+
+Fixed that ambiguity with visible **เล่นทั้งห้อง / หยุดทั้งห้อง** labels,
+paused-room instructions for host and guests, and controls directly beneath
+the frame (before the longer disclosure). Native play is a local unlock, not
+an authorization to mutate room state.
+
+Also fixed the visibility path: `play()` previously silently returned when the
+frame was not sufficiently visible, allowing the engine to report synced
+without playing. It now reports `limited` with actionable guidance, without
+setting the browser-autoplay gesture block. Starting room playback scrolls the
+frame into view; “กลับไปที่ตัวเล่น YouTube” returns to it without any RPC.
+Background playback and the greater-than-half-visible rule remain enforced.
+
+Verified actual YouTube playback and advancing time in a 390px browser using
+the selected real embed. The **playing room snapshot was simulated only in
+that browser**, leaving the hosted canonical source/playback untouched.
+Observed state `PLAYING` and advancing position, zero playback/source RPC
+writes, and no page exceptions. Test memberships were left through the app.
+This is not a claim of real hosted host-to-guest command acceptance or complete
+Safari/provider/ad testing; host commands and visibility recovery remain
+covered with the local API double.
+
+Regression tests now check native guest play cannot start a paused room,
+offscreen pause reports the visibility limitation, return-to-frame resumes
+without a revision/write, and starting with room controls after scrolling
+brings the frame back into view. Local checks: 237 unit tests in 19 files,
+34 desktop/mobile E2E tests, typecheck/lint/build and formatting.

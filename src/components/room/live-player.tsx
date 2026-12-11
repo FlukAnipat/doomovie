@@ -75,6 +75,12 @@ export function LivePlayer({
   }
   const html5 = source?.provider === "html5";
   const isYouTube = source?.provider === "youtube";
+  function showYouTube() {
+    youtubeRef.current?.scrollIntoView({
+      block: "center",
+      behavior: "instant",
+    });
+  }
   const ready =
     (html5 || isYouTube) &&
     !player.chatOnly &&
@@ -83,8 +89,9 @@ export function LivePlayer({
   const statusText = {
     idle: "รอเลือกวิดีโอ",
     loading: "กำลังโหลดวิดีโอ…",
-    synced: "ซิงก์กับห้องแล้ว",
-    limited: "กำลังรอความพร้อมของวิดีโอ",
+    synced:
+      isYouTube && canonical?.status === "paused" ? "ห้องหยุดอยู่" : "ซิงก์กับห้องแล้ว",
+    limited: player.sync.message || "กำลังรอความพร้อมของวิดีโอ",
     offline: "รอเชื่อมต่อห้อง",
     "chat-only": "โหมดแชทอย่างเดียว",
     "clock-pending": "กำลังเทียบเวลาเซิร์ฟเวอร์…",
@@ -196,30 +203,26 @@ export function LivePlayer({
           />
         )}
       </div>
-      {isYouTube && (
-        <div className={styles.youtubeDisclosure}>
-          <YouTubeDisclosure />
-          {!youtubeConsent && (
-            <Button onClick={() => setYoutubeConsent(true)}>
-              ยอมรับนโยบายและเชื่อมต่อ YouTube
-            </Button>
-          )}
-          {youtubeConsent && (
-            <p className="small muted">
-              ใช้ปุ่มของ YouTube สำหรับเสียง/เต็มจอ · ปุ่มทั้งห้องอยู่ด้านล่าง ไม่ทับตัวเล่น ·
-              หากเบราว์เซอร์บล็อก ให้แตะเล่นที่ YouTube
-            </p>
-          )}
-          {youtubeConsent && (
-            <Button variant="ghost" onClick={() => setYoutubeConsent(false)}>
-              หยุดเชื่อมต่อ YouTube
-            </Button>
-          )}
-        </div>
-      )}
       {isYouTube && youtubeConsent && !player.chatOnly && (
         <div className={styles.youtubeRoomControls}>
           <h3>ควบคุม YouTube ทั้งห้อง</h3>
+          <p className="small muted" role="status">
+            {canonical?.status === "paused"
+              ? canControl
+                ? "ห้องหยุดอยู่ · กด “เล่นทั้งห้อง” ด้านล่างเพื่อเริ่มพร้อมกัน ปุ่มเล่นบน YouTube ไม่ได้เริ่มทั้งห้อง"
+                : "ห้องหยุดอยู่ · รอเจ้าของห้องกด “เล่นทั้งห้อง” ปุ่มเล่นบน YouTube ไม่เปลี่ยนสถานะห้อง"
+              : "ห้องกำลังเล่น · หากเบราว์เซอร์บล็อก ให้แตะเล่นบน YouTube เพื่ออนุญาตเฉพาะเครื่องนี้"}
+          </p>
+          {player.sync.status === "awaiting-gesture" && (
+            <p className="small muted" role="status">
+              แตะปุ่มเล่นในตัวเล่น YouTube เพื่ออนุญาตเครื่องนี้ ไม่ต้องเปลี่ยนวิดีโอ
+            </p>
+          )}
+          {canonical?.status === "playing" && (
+            <Button variant="outline" onClick={showYouTube}>
+              กลับไปที่ตัวเล่น YouTube
+            </Button>
+          )}
           <PlaybackControls
             key={source.ref}
             playing={canonical?.status === "playing"}
@@ -232,9 +235,15 @@ export function LivePlayer({
             fullscreen={false}
             youtube
             onToggle={() => {
+              const ended =
+                player.duration > 0 &&
+                player.position >= player.duration - 0.05;
+              if (canonical?.status !== "playing" || ended) showYouTube();
               void player.command(
-                canonical?.status === "playing" ? "paused" : "playing",
-                player.position,
+                canonical?.status === "playing" && !ended
+                  ? "paused"
+                  : "playing",
+                ended ? 0 : player.position,
                 undefined,
                 source.ref,
               );
@@ -250,6 +259,27 @@ export function LivePlayer({
             onMute={() => {}}
             onFullscreen={() => {}}
           />
+        </div>
+      )}
+      {isYouTube && (
+        <div className={styles.youtubeDisclosure}>
+          <YouTubeDisclosure />
+          {!youtubeConsent && (
+            <Button onClick={() => setYoutubeConsent(true)}>
+              ยอมรับนโยบายและเชื่อมต่อ YouTube
+            </Button>
+          )}
+          {youtubeConsent && (
+            <p className="small muted">
+              ใช้ปุ่มของ YouTube สำหรับเสียง/เต็มจอ · ปุ่มทั้งห้องอยู่ใต้ภาพ ไม่ทับตัวเล่น ·
+              เล่นเฉพาะเมื่อมองเห็นตัวเล่น
+            </p>
+          )}
+          {youtubeConsent && (
+            <Button variant="ghost" onClick={() => setYoutubeConsent(false)}>
+              หยุดเชื่อมต่อ YouTube
+            </Button>
+          )}
         </div>
       )}
       {localNotice && (

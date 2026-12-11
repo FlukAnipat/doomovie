@@ -192,12 +192,14 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.check(action);
     if (this.autoplayBlocked)
       throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
-    if (
-      !this.apiReady ||
-      !this.visible ||
-      document.visibilityState !== "visible"
-    )
-      return;
+    if (!this.apiReady) return;
+    if (!this.visible || document.visibilityState !== "visible") {
+      const error = new Error(
+        "เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น",
+      );
+      error.name = "PlayerNotVisibleError";
+      throw error;
+    }
     this.player?.playVideo();
   }
   async pause(action: PlayerAction) {

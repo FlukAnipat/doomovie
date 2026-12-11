@@ -198,6 +198,25 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("reports invisible media as limited, not synced or gesture-blocked, and resumes after visibility returns", async () => {
+    const h = setup();
+    const invisible = new Error("เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ");
+    invisible.name = "PlayerNotVisibleError";
+    vi.mocked(h.adapter.play).mockRejectedValueOnce(invisible);
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    expect(h.views.at(-1)).toMatchObject({
+      status: "limited",
+      message: invisible.message,
+    });
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.views.at(-1)!.status).toBe("synced");
+    expect(h.adapter.play).toHaveBeenCalledTimes(2);
+    expect(h.engine.canonical()!.rev).toBe(1);
+    h.engine.stop();
+  });
   it("coalesces a burst of revisions to one load and the newest canonical position", async () => {
     const h = setup();
     h.engine.setConnected(true);

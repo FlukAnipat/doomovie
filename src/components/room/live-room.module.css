@@ -760,3 +760,15 @@
   position: static;
   background: transparent;
 }
+.youtubeRoomControls .mediaButton:first-of-type {
+  width: auto;
+  padding-inline: 10px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.youtubeRoomControls .controlRow {
+  flex-wrap: wrap;
+}
+.youtubeRoomControls .playbackTime {
+  font-size: 12px;
+}

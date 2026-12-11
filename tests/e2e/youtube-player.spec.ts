@@ -180,7 +180,7 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
     .boundingBox();
   expect(controlsBox!.y).toBeGreaterThanOrEqual(frameBox!.y + frameBox!.height);
   await expect(
-    page.getByRole("button", { name: "เล่นวิดีโอ", exact: true }),
+    page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }),
   ).toBeEnabled();
   await page.screenshot({
     path: test.info().outputPath("youtube-room.png"),
@@ -202,14 +202,27 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
     .click();
   await expect(viewer.locator("iframe")).toHaveCount(1);
   await expect(
-    viewer.getByRole("button", { name: "เล่นวิดีโอ", exact: true }),
+    viewer.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }),
   ).toBeDisabled();
   const before = writes;
-  await page.getByRole("button", { name: "เล่นวิดีโอ", exact: true }).click();
+  await expect(
+    viewer.getByText("ห้องหยุดอยู่ · รอเจ้าของห้องกด", { exact: false }),
+  ).toBeVisible();
+  await viewer
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Play test video" })
+    .click();
+  await expect(viewer.locator("iframe")).toHaveAttribute(
+    "data-state",
+    "paused",
+  );
+  expect(writes).toBe(before);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
   await expect.poll(() => writes).toBeGreaterThan(before);
   await expect.poll(() => room.state.status).toBe("playing");
   await expect(
-    viewer.getByRole("button", { name: "หยุดวิดีโอ", exact: true }),
+    viewer.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }),
   ).toBeDisabled();
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",
@@ -221,7 +234,26 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
       Number(await viewer.locator("iframe").getAttribute("data-position")),
     )
     .toBeGreaterThan(31);
-  await page.getByRole("button", { name: "หยุดวิดีโอ", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const beforeScroll = writes;
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "paused");
+  await expect(
+    page.getByText("เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "กลับไปที่ตัวเล่น YouTube", exact: true }),
+  ).toBeVisible();
+  expect(room.state.status).toBe("playing");
+  expect(writes).toBe(beforeScroll);
+  await page
+    .getByRole("button", { name: "กลับไปที่ตัวเล่น YouTube", exact: true })
+    .click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(writes).toBe(beforeScroll);
+  await page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }).click();
   await expect.poll(() => room.state.status).toBe("paused");
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",
