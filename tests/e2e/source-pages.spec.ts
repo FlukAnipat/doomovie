@@ -236,9 +236,26 @@ test("provider routes preserve the player/chat/membership; charts and queue admi
   expect(counts.popular).toBe(2);
   expect(counts.writes).toBe(0);
   await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
+  await page.getByTestId("live-room-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  const dockBox = await page
+    .getByRole("region", { name: "แถบควบคุมทั้งห้อง", exact: true })
+    .boundingBox();
+  const scrollBox = await page.getByTestId("live-room-scroll").boundingBox();
+  expect(scrollBox!.y + scrollBox!.height).toBeLessThanOrEqual(dockBox!.y);
+  const viewportGeometry = await page.evaluate(() => ({
+    fits: document.documentElement.scrollHeight <= innerHeight + 1,
+    documentHeight: document.documentElement.scrollHeight,
+    viewportHeight: innerHeight,
+    bodyOverflow: getComputedStyle(document.body).overflow,
+  }));
+  expect(viewportGeometry, JSON.stringify(viewportGeometry)).toMatchObject({
+    fits: true,
+  });
   await page.screenshot({
     path: test.info().outputPath("youtube-dashboard.png"),
-    fullPage: true,
+    fullPage: false,
   });
   const playerBox = await page
     .getByRole("region", { name: "เครื่องเล่นวิดีโอ", exact: true })
@@ -372,6 +389,100 @@ test("missing queue SQL fails visibly without replacing playback or inventing a 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("typeahead coalesces keystrokes, waits for IME, restores charts on clear and cancels on navigation", async ({
+  page,
+}) => {
+  const { counts } = await fixture(page);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  const input = panel.getByLabel("ค้นหาใน YouTube", { exact: true });
+  await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
+  await input.fill("a");
+  await page.waitForTimeout(650); // Beyond debounce: one character never spends quota.
+  expect(counts.searches).toBe(0);
+  await input.fill("");
+  await input.pressSequentially("friends", { delay: 30 });
+  await expect(
+    panel.getByRole("heading", {
+      name: "<script>unsafeTitle()</script>",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(counts.searches).toBe(1);
+  expect(counts.popular).toBe(1);
+  await input.dispatchEvent("compositionstart");
+  await input.fill("เพลงไทย");
+  await page.waitForTimeout(650);
+  expect(counts.searches).toBe(1);
+  await input.dispatchEvent("compositionend");
+  await expect.poll(() => counts.searches).toBe(2);
+  await input.fill("");
+  await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
+  expect(counts.popular).toBe(2);
+  await input.fill("manual");
+  await panel.getByRole("button", { name: "ค้นหา", exact: true }).click();
+  await expect.poll(() => counts.searches).toBe(3);
+  await page.waitForTimeout(650);
+  expect(counts.searches).toBe(3); // Submit cancels the pending debounce.
+  await input.fill("leave");
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ", exact: true })
+    .locator('a[href$="/links"]')
+    .click();
+  await page.waitForTimeout(650);
+  expect(counts.searches).toBe(3);
+});
+
+test("late typeahead responses cannot replace the newest query results", async ({
+  page,
+}) => {
+  await fixture(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started = false;
+  let delivered = false;
+  await page.route("**/api/youtube/search?**", async (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    if (!q) return route.fallback();
+    if (q === "slow") {
+      started = true;
+      await held;
+    }
+    await route
+      .fulfill({
+        json: {
+          items: [
+            {
+              videoId: "abcdefghijk",
+              title: q === "slow" ? "Old result" : "Newest result",
+              channel: "YouTube",
+            },
+          ],
+        },
+      })
+      .catch(() => {});
+    if (q === "slow") delivered = true;
+  });
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  const input = panel.getByLabel("ค้นหาใน YouTube", { exact: true });
+  await expect(input).toBeEnabled();
+  await input.fill("slow");
+  await expect.poll(() => started).toBe(true);
+  await input.fill("newest");
+  await expect(
+    panel.getByRole("heading", { name: "Newest result", exact: true }),
+  ).toBeVisible();
+  release();
+  await expect.poll(() => delivered).toBe(true);
+  await expect(
+    panel.getByRole("heading", { name: "Old result", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    panel.getByRole("heading", { name: "Newest result", exact: true }),
+  ).toBeVisible();
+});
+
 test("guest source pages remain read-only and never automatically spend chart quota", async ({
   page,
 }) => {
@@ -413,6 +524,7 @@ test("host can queue a pasted YouTube link without a Data API key or a preview d
   await expect(
     page
       .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
+      .locator("li")
       .getByText("YouTube · abcdefghijk", { exact: true }),
   ).toBeVisible();
   expect(counts.scripts).toBe(1); // The canonical YouTube source connects automatically.

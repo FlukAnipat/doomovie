@@ -44,7 +44,7 @@ server-only `YOUTUBE_API_KEY` and migration 005.
   Realtime/revision synchronization. No per-second playback writes or second
   playback iframe are added.
 - The main room YouTube iframe connects automatically. Users retain **หยุดเชื่อมต่อ
-  YouTube** and chat-only mode as local opt-outs. Browser autoplay policy, regional
+  YouTube** in the bottom dock and chat-only mode as local opt-outs. Browser autoplay policy, regional
   restrictions and embed errors still apply; the app cannot approve or bypass
   those. Native YouTube sound/fullscreen controls stay available.
 - Only share content you have permission to use. Removing a checkbox does not
@@ -69,3 +69,26 @@ Desktop/mobile screenshots were reviewed. Changed files pass Prettier and
 `git diff --check`; the earlier repository-wide formatting exceptions remain
 unchanged. Live SQL/pgTAP and real provider playback are not verified by these
 checks; no hosted SQL or deployment is performed.
+
+## Compact dashboard update
+
+The user's follow-up screenshots are the visual reference for a compact official
+iframe with track details alongside it, a current-track queue row plus waiting
+list underneath, YouTube browsing on the right, and a green bottom transport dock.
+The room scroll area reserves the dock's viewport space so it never covers native
+YouTube controls. On phones the player/details stack; the dock stays reachable.
+There is still one player across source-page navigation.
+
+The dock's seek/play/pause/next actions use existing room authorization. Mute,
+volume and player fullscreen are local only; volume/mute use the official IFrame
+API, with native controls still available. No pretend HD selector, reactions,
+favorites or listening-history counters are added. Offscreen/background playback
+restrictions remain unchanged: **กลับไปที่ตัวเล่น YouTube** returns to the visible
+player without changing room playback. This visual update needs no additional SQL.
+
+The follow-up compact dashboard/typeahead increment passes **308 unit tests**
+and **58/58 desktop/mobile Chromium tests**, including dock/fullscreen geometry,
+same-player navigation, local-only mute/volume/fullscreen, debounced typing,
+IME composition, stale-response cancellation and existing playback/queue cases.
+The desktop/mobile viewport screenshots were reviewed. No new hosted SQL, secrets
+or provider playback pages were accessed.

@@ -143,7 +143,10 @@ export function LiveRoom({
     expired: "กรุณาเข้าห้องใหม่",
   }[realtime.status];
   return (
-    <div className={`page-container ${styles.page}`}>
+    <div
+      className={`page-container ${styles.page}`}
+      data-testid="live-room-scroll"
+    >
       <a className="skip-link" href="#main-content">
         ข้ามไปเนื้อหา
       </a>

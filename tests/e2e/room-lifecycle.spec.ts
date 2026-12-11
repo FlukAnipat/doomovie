@@ -214,7 +214,7 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     };
   });
   expect(geometry.transform).toBe("none");
-  expect(geometry.height).toBeGreaterThanOrEqual(330);
+  expect(geometry.height).toBeGreaterThanOrEqual(200);
   expect(geometry.withinViewport).toBe(true);
   expect(geometry.noPageOverflow).toBe(true);
   await page.screenshot({

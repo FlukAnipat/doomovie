@@ -32,6 +32,8 @@ export class YouTubeAdapter implements PlayerAdapter {
   private transport: { state: 1 | 2; at: number } | null = null;
   private visible = false;
   private apiReady = false;
+  private localVolume = 80;
+  private localMuted = false;
   private observer: IntersectionObserver | null = null;
   constructor(
     private host: HTMLElement,
@@ -54,6 +56,25 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   failure() {
     return this.error;
+  }
+  audioSnapshot() {
+    return {
+      volume: this.apiReady
+        ? (this.player?.getVolume?.() ?? this.localVolume)
+        : this.localVolume,
+      muted: this.apiReady
+        ? (this.player?.isMuted?.() ?? this.localMuted)
+        : this.localMuted,
+    };
+  }
+  setLocalAudio(volume: number, muted: boolean) {
+    if (!Number.isFinite(volume)) return;
+    this.localVolume = Math.max(0, Math.min(100, volume));
+    this.localMuted = muted;
+    if (!this.apiReady || !this.player) return;
+    this.player.setVolume?.(this.localVolume);
+    if (muted) this.player.mute?.();
+    else this.player.unMute?.();
   }
   consumeGestureRecovery() {
     const recovered = this.gestureRecovered;
@@ -162,6 +183,7 @@ export class YouTubeAdapter implements PlayerAdapter {
                 return;
               }
               this.apiReady = true;
+              this.setLocalAudio(this.localVolume, this.localMuted);
               event.target.getIframe().referrerPolicy =
                 "strict-origin-when-cross-origin";
               event.target.cueVideoById({ videoId: source.ref });

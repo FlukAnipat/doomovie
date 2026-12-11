@@ -38,6 +38,8 @@ function YouTubeSearch() {
   const [mode, setMode] = useState<"popular" | "search">("popular");
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const composing = useRef(false);
   const automaticRoom = useRef<string | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -61,9 +63,12 @@ function YouTubeSearch() {
     return () => {
       abort.abort();
       pending.current?.abort();
+      if (searchTimer.current) clearTimeout(searchTimer.current);
     };
   }, []);
   const invalidate = useCallback(() => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = null;
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -72,10 +77,10 @@ function YouTubeSearch() {
     setError("");
   }, []);
   const load = useCallback(
-    async (next: "popular" | "search") => {
+    async (next: "popular" | "search", input = query) => {
       if (!canLoad || configured !== true) return;
       invalidate();
-      const parsed = youtubeQuery.safeParse(query);
+      const parsed = youtubeQuery.safeParse(input);
       if (next === "search" && !parsed.success) {
         setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
         return;
@@ -147,6 +152,15 @@ function YouTubeSearch() {
       cancelled = true;
     };
   }, [canLoad, configured, load, roomId]);
+  function searchWhileTyping(value: string) {
+    invalidate();
+    setQuery(value);
+    if (composing.current || !canLoad || configured !== true) return;
+    if (value.trim() && !youtubeQuery.safeParse(value).success) return;
+    searchTimer.current = setTimeout(() => {
+      void load(value.trim() ? "search" : "popular", value);
+    }, 500);
+  }
   return (
     <section
       aria-labelledby="youtube-search-title"
@@ -159,7 +173,7 @@ function YouTubeSearch() {
         className={styles.searchForm}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy) void load("search");
+          if (!composing.current && !busy) void load("search");
         }}
       >
         <label className="sr-only" htmlFor="youtube-query">
@@ -173,9 +187,14 @@ function YouTubeSearch() {
             autoComplete="off"
             disabled={!canLoad || configured !== true}
             placeholder="ค้นหาเพลง ศิลปิน หรือชื่อวิดีโอใน YouTube"
-            onChange={(event) => {
+            onChange={(event) => searchWhileTyping(event.target.value)}
+            onCompositionStart={() => {
+              composing.current = true;
               invalidate();
-              setQuery(event.target.value);
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              searchWhileTyping(event.currentTarget.value);
             }}
           />
           <Button
@@ -188,6 +207,9 @@ function YouTubeSearch() {
           </Button>
         </div>
       </form>
+      <p className={styles.resultCount}>
+        ค้นหาอัตโนมัติเมื่อพิมพ์อย่างน้อย 2 ตัว · ไม่ต้องกดปุ่มค้นหา
+      </p>
       <div className={styles.browseTools}>
         <Button
           size="sm"
@@ -209,7 +231,7 @@ function YouTubeSearch() {
       {configured === false && (
         <p className={styles.notice} role="status">
           ยังไม่เปิดค้นหาในเว็บ · ผู้ดูแลต้องตั้ง YOUTUBE_API_KEY ก่อน
-          คุณยังวางลิงก์ด้านบนได้ตามปกติ
+          คุณยังวางลิงก์ด้านล่างได้ตามปกติ
         </p>
       )}
       {configured === null && (
@@ -222,7 +244,7 @@ function YouTubeSearch() {
         <YouTubeDisclosure />
         <p>
           หน้านี้โหลดเพลงยอดนิยมไทยและรูปปกจาก YouTube อัตโนมัติ คำค้นจะส่งไป Google
-          เมื่อกดค้นหา ไม่ใช่เพลงฮิตหรือประวัติของห้อง
+          เมื่อหยุดพิมพ์ 0.5 วินาทีหรือกดค้นหา ไม่ใช่เพลงฮิตหรือประวัติของห้อง
         </p>
       </details>
       {error && (
@@ -367,6 +389,7 @@ export function SourcePage({ section }: { section: SourceSection }) {
           รอเจ้าของห้องหรือผู้มีสิทธิ์ควบคุมเลือกวิดีโอ · คุณยังรับชมและใช้แชทได้
         </p>
       )}
+      {youtube && <YouTubeSearch />}
       <form
         className={styles.linkForm}
         onSubmit={(event) => {
@@ -412,9 +435,7 @@ export function SourcePage({ section }: { section: SourceSection }) {
           </Button>
         </div>
       </form>
-      {youtube ? (
-        <YouTubeSearch />
-      ) : (
+      {!youtube && (
         <p className={styles.notice}>
           ตรวจชนิดจากลิงก์อัตโนมัติ · รองรับไฟล์ HTML5 ที่ตรวจ metadata ผ่าน · HLS
           ยังไม่เปิดในรุ่นนี้ ไม่ proxy สตรีมและไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ

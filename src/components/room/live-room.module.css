@@ -1,4 +1,5 @@
 .page {
+  position: relative;
   --background: #101827;
   --card: #172237;
   --border: #344159;
@@ -10,9 +11,22 @@
   width: min(1600px, calc(100% - 32px));
   padding-bottom: 40px;
 }
+.page:has(.transportDock) {
+  height: calc(100dvh - 100px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  scroll-padding: 16px;
+  padding-bottom: 20px;
+}
+:global(html):has(.transportDock),
+:global(body):has(.transportDock) {
+  height: 100%;
+  overflow: hidden;
+}
 
 .header {
-  height: 68px;
+  height: 52px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -30,7 +44,7 @@
 }
 
 .main {
-  padding-top: 18px;
+  padding-top: 10px;
 }
 
 .heading {
@@ -47,17 +61,20 @@
   letter-spacing: 1px;
   margin-bottom: 6px;
 }
+.page .eyebrow {
+  display: none;
+}
 
 .title {
-  font-size: clamp(20px, 2.4vw, 26px);
+  font-size: clamp(18px, 2vw, 22px);
   letter-spacing: -0.6px;
   overflow-wrap: anywhere;
 }
 
 .subtitle {
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
@@ -87,6 +104,260 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
   gap: 16px;
   align-items: start;
+}
+.compactPlayer {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.35fr) minmax(0, 0.9fr);
+  gap: 14px;
+  padding: 10px;
+  align-items: start;
+}
+.compactPlayer .stage {
+  min-height: 200px;
+  aspect-ratio: auto;
+  border-radius: 7px;
+}
+.compactPlayer .stageContent {
+  padding: 26px 14px;
+}
+.compactPlayer .stageContent h2 {
+  font-size: 20px;
+}
+.compactPlayer .stageIcon {
+  width: 46px;
+  height: 46px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+}
+.trackOverview {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 2px;
+}
+.trackOverview h2 {
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+}
+.trackEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  color: var(--primary);
+}
+.trackState {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #b9d7fa;
+}
+.trackOverview > p {
+  font-size: 10px;
+  line-height: 1.7;
+}
+.trackSync {
+  color: var(--primary);
+}
+.trackButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trackButtons button {
+  font-size: 10px;
+  min-height: 32px;
+  padding-inline: 7px;
+  border-radius: 30px;
+}
+.queueCurrent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(90deg, #175950, #19354b);
+  border-left: 3px solid var(--primary);
+}
+.queueCurrent img {
+  width: 76px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.queueCurrent > div {
+  flex: 1;
+  min-width: 0;
+}
+.queueCurrent p {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queueCurrent span {
+  color: var(--primary);
+  font-size: 10px;
+}
+.queueCurrent time {
+  color: #c6e6f0;
+  font-size: 11px;
+}
+.transportDock {
+  position: fixed;
+  z-index: 40;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 88px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  border-top: 1px solid #33445e;
+  background: #0f192b;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
+  color: #f2fffb;
+}
+.dockSide {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.dockSide button {
+  color: #b7c7d9;
+}
+.dockMain {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 34px 4px;
+  isolation: isolate;
+}
+.dockMain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, #0aaa81, #007b60);
+  clip-path: polygon(2% 0, 98% 0, 100% 100%, 0 100%);
+}
+.dockSeek[type="range"] {
+  position: absolute;
+  top: -9px;
+  left: 2%;
+  width: 96%;
+  height: 24px;
+  margin: 0;
+  accent-color: #92f6d0;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+}
+.dockSeek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 0;
+  background: linear-gradient(
+    to right,
+    #8af2cf var(--progress, 0%),
+    rgb(255 255 255 / 22%) var(--progress, 0%)
+  );
+}
+.dockSeek::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: #bcffe6;
+}
+.dockSeek::-moz-range-track {
+  height: 4px;
+  background: rgb(255 255 255 / 22%);
+}
+.dockSeek::-moz-range-progress {
+  height: 4px;
+  background: #8af2cf;
+}
+.dockSeek::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: #bcffe6;
+}
+.dockTrack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dockTrack img {
+  width: 54px;
+  height: 42px;
+  border-radius: 4px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+}
+.dockTrack > div {
+  min-width: 0;
+}
+.dockTrack p {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dockTrack span {
+  font-size: 10px;
+  color: #d0f8eb;
+  font-variant-numeric: tabular-nums;
+}
+.dockPlay {
+  width: 48px;
+  height: 48px;
+  justify-self: center;
+  border-radius: 50%;
+  background: white;
+  color: #00836a;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 20%);
+}
+.dockPlay:hover:not(:disabled) {
+  background: #dffff2;
+}
+.dockActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+.dockActions button {
+  color: #e0fff6;
+}
+.dockVolume[type="range"] {
+  width: min(140px, 35%);
+  min-width: 60px;
+  accent-color: #81d1b9;
+}
+.dockProvider {
+  padding: 1px 5px;
+  border: 1px solid #b1eadc;
+  border-radius: 4px;
+  font-size: 9px;
+  color: #f1fffb;
 }
 .sourceBrowser {
   min-width: 0;
@@ -418,7 +689,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 18px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   color: var(--muted-foreground);
   font-size: 12px;
 }
@@ -469,6 +740,9 @@
   border-radius: 12px;
   background: linear-gradient(150deg, var(--card), var(--background));
   overflow: hidden;
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
 }
 .queuePanel header {
   display: flex;
@@ -520,7 +794,7 @@
   list-style: none;
   margin: 0;
   padding: 6px 12px;
-  max-height: 280px;
+  max-height: 360px;
   overflow-y: auto;
 }
 .queuePanel li {
@@ -529,6 +803,12 @@
   gap: 12px;
   border-bottom: 1px solid var(--border);
   padding: 6px 0;
+}
+.queuePanel li > img {
+  width: 64px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
 }
 .queueNumber {
   color: var(--primary);
@@ -551,6 +831,10 @@
 .queuePanel footer {
   padding: 10px 14px;
   border-top: 1px solid var(--border);
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .videoStage {
@@ -678,6 +962,10 @@
 .videoStage:fullscreen .playbackControls {
   padding: 40px max(20px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+.videoStage:fullscreen .youtubeFrame {
+  height: 100%;
+  aspect-ratio: auto;
 }
 
 @media (max-width: 600px) {
@@ -859,6 +1147,10 @@
 }
 
 @media (max-width: 1000px) {
+  .compactPlayer {
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 0.75fr);
+    gap: 10px;
+  }
   .workspace {
     grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
     gap: 12px;
@@ -870,6 +1162,9 @@
 }
 
 @media (max-width: 800px) {
+  .compactPlayer {
+    grid-template-columns: minmax(200px, 1.3fr) minmax(0, 1fr);
+  }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -898,6 +1193,79 @@
 
   .stageContent {
     padding-inline: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .compactPlayer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trackOverview {
+    gap: 7px;
+  }
+  .trackOverview h2 {
+    font-size: 15px;
+    -webkit-line-clamp: 2;
+  }
+  .trackOverview > p {
+    margin: 0;
+  }
+  .queuePanel {
+    min-height: 240px;
+  }
+  .transportDock {
+    height: 86px;
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .dockSide {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+  }
+  .dockSide button {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+  }
+  .dockMain {
+    grid-template-columns: minmax(0, 1fr) 42px 24px;
+    gap: 8px;
+    padding-inline: 14px;
+  }
+  .dockTrack img {
+    width: 36px;
+    height: 36px;
+  }
+  .dockTrack {
+    gap: 6px;
+  }
+  .dockTrack p {
+    font-size: 10px;
+  }
+  .dockTrack span {
+    font-size: 9px;
+  }
+  .dockPlay {
+    width: 38px;
+    height: 38px;
+  }
+  .dockActions {
+    position: static;
+    flex-direction: column;
+    gap: 0;
+  }
+  .dockActions button {
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+  .dockActions button svg {
+    width: 13px;
+    height: 13px;
+  }
+  .dockVolume,
+  .dockProvider {
+    display: none;
   }
 }
 .youtubeFrame {

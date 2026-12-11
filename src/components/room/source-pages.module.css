@@ -77,8 +77,10 @@
   font-size: 11px;
 }
 .linkForm {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
 }
 .linkForm label {
   display: flex;
@@ -177,7 +179,7 @@
   list-style: none;
   padding: 0 4px 0 0;
   margin: 0;
-  max-height: 520px;
+  max-height: 560px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;

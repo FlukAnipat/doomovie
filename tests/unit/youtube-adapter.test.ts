@@ -31,6 +31,19 @@ function setup() {
   );
   let options: YouTubeOptions;
   class Player {
+    volume = 80;
+    muted = false;
+    setVolume = vi.fn((value: number) => {
+      this.volume = value;
+    });
+    getVolume = () => this.volume;
+    mute = vi.fn(() => {
+      this.muted = true;
+    });
+    unMute = vi.fn(() => {
+      this.muted = false;
+    });
+    isMuted = () => this.muted;
     state = -1;
     cueVideoById = vi.fn(() => {
       this.state = 5;
@@ -86,6 +99,26 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("applies bounded local volume/mute before readiness without issuing playback commands", async () => {
+    const h = setup();
+    h.adapter.setLocalAudio(150, true);
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 100, muted: true });
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    expect(h.instances[0]!.setVolume).toHaveBeenCalledWith(100);
+    expect(h.instances[0]!.mute).toHaveBeenCalledOnce();
+    h.adapter.setLocalAudio(25, false);
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 25, muted: false });
+    h.adapter.setLocalAudio(Number.NaN, true);
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 25, muted: false });
+    expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
+    expect(h.instances[0]!.pauseVideo).not.toHaveBeenCalled();
+    h.adapter.dispose();
+  });
   it("cues without autoplay, exposes capabilities, gates visibility, seeks and destroys", async () => {
     const h = setup();
     const load = h.adapter.load(

@@ -8,6 +8,11 @@ export interface YouTubePlayer {
   getDuration: () => number;
   getPlaybackRate: () => number;
   getIframe: () => HTMLIFrameElement;
+  setVolume?: (volume: number) => void;
+  getVolume?: () => number;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
   destroy: () => void;
 }
 export type YouTubeOptions = {

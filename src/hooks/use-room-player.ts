@@ -59,6 +59,7 @@ export function useRoomPlayer(
   const [duration, setDuration] = useState(0);
   const [mediaReady, setMediaReady] = useState(false);
   const [endedRevision, setEndedRevision] = useState<number | null>(null);
+  const [audio, setAudio] = useState({ volume: 80, muted: false });
   const commandPending = useRef(false);
   const lastCommand = useRef(-Infinity);
   useEffect(() => {
@@ -136,6 +137,13 @@ export function useRoomPlayer(
     const update = () => {
       if (stop.signal.aborted) return;
       const snapshot = adapter.snapshot();
+      const nextAudio = youtubeAdapter.audioSnapshot();
+      setAudio((previous) =>
+        previous.volume === nextAudio.volume &&
+        previous.muted === nextAudio.muted
+          ? previous
+          : nextAudio,
+      );
       const ready = snapshot.ready && !failedMedia && !loading;
       const ended = !!snapshot.ended && ready;
       if (ended && !wasEnded) setEndedRevision(engine.canonical()?.rev ?? null);
@@ -405,7 +413,14 @@ export function useRoomPlayer(
     const parsed = playbackStateSchema.safeParse(input);
     if (parsed.success) runtime.current?.engine.accept(parsed.data);
   }, []);
+  const setLocalAudio = useCallback((volume: number, muted: boolean) => {
+    runtime.current?.adapter.youtube.setLocalAudio(volume, muted);
+    if (Number.isFinite(volume))
+      setAudio({ volume: Math.max(0, Math.min(100, volume)), muted });
+  }, []);
   return {
+    audio,
+    setLocalAudio,
     acceptState,
     endedRevision,
     video,

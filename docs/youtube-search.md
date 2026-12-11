@@ -35,7 +35,9 @@ YouTube's existing offscreen playback limitation still applies when scrolling.
 Without configuration the search form explains the missing setup. A configured
 key with missing SQL produces an actionable search error; pasted links still work.
 An authorized registered room controller gets the chart automatically without a
-search-consent checkbox. Search terms are sent only on submit. Default read-only viewers cannot search
+search-consent checkbox. Search automatically sends the current valid 2–100 character
+query after 500 ms without edits. Enter/the search button submits immediately and
+cancels the delayed submit; IME composition waits for completion. Default read-only viewers cannot search
 or admit sources; shared-control rooms use the existing room-control policy.
 Opening the YouTube browser automatically loads the Thai music chart using official
 `videos.list` (`chart=mostPopular`, `regionCode=TH`, `videoCategoryId=10`).
@@ -66,7 +68,10 @@ not fake fallback music.
   or cache eviction. Thumbnails load directly from `i.ytimg.com` automatically.
   Leaving the YouTube page cancels pending browser requests and clears local
   results; it does not undo requests already delivered. Reopening it loads once
-  again. Typing, player ticks and ordinary rerenders do not reload the chart.
+  again. Clearing the query restores the chart after 500 ms; a single character
+  does not search. Player ticks and ordinary rerenders do not reload results.
+  Query changes abort previous requests and timers; stale responses cannot overwrite
+  the latest results. Navigation cancels pending typeahead.
 
 `supabase/tests/database/youtube_search_security.test.sql` contains rollback-only
 pgTAP checks for a database with 005 installed. Unit/E2E provider responses use

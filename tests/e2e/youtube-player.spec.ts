@@ -46,6 +46,12 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     },
   });
   async function configure(target: Page, user: string) {
+    await target.route("https://i.ytimg.com/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#203947"/></svg>',
+      }),
+    );
     sockets.push(await mockRoomSocket(target));
     await target.route("https://www.youtube.com/**", (route) => {
       expect(new URL(route.request().url()).pathname).toBe("/iframe_api");
@@ -156,7 +162,7 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
   expect(frameBox?.width).toBeGreaterThanOrEqual(200);
   expect(frameBox?.height).toBeGreaterThanOrEqual(200);
   const controlsBox = await page
-    .getByRole("heading", { name: "ควบคุม YouTube ทั้งห้อง" })
+    .getByRole("region", { name: "แถบควบคุมทั้งห้อง", exact: true })
     .boundingBox();
   expect(controlsBox!.y).toBeGreaterThanOrEqual(frameBox!.y + frameBox!.height);
   await expect(
@@ -175,6 +181,33 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     viewer.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }),
   ).toBeDisabled();
   const before = writes;
+  await viewer
+    .getByRole("button", { name: "ปิดเสียงเฉพาะเครื่อง", exact: true })
+    .click();
+  await expect(viewer.locator("iframe")).toHaveAttribute("data-muted", "true");
+  const volume = viewer.getByRole("slider", {
+    name: "ระดับเสียงเฉพาะเครื่อง",
+    exact: true,
+  });
+  await viewer
+    .getByRole("button", { name: "เปิดเสียงเฉพาะเครื่อง", exact: true })
+    .click();
+  if (viewer.viewportSize()!.width > 600) {
+    await volume.focus();
+    await volume.press("Home");
+    await expect(viewer.locator("iframe")).toHaveAttribute("data-volume", "0");
+  } else await expect(volume).toHaveCount(0); // Mobile uses mute/native YouTube volume.
+  expect(writes).toBe(before);
+  await page.getByRole("button", { name: "เต็มจอตัวเล่น", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement !== null))
+    .toBe(true);
+  await expect(page.locator("iframe")).toHaveCount(1);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement === null))
+    .toBe(true);
+  expect(writes).toBe(before);
   await expect(
     viewer.getByText("ห้องหยุดอยู่ · รอเจ้าของห้องกด", { exact: false }),
   ).toBeVisible();
@@ -187,7 +220,9 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     "paused",
   );
   expect(writes).toBe(before);
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.getByTestId("live-room-scroll").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
   await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
   await expect.poll(() => writes).toBeGreaterThan(before);
   await expect.poll(() => room.state.status).toBe("playing");
@@ -206,7 +241,9 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     .toBeGreaterThan(31);
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   const beforeScroll = writes;
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.getByTestId("live-room-scroll").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "paused");
   await expect(
     page.getByText("เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น", {

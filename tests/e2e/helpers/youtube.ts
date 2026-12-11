@@ -3,6 +3,7 @@ export const apiDouble = `
 window.YT = { Player: class {
   constructor(mount, options) {
     this.options = options; this.state = -1; this.position = 0; this.started = 0; this.timer = null;
+    this.volume = 80; this.muted = false;
     this.iframe = document.createElement('iframe');
     this.iframe.title = 'YouTube test player';
     this.iframe.srcdoc = '<html><body style="margin:0;background:#111;color:white"><button>Play test video</button></body></html>';
@@ -29,6 +30,11 @@ window.YT = { Player: class {
   getDuration() { return 120; }
   getPlaybackRate() { return 1; }
   getIframe() { return this.iframe; }
+  setVolume(volume) { this.volume = volume; this.iframe.dataset.volume = String(volume); }
+  getVolume() { return this.volume; }
+  mute() { this.muted = true; this.iframe.dataset.muted = 'true'; }
+  unMute() { this.muted = false; this.iframe.dataset.muted = 'false'; }
+  isMuted() { return this.muted; }
   finish() { clearTimeout(this.timer); this.timer = null; this.position = 120; this.state = 0; this.options.events.onStateChange({data:0,target:this}); }
   destroy() { clearTimeout(this.timer); this.timer = null; this.iframe.remove(); }
 }};
