@@ -24,5 +24,7 @@ export default defineConfig([
     "test-results/**",
     "next-env.d.ts",
     ".github/modernize/.runtime/**",
+    "supabase/.temp/**",
+    "supabase/.branches/**",
   ]),
 ]);
