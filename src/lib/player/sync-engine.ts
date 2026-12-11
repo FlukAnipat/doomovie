@@ -1,0 +1,224 @@
+import type { PlayerAction, PlayerAdapter } from "./types";
+import { playbackStateSchema, sameSource, type PlaybackState } from "./state";
+import { planSync } from "./sync-plan";
+import type { ClockReading } from "./server-clock";
+
+export type SyncStatus =
+  | "idle"
+  | "loading"
+  | "synced"
+  | "limited"
+  | "offline"
+  | "chat-only"
+  | "clock-pending"
+  | "awaiting-gesture"
+  | "error";
+export type SyncView = {
+  status: SyncStatus;
+  revision: number | null;
+  drift: number;
+  message: string;
+};
+
+/** Per-room, per-adapter lifecycle. No networking, timers, UI events or client Broadcast writes. */
+export class SyncEngine {
+  private state: PlaybackState | null = null;
+  private loaded: PlaybackState["source"] = null;
+  private mediaAttached = false;
+  private connected = false;
+  private canPlay = true;
+  private stopped = false;
+  private gestureBlocked = false;
+  private token = 0;
+  private action = new AbortController();
+  private pending = false;
+  private running: Promise<void> | null = null;
+  private lastSeek = -Infinity;
+  constructor(
+    private adapter: PlayerAdapter,
+    private clock: () => ClockReading | null,
+    private emit: (view: SyncView) => void,
+    private monotonicNow: () => number = () => performance.now(),
+  ) {}
+
+  /** Only caller-verified canonical DB/RPC snapshots belong here, never chat/Presence. */
+  accept(value: unknown): "accepted" | "stale" | "invalid" {
+    const parsed = playbackStateSchema.safeParse(value);
+    if (!parsed.success || this.stopped) return "invalid";
+    if (this.state && parsed.data.rev <= this.state.rev) return "stale";
+    this.state = parsed.data;
+    this.invalidate();
+    this.tick();
+    return "accepted";
+  }
+  canonical(): PlaybackState | null {
+    return this.state
+      ? {
+          ...this.state,
+          source: this.state.source ? { ...this.state.source } : null,
+        }
+      : null;
+  }
+  setConnected(connected: boolean) {
+    if (this.connected === connected || this.stopped) return;
+    this.connected = connected;
+    this.invalidate();
+    this.tick();
+  }
+  setCanPlay(canPlay: boolean) {
+    if (this.canPlay === canPlay || this.stopped) return;
+    this.canPlay = canPlay;
+    this.invalidate();
+    this.tick();
+  }
+  /** Call only after the adapter's explicit, user-gesture unlock has succeeded. */
+  retryAfterGesture() {
+    this.gestureBlocked = false;
+    this.tick();
+  }
+  private invalidate() {
+    this.action.abort();
+    this.action = new AbortController();
+    this.token++;
+  }
+  private report(status: SyncStatus, message = "", drift = 0) {
+    if (!this.stopped)
+      this.emit({ status, message, drift, revision: this.state?.rev ?? null });
+  }
+  /** Caller invokes on ready/visibility and ~1s ticks, not high-frequency media events. */
+  tick() {
+    if (this.stopped) return;
+    this.pending = true;
+    if (!this.running)
+      this.running = Promise.resolve()
+        .then(() => this.drain())
+        .finally(() => {
+          this.running = null;
+          if (this.pending && !this.stopped) this.tick();
+        });
+  }
+  async flush() {
+    while (this.running) await this.running;
+  }
+  private async drain() {
+    while (this.pending && !this.stopped) {
+      this.pending = false;
+      const token = this.token;
+      const signal = this.action.signal;
+      const action: PlayerAction = {
+        token,
+        signal,
+        isCurrent: () =>
+          !this.stopped && token === this.token && !signal.aborted,
+      };
+      try {
+        await this.apply(action);
+      } catch (error) {
+        if (!action.isCurrent()) continue;
+        if (error instanceof Error && error.name === "NotAllowedError") {
+          this.gestureBlocked = true;
+          this.report("awaiting-gesture", "แตะเพื่ออนุญาตให้เล่นวิดีโอในเบราว์เซอร์นี้");
+        } else this.report("error", "ซิงก์วิดีโอไม่สำเร็จ กรุณาลองใหม่");
+      }
+    }
+  }
+  private async clear(action: PlayerAction) {
+    if (this.mediaAttached) {
+      this.loaded = null;
+      await this.adapter.unload(action);
+      if (action.isCurrent()) this.mediaAttached = false;
+    }
+  }
+  private async apply(action: PlayerAction) {
+    if (!this.connected || !this.canPlay) {
+      await this.clear(action);
+      if (action.isCurrent())
+        this.report(!this.connected ? "offline" : "chat-only");
+      return;
+    }
+    const state = this.state;
+    if (
+      !state ||
+      !state.source ||
+      state.source.provider === "external" ||
+      state.source.provider !== this.adapter.provider
+    ) {
+      await this.clear(action);
+      if (action.isCurrent()) this.report(state?.source ? "chat-only" : "idle");
+      return;
+    }
+    if (!sameSource(this.loaded, state.source)) {
+      this.report("loading");
+      this.loaded = null;
+      this.mediaAttached = true;
+      await this.adapter.load(
+        {
+          provider: state.source.provider,
+          ref: state.source.ref,
+          ...(state.source.title === undefined
+            ? {}
+            : { title: state.source.title }),
+        },
+        action,
+      );
+      if (!action.isCurrent()) return;
+      this.loaded = { ...state.source };
+      this.lastSeek = -Infinity;
+    }
+    if (this.gestureBlocked && state.status === "playing") {
+      this.report("awaiting-gesture", "แตะเพื่ออนุญาตให้เล่นวิดีโอในเบราว์เซอร์นี้");
+      return;
+    }
+    const clock = this.clock();
+    if (
+      state.status === "playing" &&
+      (!clock ||
+        !Number.isFinite(clock.now) ||
+        !Number.isFinite(clock.uncertaintyMs) ||
+        clock.uncertaintyMs < 0 ||
+        clock.uncertaintyMs > 1500)
+    ) {
+      this.report("clock-pending", "กำลังเทียบเวลากับเซิร์ฟเวอร์");
+      return;
+    }
+    const plan = planSync(
+      state,
+      this.adapter.snapshot(),
+      this.adapter.capabilities,
+      state.status === "paused"
+        ? state.anchorAt
+        : (clock?.now ?? state.anchorAt),
+      this.monotonicNow() - this.lastSeek,
+    );
+    for (const operation of plan.operations) {
+      if (!action.isCurrent()) return;
+      switch (operation.type) {
+        case "play":
+          await this.adapter.play(action);
+          break;
+        case "pause":
+          await this.adapter.pause(action);
+          break;
+        case "rate":
+          await this.adapter.setPlaybackRate(operation.rate, action);
+          break;
+        case "seek":
+          await this.adapter.seek(operation.position, action);
+          if (action.isCurrent()) this.lastSeek = this.monotonicNow();
+          break;
+      }
+    }
+    if (action.isCurrent())
+      this.report(
+        plan.blocked ? "limited" : "synced",
+        plan.blocked ? "แหล่งวิดีโอนี้รองรับการซิงก์บางส่วน" : "",
+        plan.drift,
+      );
+  }
+  /** Adapter owner must also dispose media/listeners on unmount in Step 7. */
+  stop() {
+    this.stopped = true;
+    this.pending = false;
+    this.action.abort();
+  }
+}
