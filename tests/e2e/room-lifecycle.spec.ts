@@ -98,6 +98,26 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
+  const stage = page.getByTestId("live-room-stage");
+  await expect(stage).toBeVisible();
+  await expect(page.getByRole("complementary")).toContainText("คนในห้อง");
+  const geometry = await stage.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return {
+      transform: getComputedStyle(element).transform,
+      height: bounds.height,
+      withinViewport: bounds.left >= 0 && bounds.right <= window.innerWidth,
+      noPageOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+    };
+  });
+  expect(geometry.transform).toBe("none");
+  expect(geometry.height).toBeGreaterThanOrEqual(330);
+  expect(geometry.withinViewport).toBe(true);
+  expect(geometry.noPageOverflow).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("live-room.png"),
+    fullPage: true,
+  });
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),

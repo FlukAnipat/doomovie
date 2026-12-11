@@ -96,3 +96,17 @@ Post-fix typecheck, lint, build and all 81 unit tests passed.
 All 30 Playwright tests passed, including a request to the actual Next.js API
 with a LAN Host/Origin and no bearer: it correctly reached the authentication
 gate (401, not the previous origin 403), without touching hosted Supabase.
+
+## Real-room visual refinement
+
+Replaced the reused, rotated homepage `preview-window` with a dedicated CSS
+Module. The room now has a responsive watch-area/member-panel layout, a clear
+invite action, avatar/host indicators, separate leave action, and designed
+entry/error states. Unavailable player/chat features remain explicitly labeled;
+no fabricated online status or new backend functionality was added.
+
+Reviewed desktop and 360px screenshots. Browser assertions verify that the real
+stage has no transform, stays inside the viewport, has a useful minimum height
+and introduces no horizontal page overflow. The initial mobile check caught an
+aspect-ratio/min-height overflow; an explicit constrained width fixed it.
+Final typecheck/lint/build and 81 unit tests passed; all 30 E2E tests passed.

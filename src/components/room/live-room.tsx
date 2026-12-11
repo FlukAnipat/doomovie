@@ -3,6 +3,20 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  Copy,
+  Crown,
+  Film,
+  Link2,
+  LoaderCircle,
+  LogOut,
+  MessageCircle,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { NicknameDialog } from "./nickname-dialog";
@@ -10,6 +24,7 @@ import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
 import type { Tables } from "@/lib/supabase/database.types";
 import { nicknameSchema, roomError } from "@/lib/room/contracts";
 import { readNickname, saveNickname } from "@/lib/room/nickname";
+import styles from "./live-room.module.css";
 
 export function LiveRoom({ code }: { code: string | null }) {
   const router = useRouter();
@@ -142,51 +157,37 @@ export function LiveRoom({ code }: { code: string | null }) {
 
   const present = members;
   return (
-    <div className="page-container">
-      <header className="site-header">
+    <div className={`page-container ${styles.page}`}>
+      <a className="skip-link" href="#main-content">
+        ข้ามไปเนื้อหา
+      </a>
+      <header className={`site-header ${styles.header}`}>
         <Brand />
-        <Link className="text-link" href="/">
+        <Link className={styles.backLink} href="/">
+          <ArrowLeft size={16} aria-hidden="true" />
           หน้าแรก
         </Link>
       </header>
-      <main id="main-content" className="form-stack">
-        <h1>
-          {room ? `ห้อง ${room.code}` : busy ? "กำลังเข้าห้อง…" : "เข้าห้องดูด้วยกัน"}
-        </h1>
-        {error && (
-          <p role="alert" className="error-text">
-            {error}
-          </p>
-        )}
-        {!room && code && !busy && (
-          <Button onClick={() => setNicknameOpen(true)}>ลองเข้าห้องอีกครั้ง</Button>
-        )}
-        {room && (
-          <>
-            <p>
-              คุณคือ {name} · {self === room.host_id ? "เจ้าของห้อง" : "สมาชิก"} ·
-              สูงสุด {room.max_members} คน
+      <main id="main-content" className={styles.main} aria-busy={busy}>
+        <div className={styles.heading}>
+          <div>
+            <p className={styles.eyebrow}>พื้นที่ของคุณและเพื่อน</p>
+            <h1 className={styles.title}>
+              {room
+                ? `ห้อง ${room.code}`
+                : busy
+                  ? "กำลังเข้าห้อง…"
+                  : "เข้าห้องดูด้วยกัน"}
+            </h1>
+            <p className={styles.subtitle}>
+              {room
+                ? `คุณคือ ${name} · ${self === room.host_id ? "เจ้าของห้อง" : "สมาชิก"} · สูงสุด ${room.max_members} คน`
+                : "ตั้งชื่อเล่น แล้วมาใช้เวลาดี ๆ ด้วยกัน"}
             </p>
-            <div className="preview-window">
-              <h2>ห้องพร้อมแล้ว</h2>
-              <p>ตัวเล่นและแชทยังไม่เปิดใช้งานในขั้นนี้</p>
-            </div>
-            <h2>
-              สมาชิก ณ เวลาเข้าห้อง ({present.length}/{room.max_members})
-            </h2>
-            <ul>
-              {present.map((member) => (
-                <li key={member.user_id}>
-                  {member.nickname}
-                  {member.user_id === room.host_id ? " · เจ้าของห้อง" : ""}
-                </li>
-              ))}
-            </ul>
-            <p className="muted">
-              รายชื่อยังไม่อัปเดตสด · สิทธิ์ควบคุมเริ่มต้นเฉพาะเจ้าของห้อง
-            </p>
+          </div>
+          {room && (
             <Button
-              variant="outline"
+              className={styles.inviteButton}
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(window.location.href);
@@ -196,19 +197,26 @@ export function LiveRoom({ code }: { code: string | null }) {
                 }
               }}
             >
+              {notice === "คัดลอกลิงก์แล้ว" ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <Link2 aria-hidden="true" />
+              )}
               คัดลอกลิงก์เชิญ
             </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                void leave();
-              }}
-            >
-              ออกจากห้อง
-            </Button>
-            {error && (
+          )}
+        </div>
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+        {error && (
+          <div className={styles.error} role="alert">
+            <ShieldCheck size={19} aria-hidden="true" />
+            <p>{error}</p>
+            {room && (
               <Button
+                variant="outline"
+                size="sm"
                 disabled={busy}
                 onClick={() => {
                   void join(name);
@@ -217,8 +225,161 @@ export function LiveRoom({ code }: { code: string | null }) {
                 เชื่อมต่อใหม่
               </Button>
             )}
-            <p role="status">{notice}</p>
-          </>
+          </div>
+        )}
+        {!room && (
+          <section className={styles.entry} aria-label="เข้าห้อง">
+            <span className={styles.stageIcon}>
+              {busy ? (
+                <LoaderCircle size={30} aria-hidden="true" />
+              ) : (
+                <Users size={30} aria-hidden="true" />
+              )}
+            </span>
+            <h2>
+              {busy
+                ? "กำลังเตรียมห้องให้คุณ"
+                : code
+                  ? "พร้อมเข้าห้องหรือยัง?"
+                  : "ตรวจสอบรหัสห้องอีกครั้ง"}
+            </h2>
+            <p>ใช้ลิงก์เชิญจากเพื่อน หรือกลับไปสร้างห้องใหม่ที่หน้าแรก</p>
+            {code && !busy ? (
+              <Button onClick={() => setNicknameOpen(true)}>
+                ตั้งชื่อเล่นและเข้าห้อง <ArrowUpRight aria-hidden="true" />
+              </Button>
+            ) : (
+              !busy && (
+                <Link className="text-link" href="/">
+                  กลับหน้าแรก
+                </Link>
+              )
+            )}
+          </section>
+        )}
+        {room && (
+          <div className={styles.layout}>
+            <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
+              <div className={styles.stage} data-testid="live-room-stage">
+                <span className={styles.stageLabel}>
+                  <Film size={15} aria-hidden="true" /> พื้นที่ดูด้วยกัน
+                </span>
+                <div className={styles.stageContent}>
+                  <span className={styles.stageIcon}>
+                    <Film size={32} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
+                  <h2>
+                    ห้องพร้อมแล้ว
+                    <br />
+                    <span>คืนดี ๆ เริ่มที่นี่</span>
+                  </h2>
+                  <p>
+                    ส่งลิงก์ชวนเพื่อนมาอยู่ในห้องเดียวกัน
+                    <br />
+                    ระหว่างรอเปิดใช้งานตัวเล่นและแชท
+                  </p>
+                  <span className={styles.stageBadge}>ตัวเล่นยังไม่เปิดใช้งาน</span>
+                </div>
+                <span className={styles.stageFootnote}>
+                  doomovie · ช่วงเวลาดี ๆ ดูด้วยกัน
+                </span>
+              </div>
+              <div className={styles.watchCaption}>
+                <span className={styles.captionIcon}>
+                  <ShieldCheck size={20} aria-hidden="true" />
+                </span>
+                <div>
+                  <h3>พื้นที่เล็ก ๆ ของกลุ่มเพื่อน</h3>
+                  <p>สิทธิ์ควบคุมเริ่มต้นเฉพาะเจ้าของห้อง · ใช้เฉพาะวิดีโอที่มีสิทธิ์ใช้งาน</p>
+                </div>
+              </div>
+              <div className={styles.comingSoon}>
+                <MessageCircle size={19} aria-hidden="true" />
+                <p>
+                  <strong>บทสนทนาดี ๆ กำลังมา</strong>
+                  <span>แชทและการอัปเดตสมาชิกแบบสดจะเปิดใช้งานในขั้นถัดไป</span>
+                </p>
+              </div>
+            </section>
+            <aside
+              className={styles.sidebar}
+              aria-labelledby="live-members-title"
+            >
+              <div className={styles.membersHeading}>
+                <h2 id="live-members-title">
+                  <Users size={19} aria-hidden="true" /> คนในห้อง
+                </h2>
+                <span className={styles.count}>
+                  {present.length}
+                  <span> / {room.max_members}</span>
+                </span>
+              </div>
+              <p className={styles.snapshot}>
+                รายชื่อ ณ เวลาเข้าห้อง · ยังไม่อัปเดตสด
+              </p>
+              <ul className={styles.members}>
+                {present.map((member) => (
+                  <li key={member.user_id} className={styles.member}>
+                    <span
+                      className={`${styles.avatar} ${member.user_id === room.host_id ? styles.hostAvatar : ""}`}
+                      aria-hidden="true"
+                    >
+                      {Array.from(member.nickname)[0]}
+                    </span>
+                    <div className={styles.memberInfo}>
+                      <p>
+                        {member.nickname}
+                        {member.user_id === self && (
+                          <span className={styles.you}>คุณ</span>
+                        )}
+                      </p>
+                      <span>
+                        {member.user_id === room.host_id
+                          ? "เจ้าของห้อง"
+                          : "สมาชิก"}
+                      </span>
+                    </div>
+                    {member.user_id === room.host_id && (
+                      <Crown
+                        className={styles.crown}
+                        size={17}
+                        aria-label="เจ้าของห้อง"
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <div className={styles.inviteHint}>
+                <Copy size={18} aria-hidden="true" />
+                <p>
+                  มีที่ให้เพื่อนเสมอ
+                  <span>
+                    คัดลอกลิงก์ด้านบน แล้วส่งให้เพื่อน
+                    <br />
+                    ห้องหนึ่งอยู่ด้วยกันได้สูงสุด 5 คน
+                  </span>
+                </p>
+              </div>
+              <div className={styles.sidebarFooter}>
+                <Button
+                  className={styles.leaveButton}
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    void leave();
+                  }}
+                >
+                  <LogOut aria-hidden="true" />
+                  ออกจากห้อง
+                </Button>
+                <p>
+                  เมื่อปิดหน้านี้ สมาชิกทั่วไปจะหมดอายุ
+                  <br />
+                  หากขาดการเชื่อมต่อนานกว่า 2 นาที
+                </p>
+              </div>
+            </aside>
+          </div>
         )}
       </main>
       <NicknameDialog
