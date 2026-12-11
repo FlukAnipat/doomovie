@@ -15,3 +15,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## External media boundary
+
+Do not scrape/read third-party playback pages, discover media URLs hidden behind
+them, proxy streams, or bypass referer/token/access restrictions. The user
+explicitly forbids adding these features even in later requests. Only classify
+user-provided URLs, probe them with browser media elements, or use approved
+official provider integrations. See `docs/source-links.md`.

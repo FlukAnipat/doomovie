@@ -63,29 +63,35 @@ test("source tabs, rights confirmation, external allowlist and local countdown",
   await page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }).click();
   await expect(page.getByRole("tablist", { name: "แหล่งวิดีโอ" })).toBeVisible();
   await page.getByRole("tab", { name: "YouTube", exact: true }).click();
-  await expect(page.getByLabel("รหัสวิดีโอ YouTube")).toBeVisible();
+  await expect(page.getByLabel("วางลิงก์วิดีโอ")).toBeVisible();
   await page.getByRole("tab", { name: "อัปโหลดไฟล์", exact: true }).click();
   await expect(page.getByText(/สูงสุด 50 MB/)).toBeVisible();
-  await page.getByRole("tab", { name: /บริการสตรีมมิ่ง/ }).click();
+  await page.getByRole("tab", { name: "Netflix", exact: true }).click();
   await expect(
-    page.getByRole("dialog").getByRole("tabpanel", { name: /บริการสตรีมมิ่ง/ }),
-  ).toContainText("ไม่ซิงก์ภาพอัตโนมัติ");
+    page
+      .getByRole("dialog")
+      .getByRole("tabpanel", { name: "Netflix", exact: true }),
+  ).toContainText("ไม่ฝังหรือควบคุม");
   await page
-    .getByLabel("ลิงก์วิดีโอ", { exact: true })
+    .getByLabel("วางลิงก์วิดีโอ", { exact: true })
     .fill("https://netflix.com.evil.test/title/123");
-  await page.getByRole("button", { name: "โหลดวิดีโอ", exact: true }).click();
+  await page.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
     "ยืนยันสิทธิ์",
   );
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "โหลดวิดีโอ", exact: true }).click();
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "netflix.com เท่านั้น",
+  await page.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "โหลดเข้าห้อง", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("dialog").getByRole("status")).toContainText(
+    "ต้องตรวจ metadata",
   );
   await page
-    .getByLabel("ลิงก์วิดีโอ", { exact: true })
+    .getByLabel("วางลิงก์วิดีโอ", { exact: true })
     .fill("https://www.netflix.com/title/123");
-  await page.getByRole("button", { name: "โหลดวิดีโอ", exact: true }).click();
+  await page.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
+  await page.getByRole("button", { name: "โหลดเข้าห้อง", exact: true }).click();
   const external = page.getByRole("link", { name: "เปิดใน Netflix (แท็บใหม่)" });
   await expect(external).toHaveAttribute("target", "_blank");
   await expect(external).toHaveAttribute("rel", "noopener noreferrer");
@@ -234,7 +240,7 @@ test("dialog traps focus, tabs support keyboard, and theme text meets AA", async
       .poll(() => dialog.evaluate((el) => el.contains(document.activeElement)))
       .toBe(true);
   }
-  await dialog.getByRole("tab", { name: "ลิงก์วิดีโอ", exact: true }).focus();
+  await dialog.getByRole("tab", { name: "ลิงก์อื่น ๆ", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(

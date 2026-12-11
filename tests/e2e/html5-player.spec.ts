@@ -79,6 +79,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   let playbackWrites = 0;
   let guestWrites = 0;
   let sourceWrites = 0;
+  let releaseProbe: (() => Promise<void>) | undefined;
   async function configure(target: Page, user: string) {
     if (user === guest)
       await target.addInitScript(() => {
@@ -95,7 +96,27 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
         };
       });
     sockets.push(await mockRoomSocket(target));
-    await target.route("https://media.example.test/shared.webm", (route) => {
+    await target.route("https://media.example.test/**", (route) => {
+      if (new URL(route.request().url()).pathname === "/delayed") {
+        return new Promise<void>((resolve) => {
+          releaseProbe = async () => {
+            try {
+              await route.fulfill({ body: media, contentType: "video/webm" });
+            } catch {
+              /* Browser cancels the old media request on edit. */
+            } finally {
+              resolve();
+            }
+          };
+        });
+      }
+      if (new URL(route.request().url()).pathname === "/unavailable.mp4")
+        return route.fulfill({ status: 404, body: "Unavailable" });
+      if (new URL(route.request().url()).pathname === "/watch")
+        return route.fulfill({
+          contentType: "text/html",
+          body: "<html><body>Not a media file</body></html>",
+        });
       const range = route
         .request()
         .headers()
@@ -227,14 +248,71 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   await page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog
-    .getByLabel("ลิงก์วิดีโอ HTML5")
+    .getByLabel("วางลิงก์วิดีโอ")
     .fill("https://media.example.test/shared.webm");
-  await dialog.getByRole("button", { name: "ใช้วิดีโอนี้" }).click();
+  await dialog.getByRole("button", { name: "ตรวจลิงก์" }).click();
   await expect(dialog.getByRole("alert")).toContainText("ยืนยัน");
   expect(sourceWrites).toBe(0);
   await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "ใช้วิดีโอนี้" }).click();
+  const link = dialog.getByLabel("วางลิงก์วิดีโอ");
+  const check = dialog.getByRole("button", { name: "ตรวจลิงก์", exact: true });
+  const load = dialog.getByRole("button", { name: "โหลดเข้าห้อง", exact: true });
+  const externalRequests: string[] = [];
+  page.on("request", (request) => {
+    if (
+      /youtube|netflix/.test(new URL(request.url()).hostname) ||
+      new URL(request.url()).pathname.endsWith(".m3u8")
+    )
+      externalRequests.push(request.url());
+  });
+  for (const [url, label] of [
+    ["https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m", "YouTube"],
+    ["https://www.netflix.com/title/123", "Netflix"],
+    ["https://media.example.test/movie.m3u8", "HLS"],
+  ] as const) {
+    await link.fill(url);
+    await check.click();
+    await expect(dialog.getByRole("status")).toContainText(label);
+    await expect(load).toBeDisabled();
+  }
+  expect(externalRequests).toEqual([]);
+  await link.fill("https://media.example.test/delayed");
+  await check.click();
+  await expect.poll(() => Boolean(releaseProbe)).toBe(true);
+  await link.fill("https://media.example.test/watch.html");
+  await releaseProbe?.();
+  await expect(load).toBeDisabled();
+  await link.fill("https://media.example.test/watch.html");
+  await check.click();
+  await expect(dialog.getByRole("alert")).toContainText("ไม่ดึงวิดีโอจากหน้าเว็บอื่น");
+  await link.fill("https://media.example.test/unavailable.mp4");
+  await check.click();
+  await expect(dialog.getByRole("alert")).toContainText("เปิดไม่ได้จากต้นทาง");
+  await expect(load).toBeDisabled();
+  await link.fill("https://media.example.test/watch");
+  await check.click();
+  await expect(dialog.getByRole("alert")).toContainText("ไม่ใช่ไฟล์วิดีโอ");
+  expect(sourceWrites).toBe(0);
+  await link.fill("https://media.example.test/asset?media=1#mp4/480p?x=1");
+  await check.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "ตรวจ metadata ผ่านแล้ว",
+  );
+  // Editing invalidates previous probe success; no stale reference can be loaded.
+  await link.fill("https://media.example.test/asset?media=2#ignored");
+  await expect(load).toBeDisabled();
+  await check.click();
+  await expect(load).toBeEnabled();
+  await page.screenshot({
+    path: test.info().outputPath("source-dialog.png"),
+    fullPage: true,
+  });
+  expect(sourceWrites).toBe(0);
+  await load.click();
   await expect(dialog).toHaveCount(0);
+  expect(room.state.source?.ref).toBe(
+    "https://media.example.test/asset?media=2",
+  );
   await expect(
     page.getByRole("button", { name: "เล่นวิดีโอ", exact: true }),
   ).toBeEnabled();

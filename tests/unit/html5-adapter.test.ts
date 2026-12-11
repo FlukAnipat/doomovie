@@ -207,6 +207,27 @@ describe("HTML5 adapter lifecycle", () => {
   });
 });
 describe("HTML5 source boundary", () => {
+  it("maps m4v/ogv and treats extensionless media as an unknown MIME hint", async () => {
+    const client = createClient<Database>(
+      "https://example.supabase.co",
+      "sb_publishable_test",
+      { auth: { persistSession: false } },
+    );
+    for (const [ref, mime] of [
+      ["https://media.example/film.M4V#mp4/480p?x=1", "video/mp4"],
+      ["https://media.example/film.ogv", "video/ogg"],
+      ["https://media.example/asset?id=1", null],
+    ] as const) {
+      const result = await resolveHtml5Source(
+        client,
+        { provider: "html5", ref },
+        "room-id",
+        new AbortController().signal,
+      );
+      expect(result.mime).toBe(mime);
+      expect(new URL(result.url).hash).toBe("");
+    }
+  });
   it("accepts direct HTTPS MP4/WebM and rejects pages, credentials and persisted Storage signatures", () => {
     expect(directVideoUrl(" https://media.example/film.webm?version=2 ")).toBe(
       "https://media.example/film.webm?version=2",

@@ -72,7 +72,7 @@ export class Html5Adapter implements PlayerAdapter {
       resolving,
     );
     this.check(action);
-    if (!this.video.canPlayType(resolved.mime))
+    if (resolved.mime && !this.video.canPlayType(resolved.mime))
       throw new Error("เบราว์เซอร์นี้ไม่รองรับวิดีโอชนิดนี้");
     this.generation++;
     clearTimeout(this.renewal);

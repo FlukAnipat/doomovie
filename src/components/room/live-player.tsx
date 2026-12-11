@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Film, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { useHtml5Player } from "@/hooks/use-html5-player";
-import { directVideoUrl } from "@/lib/player/html5-source";
+import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
 import { playbackStateSchema } from "@/lib/player/state";
 import type { Room } from "@/lib/room/realtime-model";
 import styles from "./live-room.module.css";
@@ -37,10 +36,6 @@ export function LivePlayer({
   const canControl =
     connected && (!room.host_only_control || room.host_id === self);
   const [sourceOpen, setSourceOpen] = useState(false);
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [rights, setRights] = useState(false);
-  const [formError, setFormError] = useState("");
   const [muted, setMuted] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -198,8 +193,6 @@ export function LivePlayer({
               disabled={player.busy || !canonical}
               onClick={() => {
                 setSourceOpen(true);
-                setRights(false);
-                setFormError("");
               }}
             >
               <Plus aria-hidden="true" />
@@ -227,78 +220,12 @@ export function LivePlayer({
           </Button>
         </div>
       )}
-      <Modal
+      <LinkSourceDialog
         open={sourceOpen}
         onOpenChange={setSourceOpen}
-        title="เพิ่มวิดีโอ HTML5"
-        description="ใช้ลิงก์ HTTPS ของ MP4/WebM ที่คุณมีสิทธิ์แชร์ ไม่ใช่ลิงก์ YouTube หรือหน้าเว็บ"
-      >
-        <form
-          className="form-stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!rights) {
-              setFormError("กรุณายืนยันว่าคุณมีสิทธิ์ใช้งานวิดีโอนี้");
-              return;
-            }
-            if (!canControl || player.busy) return;
-            let ref: string;
-            try {
-              ref = directVideoUrl(url);
-            } catch {
-              setFormError(
-                "กรอกลิงก์ HTTPS ที่ลงท้าย .mp4 หรือ .webm ไม่ใช้ลิงก์ Storage ที่หมดอายุ",
-              );
-              return;
-            }
-            const applied = await player.command("paused", 0, {
-              provider: "html5",
-              ref,
-              ...(title.trim() ? { title: title.trim() } : {}),
-            });
-            if (applied) setSourceOpen(false);
-            else setFormError("บันทึกไม่สำเร็จ ตรวจสอบสถานะห้องและสิทธิ์ก่อนลองอีกครั้ง");
-          }}
-        >
-          <label htmlFor={`source-${room.id}`}>ลิงก์วิดีโอ HTML5</label>
-          <input
-            id={`source-${room.id}`}
-            type="url"
-            required
-            value={url}
-            maxLength={2048}
-            placeholder="https://example.com/video.mp4"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <label htmlFor={`title-${room.id}`}>ชื่อวิดีโอ (ไม่บังคับ)</label>
-          <input
-            id={`title-${room.id}`}
-            value={title}
-            maxLength={120}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={rights}
-              onChange={(event) => setRights(event.target.checked)}
-            />
-            ฉันมีสิทธิ์ใช้งานและแชร์วิดีโอนี้กับสมาชิกในห้อง
-          </label>
-          <p className="small muted">
-            เบราว์เซอร์แต่ละคนจะติดต่อผู้ให้บริการวิดีโอโดยตรง ผู้ให้บริการอาจเห็น IP ของคุณ ·
-            ยังไม่รองรับอัปโหลดในขั้นนี้
-          </p>
-          {formError && (
-            <p role="alert" className="error-text">
-              {formError}
-            </p>
-          )}
-          <Button type="submit" disabled={!canControl || player.busy}>
-            {player.busy ? "กำลังบันทึก…" : "ใช้วิดีโอนี้"}
-          </Button>
-        </form>
-      </Modal>
+        canLoad={canControl && !player.busy}
+        onLoad={(source) => player.command("paused", 0, source)}
+      />
     </section>
   );
 }

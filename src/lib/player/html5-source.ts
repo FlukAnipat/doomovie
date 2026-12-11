@@ -1,29 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { Source } from "./types";
+import { classify } from "@/lib/source/classify";
 
-/** Minimal HTML5 boundary. General provider URL parsers remain Step 9. */
+/** Classifier guards URLs; unknown media is admitted only after sender metadata probe. */
 export function directVideoUrl(value: string): string {
-  const url = new URL(value.trim());
-  if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    url.hash ||
-    !/\.(mp4|webm)$/i.test(url.pathname) ||
-    url.pathname.includes("/storage/v1/object/sign/") ||
-    url.href.length > 2048
-  ) {
-    throw new Error(
-      "ใช้ลิงก์ HTTPS ที่ลงท้าย .mp4 หรือ .webm เท่านั้น ไม่ใช้หน้าเว็บหรือลิงก์ Storage ที่หมดอายุ",
-    );
-  }
-  return url.href;
+  const result = classify(value);
+  if (result.kind === "invalid") throw new Error(result.reason);
+  if (result.kind !== "html5" && result.kind !== "unknown_media")
+    throw new Error("ใช้ลิงก์ไฟล์วิดีโอที่เข้าถึงได้โดยตรง");
+  const url = new URL(result.url);
+  if (url.pathname.includes("/storage/v1/object/sign/"))
+    throw new Error("ไม่บันทึกลิงก์ Storage ที่หมดอายุ ใช้ไฟล์ส่วนตัวของห้องแทน");
+  return result.url;
 }
 
 export type ResolvedVideo = {
   url: string;
-  mime: "video/mp4" | "video/webm";
+  mime: "video/mp4" | "video/webm" | "video/ogg" | null;
   refreshAfterMs?: number;
 };
 export async function resolveHtml5Source(
@@ -34,7 +28,16 @@ export async function resolveHtml5Source(
 ): Promise<ResolvedVideo> {
   if (source.provider !== "html5" || signal.aborted)
     throw new Error("ยกเลิกการโหลดวิดีโอ");
-  const mime = /\.webm(?:\?|$)/i.test(source.ref) ? "video/webm" : "video/mp4";
+  const path = source.ref.startsWith("https://")
+    ? new URL(source.ref).pathname
+    : source.ref;
+  const mime = /\.webm$/i.test(path)
+    ? "video/webm"
+    : /\.ogv$/i.test(path)
+      ? "video/ogg"
+      : /\.(mp4|m4v)$/i.test(path)
+        ? "video/mp4"
+        : null;
   if (source.ref.startsWith("https://"))
     return { url: directVideoUrl(source.ref), mime };
   const parts = source.ref.split("/");
