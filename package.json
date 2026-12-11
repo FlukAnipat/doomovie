@@ -8,6 +8,8 @@
     "node": ">=22.13.0 <23 || >=24.0.0 <25"
   },
   "scripts": {
+    "icons:generate": "node scripts/generate-app-icons.mjs",
+    "icons:check": "node scripts/generate-app-icons.mjs --check",
     "dev": "next dev",
     "lan": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <title>doomovie</title>
+  <rect id="tile" width="512" height="512" rx="112" fill="#0b1620"/>
+  <g id="movie-mark" transform="rotate(-8 256 256)">
+    <rect x="104" y="212" width="304" height="192" rx="32" fill="#f2b84b"/>
+    <path d="M232 268L296 308L232 348V268Z" fill="#0b1620" stroke="#0b1620" stroke-width="12" stroke-linejoin="round"/>
+    <rect x="104" y="132" width="304" height="64" rx="16" fill="#f2b84b"/>
+    <path d="M162 132H204L160 196H118L162 132ZM260 132H302L258 196H216L260 132ZM358 132H400L356 196H314L358 132Z" fill="#0b1620"/>
+  </g>
+</svg>

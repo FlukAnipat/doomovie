@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { Clapperboard } from "lucide-react";
+import Image from "next/image";
 
 export function Brand() {
   return (
     <Link href="/" className="brand" aria-label="doomovie กลับหน้าแรก">
       <span className="brand-mark">
-        <Clapperboard aria-hidden="true" size={22} />
+        <Image src="/icon.svg" alt="" aria-hidden="true" width={39} height={39} unoptimized />
       </span>
       <span>
         doo<span className="accent">movie</span>

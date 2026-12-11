@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Anuphan, Mitr } from "next/font/google";
 import "./globals.css";
 
@@ -15,9 +15,12 @@ const mitr = Mitr({
 });
 
 export const metadata: Metadata = {
+  applicationName: "doomovie",
   title: "doomovie — ดูวิดีโอกับเพื่อน",
   description: "ห้องดูวิดีโอกับเพื่อนแบบซิงก์พร้อมกัน",
+  appleWebApp: { capable: true, title: "doomovie", statusBarStyle: "black" },
 };
+export const viewport: Viewport = { themeColor: "#0b1620" };
 
 export default function RootLayout({
   children,

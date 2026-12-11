@@ -175,10 +175,9 @@ input[type="range"] {
   place-items: center;
   width: 39px;
   height: 39px;
-  background: var(--primary);
+  background: transparent;
   color: var(--background);
   border-radius: 12px;
-  transform: rotate(-6deg);
 }
 .brand-dot {
   color: var(--primary);
