@@ -13,7 +13,6 @@ import {
   Link2,
   LoaderCircle,
   LogOut,
-  MessageCircle,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -24,6 +23,8 @@ import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
 import type { Tables } from "@/lib/supabase/database.types";
 import { nicknameSchema, roomError } from "@/lib/room/contracts";
 import { readNickname, saveNickname } from "@/lib/room/nickname";
+import { useRoomRealtime } from "@/hooks/use-room-realtime";
+import { LiveChat } from "./live-chat";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({ code }: { code: string | null }) {
@@ -38,6 +39,7 @@ export function LiveRoom({ code }: { code: string | null }) {
   const [notice, setNotice] = useState("");
   const active = useRef(true);
   const joining = useRef(false);
+  const realtime = useRoomRealtime(room, name, self);
 
   const join = useCallback(
     async (nickname: string) => {
@@ -100,42 +102,6 @@ export function LiveRoom({ code }: { code: string | null }) {
     };
   }, [code, join]);
 
-  useEffect(() => {
-    if (!room) return;
-    const roomId = room.id;
-    let cancelled = false;
-    let pending = false;
-    async function heartbeat() {
-      if (pending || cancelled) return;
-      pending = true;
-      try {
-        const result = await getBrowserClient().rpc("heartbeat_room", {
-          p_room_id: roomId,
-          p_nickname: name,
-          p_can_play: false,
-        });
-        if (!cancelled)
-          setError(result.error ? roomError(result.error.code) : "");
-      } catch {
-        if (!cancelled) setError("ขาดการเชื่อมต่อ กรุณาลองเข้าห้องใหม่");
-      } finally {
-        pending = false;
-      }
-    }
-    const timer = setInterval(() => {
-      void heartbeat();
-    }, 30_000);
-    function visible() {
-      if (document.visibilityState === "visible") void heartbeat();
-    }
-    document.addEventListener("visibilitychange", visible);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
-    };
-  }, [room, name]);
-
   async function leave() {
     if (!room || busy) return;
     setBusy(true);
@@ -147,6 +113,7 @@ export function LiveRoom({ code }: { code: string | null }) {
         setError(roomError(result.error.code));
         return;
       }
+      realtime.stop();
       router.push("/");
     } catch {
       setError(roomError());
@@ -155,7 +122,17 @@ export function LiveRoom({ code }: { code: string | null }) {
     }
   }
 
-  const present = members;
+  const present = realtime.snapshot?.members ?? members;
+  const liveError = error || (room ? realtime.error : "");
+  const onlineMembers =
+    realtime.status === "connected" ? realtime.presence : [];
+  const connectionLabel = {
+    connecting: "กำลังเชื่อมต่อ",
+    connected: "เชื่อมต่อแล้ว",
+    reconnecting: "กำลังเชื่อมต่อใหม่",
+    offline: "ออฟไลน์",
+    expired: "กรุณาเข้าห้องใหม่",
+  }[realtime.status];
   return (
     <div className={`page-container ${styles.page}`}>
       <a className="skip-link" href="#main-content">
@@ -209,17 +186,43 @@ export function LiveRoom({ code }: { code: string | null }) {
         <p className={styles.notice} role="status">
           {notice}
         </p>
-        {error && (
+        {room && (
+          <div className={styles.connectionBar}>
+            <span
+              className={`${styles.connectionStatus} ${realtime.status === "connected" ? styles.connected : ""}`}
+              role="status"
+            >
+              <span />
+              {connectionLabel}
+            </span>
+            <p>
+              Presence {onlineMembers.length}/{room.max_members} คน ·
+              ตัวเล่นยังไม่เปิดใช้งาน
+            </p>
+            {realtime.status !== "connected" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={realtime.recover}
+              >
+                ลองเชื่อมต่อใหม่
+              </Button>
+            )}
+          </div>
+        )}
+        {liveError && (
           <div className={styles.error} role="alert">
             <ShieldCheck size={19} aria-hidden="true" />
-            <p>{error}</p>
+            <p>{liveError}</p>
             {room && (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => {
-                  void join(name);
+                  setError("");
+                  realtime.recover();
                 }}
               >
                 เชื่อมต่อใหม่
@@ -276,7 +279,7 @@ export function LiveRoom({ code }: { code: string | null }) {
                   <p>
                     ส่งลิงก์ชวนเพื่อนมาอยู่ในห้องเดียวกัน
                     <br />
-                    ระหว่างรอเปิดใช้งานตัวเล่นและแชท
+                    คุยในแชทได้ระหว่างรอเปิดใช้งานตัวเล่น
                   </p>
                   <span className={styles.stageBadge}>ตัวเล่นยังไม่เปิดใช้งาน</span>
                 </div>
@@ -293,13 +296,13 @@ export function LiveRoom({ code }: { code: string | null }) {
                   <p>สิทธิ์ควบคุมเริ่มต้นเฉพาะเจ้าของห้อง · ใช้เฉพาะวิดีโอที่มีสิทธิ์ใช้งาน</p>
                 </div>
               </div>
-              <div className={styles.comingSoon}>
-                <MessageCircle size={19} aria-hidden="true" />
-                <p>
-                  <strong>บทสนทนาดี ๆ กำลังมา</strong>
-                  <span>แชทและการอัปเดตสมาชิกแบบสดจะเปิดใช้งานในขั้นถัดไป</span>
-                </p>
-              </div>
+              <LiveChat
+                messages={realtime.messages}
+                members={present}
+                self={self}
+                connected={realtime.status === "connected"}
+                onSend={realtime.send}
+              />
             </section>
             <aside
               className={styles.sidebar}
@@ -315,7 +318,7 @@ export function LiveRoom({ code }: { code: string | null }) {
                 </span>
               </div>
               <p className={styles.snapshot}>
-                รายชื่อ ณ เวลาเข้าห้อง · ยังไม่อัปเดตสด
+                รายชื่อจากฐานข้อมูล · Presence เป็นข้อมูลประกอบ
               </p>
               <ul className={styles.members}>
                 {present.map((member) => (
@@ -334,9 +337,12 @@ export function LiveRoom({ code }: { code: string | null }) {
                         )}
                       </p>
                       <span>
-                        {member.user_id === room.host_id
-                          ? "เจ้าของห้อง"
-                          : "สมาชิก"}
+                        {member.user_id === room.host_id ? "เจ้าของห้อง · " : ""}
+                        {onlineMembers.some(
+                          (entry) => entry.userId === member.user_id,
+                        )
+                          ? "เชื่อมต่ออยู่ · คุยในแชทได้"
+                          : "ยังไม่ยืนยันการเชื่อมต่อ"}
                       </span>
                     </div>
                     {member.user_id === room.host_id && (

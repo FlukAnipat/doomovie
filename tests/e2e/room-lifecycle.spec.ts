@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mockRoomSocket } from "./helpers/realtime";
 
 test("LAN origin passes the real API origin gate without calling Supabase", async ({
   request,
@@ -19,6 +20,7 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
   page,
 }) => {
   const userId = "00000000-0000-4000-8000-000000000001";
+  const socket = await mockRoomSocket(page);
   const now = new Date().toISOString();
   const room = {
     id: "00000000-0000-4000-8000-000000000002",
@@ -67,7 +69,9 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     } else if (url.pathname.endsWith("/leave_room")) {
       leaves++;
       await route.fulfill({ status: 204 });
-    } else if (url.pathname.endsWith("/room_members"))
+    } else if (url.pathname.endsWith("/rooms"))
+      await route.fulfill({ json: room });
+    else if (url.pathname.endsWith("/room_members"))
       await route.fulfill({
         json: [
           {
@@ -98,6 +102,41 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
+  socket.assertPrivate();
+  await page
+    .getByLabel("ข้อความแชท", { exact: true })
+    .fill("<img src=x onerror=alert(1)>");
+  await page.getByRole("button", { name: "ส่งข้อความ", exact: true }).click();
+  await expect(page.getByRole("log")).toContainText(
+    "<img src=x onerror=alert(1)>",
+  );
+  await expect(page.getByRole("log").locator("img")).toHaveCount(0);
+  socket.broadcast({
+    version: 1,
+    id: "00000000-0000-4000-8000-000000000010",
+    roomId: room.id,
+    senderId: userId,
+    text: "ข้อความจากอีกแท็บ",
+  });
+  await expect(page.getByRole("log")).toContainText("ข้อความจากอีกแท็บ");
+  await page.getByLabel("ข้อความแชท", { exact: true }).fill("เก็บข้อความร่างไว้");
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(
+    page.getByRole("status").filter({ hasText: "ออฟไลน์" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ส่งข้อความ", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByLabel("ข้อความแชท", { exact: true })).toHaveValue(
+    "เก็บข้อความร่างไว้",
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
   const stage = page.getByTestId("live-room-stage");
   await expect(stage).toBeVisible();
   await expect(page.getByRole("complementary")).toContainText("คนในห้อง");
@@ -124,8 +163,25 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
   ).toBeVisible();
   expect(signIns).toBe(1);
   expect(joins).toBe(2);
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
+  await expect(page.getByRole("log")).not.toContainText("ข้อความจากอีกแท็บ");
+  room.channel_id = "00000000-0000-4000-8000-000000000099";
+  const heartbeatBefore = heartbeats;
   await page.clock.fastForward(31_000);
-  await expect.poll(() => heartbeats).toBe(1);
+  await expect.poll(() => heartbeats).toBe(heartbeatBefore + 1);
+  await expect
+    .poll(() => socket.joined.includes(`realtime:room:${room.channel_id}:chat`))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      socket.joined.includes(`realtime:room:${room.channel_id}:state`),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "ออกจากห้อง", exact: true }).click();
   await expect(page).toHaveURL("/");
   expect(leaves).toBe(1);
