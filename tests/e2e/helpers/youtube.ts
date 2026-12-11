@@ -11,6 +11,7 @@ window.YT = { Player: class {
       options.events.onReady({target:this});
     });
     mount.replaceWith(this.iframe);
+    (window.__youtubePlayers ??= []).push(this);
   }
   cueVideoById(options) { this.id = options.videoId; this.state = 5; this.options.events.onStateChange({data:5,target:this}); }
   playVideo() {
@@ -28,6 +29,7 @@ window.YT = { Player: class {
   getDuration() { return 120; }
   getPlaybackRate() { return 1; }
   getIframe() { return this.iframe; }
+  finish() { clearTimeout(this.timer); this.timer = null; this.position = 120; this.state = 0; this.options.events.onStateChange({data:0,target:this}); }
   destroy() { clearTimeout(this.timer); this.timer = null; this.iframe.remove(); }
 }};
 window.onYouTubeIframeAPIReady();

@@ -49,6 +49,7 @@ export class YouTubeAdapter implements PlayerAdapter {
       position: Math.max(0, player?.getCurrentTime() ?? 0),
       duration: duration > 0 && Number.isFinite(duration) ? duration : null,
       playbackRate: player?.getPlaybackRate() ?? 1,
+      ended: state === 0,
     };
   }
   failure() {

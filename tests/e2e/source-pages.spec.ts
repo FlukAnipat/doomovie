@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockRoomSocket } from "./helpers/realtime";
 import { mockAccountSession } from "./helpers/account";
 import { apiDouble } from "./helpers/youtube";
+import { queueDouble } from "./helpers/queue";
+import { playbackStateSchema } from "@/lib/player/state";
 
 async function fixture(page: Page, guest = false, configured = true) {
   const host = "00000000-0000-4000-8000-000000000001";
@@ -17,14 +19,14 @@ async function fixture(page: Page, guest = false, configured = true) {
     max_members: 5,
     created_at: now,
     updated_at: now,
-    state: {
+    state: playbackStateSchema.parse({
       source: { provider: "youtube", ref: "abcdefghijk" },
       status: "paused",
       position: 0,
       anchorAt: Date.now(),
       rev: 0,
       by: host,
-    },
+    }),
   };
   const counts = {
     joins: 0,
@@ -35,6 +37,15 @@ async function fixture(page: Page, guest = false, configured = true) {
     scripts: 0,
   };
   const socket = await mockRoomSocket(page);
+  const queue = queueDouble({
+    host,
+    read: () => room.state,
+    write: (state) => {
+      counts.writes++;
+      room.state = state;
+      socket.invalidateState({ roomId, state });
+    },
+  });
   await page.route("https://www.youtube.com/**", (route) => {
     expect(new URL(route.request().url()).pathname).toBe("/iframe_api");
     counts.scripts++;
@@ -110,6 +121,7 @@ async function fixture(page: Page, guest = false, configured = true) {
   });
   await page.route("**/rest/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (await queue(route, guest ? viewer : host)) return;
     if (path.endsWith("/join_room")) {
       counts.joins++;
       return route.fulfill({ json: room });
@@ -165,7 +177,7 @@ async function fixture(page: Page, guest = false, configured = true) {
   return { counts, room };
 }
 
-test("provider routes preserve the player/chat/membership; charts load automatically and admission still needs playable preview", async ({
+test("provider routes preserve the player/chat/membership; charts and queue admission need no checkboxes or preview", async ({
   page,
 }) => {
   const { counts, room } = await fixture(page);
@@ -184,9 +196,6 @@ test("provider routes preserve the player/chat/membership; charts load automatic
     "aria-current",
     "page",
   );
-  await page
-    .getByRole("button", { name: "ยอมรับนโยบายและเชื่อมต่อ YouTube", exact: true })
-    .click();
   await expect(
     page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }),
   ).toBeEnabled();
@@ -264,42 +273,103 @@ test("provider routes preserve the player/chat/membership; charts load automatic
   ).toBeVisible();
   expect(await panel.locator("script").count()).toBe(0);
   expect(counts.searches).toBe(1);
-  await panel.getByRole("button", { name: "เลือกวิดีโอ", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("วางลิงก์วิดีโอ")).toHaveValue(
-    "https://www.youtube.com/watch?v=lmnopqrstuv",
-  );
-  await expect(dialog.getByRole("tablist")).toHaveCount(0);
-  const load = dialog.getByRole("button", { name: "โหลดเข้าห้อง", exact: true });
-  await expect(load).toBeDisabled();
-  expect(counts.writes).toBe(0);
-  await dialog
-    .getByRole("checkbox", {
-      name: "ฉันมีสิทธิ์ใช้งานและแชร์วิดีโอนี้กับสมาชิกในห้อง",
-      exact: true,
-    })
-    .check();
-  await dialog
-    .getByRole("checkbox", {
-      name: "ฉันยอมรับเงื่อนไขและอนุญาตการเชื่อมต่อ YouTube",
-      exact: false,
-    })
-    .check();
-  await dialog.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
-  await expect(load).toBeDisabled();
-  await dialog
-    .frameLocator("iframe")
-    .getByRole("button", { name: "Play test video" })
+  await panel.getByRole("button", { name: "+ เข้าคิว", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const queuePanel = page.getByRole("region", {
+    name: "คิววิดีโอของห้อง",
+    exact: true,
+  });
+  await expect(
+    queuePanel.getByText("<script>unsafeTitle()</script>", { exact: true }),
+  ).toBeVisible();
+  expect(counts.writes).toBe(0); // Adding to a nonempty room never interrupts its player.
+  await queuePanel
+    .getByRole("button", { name: "เล่นถัดไป", exact: true })
     .click();
-  await expect(load).toBeEnabled();
-  await load.click();
-  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => room.state.source?.ref).toBe("lmnopqrstuv");
   expect(counts.writes).toBe(1);
-  expect(room.state.source.ref).toBe("lmnopqrstuv");
   await page.screenshot({
     path: test.info().outputPath("source-page-youtube.png"),
     fullPage: true,
   });
+});
+
+test("FIFO queue advances once on real player end and stops after its last item", async ({
+  page,
+}) => {
+  const { room, counts } = await fixture(page, false, false);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  for (const id of ["lmnopqrstuv", "123456789ab"]) {
+    await panel
+      .getByLabel("วางลิงก์ YouTube", { exact: true })
+      .fill(`https://youtu.be/${id}`);
+    await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+    await expect(
+      panel.getByLabel("วางลิงก์ YouTube", { exact: true }),
+    ).toHaveValue("");
+  }
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  await expect(queue.locator("li")).toHaveCount(2);
+  expect(counts.writes).toBe(0);
+  await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
+  await expect.poll(() => room.state.source?.ref).toBe("lmnopqrstuv");
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const finish = () =>
+    page.evaluate(() => {
+      const players = (
+        window as unknown as { __youtubePlayers: { finish: () => void }[] }
+      ).__youtubePlayers;
+      players[players.length - 1]!.finish();
+    });
+  await finish();
+  await expect.poll(() => room.state.source?.ref).toBe("123456789ab");
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  await expect(queue.locator("li")).toHaveCount(0);
+  expect(counts.writes).toBe(2);
+  await finish();
+  await expect.poll(() => room.state.status).toBe("paused");
+  expect(room.state.position).toBe(120);
+  const finalRev = room.state.rev;
+  // Observe repeated sync/queue ticks: completion cannot replay or advance twice.
+  await page.waitForTimeout(5500);
+  expect(room.state.rev).toBe(finalRev);
+  expect(counts.writes).toBe(3);
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/23456789abc");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect.poll(() => room.state.source?.ref).toBe("23456789abc");
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(counts.writes).toBe(4); // Enqueue after completion starts once, never double-skips.
+  await page.screenshot({
+    path: test.info().outputPath("queue-player.png"),
+    fullPage: true,
+  });
+});
+
+test("missing queue SQL fails visibly without replacing playback or inventing a local queue", async ({
+  page,
+}) => {
+  const { room, counts } = await fixture(page, false, false);
+  await page.route("**/rest/v1/rpc/enqueue_room_youtube", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { code: "PGRST202", message: "private-internal-details" },
+    }),
+  );
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
+      .getByRole("alert"),
+  ).toContainText("SQL 006");
+  expect(room.state.rev).toBe(0);
+  expect(counts.writes).toBe(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("guest source pages remain read-only and never automatically spend chart quota", async ({
@@ -330,7 +400,7 @@ test("guest source pages remain read-only and never automatically spend chart qu
   expect(counts.joins).toBe(1);
 });
 
-test("host can prepare a pasted link without a Data API key and without contacting YouTube", async ({
+test("host can queue a pasted YouTube link without a Data API key or a preview dialog", async ({
   page,
 }) => {
   const { counts } = await fixture(page, false, false);
@@ -338,11 +408,14 @@ test("host can prepare a pasted link without a Data API key and without contacti
   await panel
     .getByLabel("วางลิงก์ YouTube", { exact: true })
     .fill("https://youtu.be/abcdefghijk");
-  await panel.getByRole("button", { name: "เตรียมวิดีโอ", exact: true }).click();
-  await expect(page.getByRole("dialog").getByLabel("วางลิงก์วิดีโอ")).toHaveValue(
-    "https://youtu.be/abcdefghijk",
-  );
-  expect(counts.scripts).toBe(0);
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
+      .getByText("YouTube · abcdefghijk", { exact: true }),
+  ).toBeVisible();
+  expect(counts.scripts).toBe(1); // The canonical YouTube source connects automatically.
   expect(counts.searches).toBe(0);
   expect(counts.popular).toBe(0);
   expect(counts.writes).toBe(0);

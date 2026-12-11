@@ -17,6 +17,7 @@ export type PlayerSnapshot = {
   position: number;
   duration: number | null;
   playbackRate: number;
+  ended?: boolean;
 };
 export type SyncPolicy = Readonly<{
   playingSeekThreshold: number;

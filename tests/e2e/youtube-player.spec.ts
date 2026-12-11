@@ -3,8 +3,10 @@ import { mockRoomSocket } from "./helpers/realtime";
 import { mockAccountSession } from "./helpers/account";
 
 import { apiDouble } from "./helpers/youtube";
+import { queueDouble } from "./helpers/queue";
+import { playbackStateSchema } from "@/lib/player/state";
 
-test("YouTube consent, playable preview, start time, host controls and viewer cleanup without remote media", async ({
+test("YouTube direct queue, automatic connection, start time, host controls and viewer cleanup without remote media", async ({
   page,
   browser,
 }) => {
@@ -21,19 +23,28 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
     max_members: 5,
     created_at: now,
     updated_at: now,
-    state: {
-      source: null as null | { provider: string; ref: string },
+    state: playbackStateSchema.parse({
+      source: null,
       status: "paused",
       position: 0,
       anchorAt: Date.now(),
       rev: 0,
       by: host,
-    },
+    }),
   };
   const sockets: Awaited<ReturnType<typeof mockRoomSocket>>[] = [];
   let scripts = 0;
   let guestWrites = 0;
   let writes = 0;
+  const queue = queueDouble({
+    host,
+    read: () => room.state,
+    write: (state) => {
+      writes++;
+      room.state = state;
+      sockets.forEach((socket) => socket.invalidateState({ roomId, state }));
+    },
+  });
   async function configure(target: Page, user: string) {
     sockets.push(await mockRoomSocket(target));
     await target.route("https://www.youtube.com/**", (route) => {
@@ -65,6 +76,7 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
     );
     await target.route("**/rest/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (await queue(route, user)) return;
       if (path.endsWith("/join_room") || path.endsWith("/rooms"))
         return route.fulfill({ json: room });
       if (path.endsWith("/room_members"))
@@ -118,29 +130,23 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
     await expect(target.getByRole("dialog")).toHaveCount(0);
   }
   await configure(page, host);
-  await page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog
-    .getByLabel("วางลิงก์วิดีโอ")
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
     .fill("https://youtu.be/abcdefghijk?t=30");
-  await dialog.getByLabel("ฉันมีสิทธิ์ใช้งานและแชร์วิดีโอนี้กับสมาชิกในห้อง").check();
-  await dialog.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toContainText("ยอมรับนโยบาย");
   expect(scripts).toBe(0);
-  await dialog
-    .getByLabel("ฉันยอมรับเงื่อนไขและอนุญาตการเชื่อมต่อ YouTube", { exact: false })
-    .check();
-  await dialog.getByRole("button", { name: "ตรวจลิงก์", exact: true }).click();
-  const load = dialog.getByRole("button", { name: "โหลดเข้าห้อง", exact: true });
-  await expect(load).toBeDisabled();
-  await dialog
-    .frameLocator("iframe")
-    .getByRole("button", { name: "Play test video" })
-    .click();
-  await expect(load).toBeEnabled();
-  await load.click();
-  await expect(dialog).toHaveCount(0);
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => room.state.position).toBe(30);
+  await expect
+    .poll(async () =>
+      Number(await page.locator("iframe").getAttribute("data-position")),
+    )
+    .toBeGreaterThanOrEqual(30);
+  await expect(
+    page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "ควบคุม YouTube ทั้งห้อง" }),
   ).toBeVisible();
@@ -163,18 +169,8 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
   const viewerContext = await browser.newContext();
   const viewer = await viewerContext.newPage();
   await configure(viewer, guest);
-  await expect(
-    viewer.getByRole("button", {
-      name: "ยอมรับนโยบายและเชื่อมต่อ YouTube",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(viewer.locator("iframe")).toHaveCount(0);
-  expect(scripts).toBe(1);
-  await viewer
-    .getByRole("button", { name: "ยอมรับนโยบายและเชื่อมต่อ YouTube", exact: true })
-    .click();
   await expect(viewer.locator("iframe")).toHaveCount(1);
+  expect(scripts).toBe(2);
   await expect(
     viewer.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }),
   ).toBeDisabled();

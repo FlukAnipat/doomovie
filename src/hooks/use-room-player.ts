@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Html5Adapter, mediaErrorMessage } from "@/lib/player/html5-adapter";
 import { resolveHtml5Source } from "@/lib/player/html5-source";
 import { SyncEngine, type SyncView } from "@/lib/player/sync-engine";
@@ -58,6 +58,7 @@ export function useRoomPlayer(
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [mediaReady, setMediaReady] = useState(false);
+  const [endedRevision, setEndedRevision] = useState<number | null>(null);
   const commandPending = useRef(false);
   const lastCommand = useRef(-Infinity);
   useEffect(() => {
@@ -131,10 +132,15 @@ export function useRoomPlayer(
         if (sampling === sampleAbort) sampling = null;
       }
     }
+    let wasEnded = false;
     const update = () => {
       if (stop.signal.aborted) return;
       const snapshot = adapter.snapshot();
       const ready = snapshot.ready && !failedMedia && !loading;
+      const ended = !!snapshot.ended && ready;
+      if (ended && !wasEnded) setEndedRevision(engine.canonical()?.rev ?? null);
+      else if (!ended && wasEnded) setEndedRevision(null);
+      wasEnded = ended;
       setMediaReady(ready);
       setPosition(snapshot.position);
       setDuration(snapshot.duration ?? 0);
@@ -395,7 +401,13 @@ export function useRoomPlayer(
     runtime.current?.engine.reload();
     onRefresh();
   }
+  const acceptState = useCallback((input: unknown) => {
+    const parsed = playbackStateSchema.safeParse(input);
+    if (parsed.success) runtime.current?.engine.accept(parsed.data);
+  }, []);
   return {
+    acceptState,
+    endedRevision,
     video,
     youtube,
     sync,

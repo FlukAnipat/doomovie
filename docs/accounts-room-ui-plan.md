@@ -38,6 +38,12 @@ Room membership/RLS and host-only playback authority still apply after login.
 
 ## Source pages
 
+Later explicit user amendment: real-room YouTube must connect automatically and
+use a one-click shared queue without rights/consent checkboxes, URL-check buttons
+or playable preview. This supersedes the YouTube admission UI gates below,
+not URL safety, room authorization, browser autoplay restrictions or the external
+media boundary. See `docs/youtube-queue.md` (migration 006).
+
 Keep one shared room/player/realtime lifecycle across provider-menu navigation,
 so changing pages alone does not destroy an iframe or mutate canonical source.
 Only explicit, authorized source admission changes the room source. Reuse the

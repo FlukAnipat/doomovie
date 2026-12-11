@@ -4,6 +4,7 @@ export const RoomSourceContext = createContext<{
   roomId: string;
   canLoad: boolean;
   openSource: (url?: string, title?: string) => void;
+  enqueue: (url: string, title?: string) => Promise<boolean>;
 } | null>(null);
 export function useRoomSource() {
   const value = useContext(RoomSourceContext);

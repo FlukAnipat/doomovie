@@ -247,6 +247,10 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   }
   await configure(page, host);
   await join(page, "เจ้าของ");
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ", exact: true })
+    .locator('a[href$="/links"]')
+    .click();
   await page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog

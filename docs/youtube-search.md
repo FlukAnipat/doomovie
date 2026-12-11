@@ -12,10 +12,11 @@ sound/fullscreen controls remain available.
 
 Pasted links need **no Data API key or migration 005**. They still pass through
 the existing automatic classifier, rights confirmation and browser readiness
-checks. YouTube requires separate local playback consent and a playable preview.
-Search selection only opens that admission dialog; it never directly changes
-the room. Opening YouTube automatically loads public chart metadata and thumbnails
-for authorized room controllers when configured, but does not load a playback iframe.
+checks for non-YouTube media. As requested in the next increment, real room
+YouTube selections now go straight to a shared queue without preview or checkboxes;
+see `docs/youtube-queue.md` and manual migration 006. Opening YouTube automatically
+loads public chart metadata/thumbnails for authorized controllers when configured.
+The canonical YouTube source also connects the main playback iframe automatically.
 YouTube's existing offscreen playback limitation still applies when scrolling.
 
 ## Manual setup (optional search only)
@@ -55,8 +56,8 @@ not fake fallback music.
 - Official `search.list` and `videos.list` only: video/embeddable results, maximum
   10, 2–100 character search queries, bounded deadlines and validated fields.
   Provider public results cache for one hour via Next's Data Cache; authorization
-  and app API responses are never cached. No queues, playlists, scraping,
-  stream discovery or proxying are added.
+  and app API responses are never cached. No playlist imports, scraping,
+  stream discovery or proxying are added; the room queue uses migration 006.
 - API key is sent only in Google's documented `X-Goog-Api-Key` header.
   Errors do not echo provider bodies or secrets.
 - Counters store user IDs/window/count and a global daily bucket, not query text;
@@ -74,17 +75,18 @@ hosted SQL.
 
 The same migration 005 limiter applies to chart loads; **no additional SQL** is
 needed for the dashboard update. A chart load counts toward the existing app
-request cap even when cached. There is no polling/background refresh. The chart
-is not a queue; favorites, history, reactions and extra permissions are not added
-by adapting the visual layout.
+request cap even when cached. The provider chart has no polling/background refresh.
+It is distinct from the room's shared queue; favorites, history, reactions and
+extra permissions are not added.
 
 ## Increment verification
 
-- `pnpm check`: typecheck, lint, 294 unit tests (21 files), production build pass.
-- `pnpm test:e2e`: 50/50 desktop/mobile Chromium tests pass. Navigation checks
+- The dashboard increment passed typecheck, lint, 294 unit tests (21 files),
+  production build and 50/50 desktop/mobile Chromium tests. Navigation checks
   retain the actual iframe DOM node, one room join, zero browsing playback writes
   and the chat draft. Automatic charts without a checkbox, explicit search,
-  playback-preview consent and read-only guests are covered.
+  read-only guests are covered. The later direct queue replaces preview-consent
+  coverage for real-room YouTube; see the queue documentation.
 - Desktop/mobile source-page screenshots reviewed; changed files pass Prettier
   and `git diff --check`. Repository-wide `format:check` still reports pre-existing
   formatting in `src/app/manifest.ts` and `src/components/ui/brand.tsx`.

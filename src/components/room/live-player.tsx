@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Film, Plus } from "lucide-react";
+import { Film, Plus, Radio, SquarePlay } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -14,6 +14,8 @@ import { togglePlayerFullscreen } from "@/lib/player/fullscreen";
 import { YouTubeDisclosure } from "@/components/video-source/youtube-consent";
 import { RoomSourceContext } from "./room-source-context";
 import { sourceMenu, sourceSection } from "@/lib/source/sections";
+import { useRoomQueue } from "@/hooks/use-room-queue";
+import { QueuePanel } from "./queue-panel";
 export function LivePlayer({
   room,
   self,
@@ -33,10 +35,19 @@ export function LivePlayer({
   const [selection, setSelection] = useState({ url: "", title: "" });
   const menu = sourceMenu(sourceSection(usePathname()));
   function openSource(url = "", title = "") {
+    if (menu === "youtube") {
+      if (url) void queue.enqueue(url, title);
+      else {
+        const input = document.getElementById("source-page-link");
+        input?.scrollIntoView({ block: "center", behavior: "smooth" });
+        input?.focus();
+      }
+      return;
+    }
     setSelection({ url, title: title.slice(0, 120) });
     setSourceOpen(true);
   }
-  const [youtubeConsent, setYoutubeConsent] = useState(false);
+  const [youtubeConsent, setYoutubeConsent] = useState(true);
   const {
     video: videoRef,
     youtube: youtubeRef,
@@ -55,6 +66,19 @@ export function LivePlayer({
   const source = canonical?.source;
   const canControl =
     connected && (!room.host_only_control || room.host_id === self);
+  const queue = useRoomQueue({
+    roomId: room.id,
+    connected,
+    canControl,
+    host: room.host_id === self,
+    playback: canonical,
+    ended:
+      player.endedRevision === canonical?.rev &&
+      !player.chatOnly &&
+      youtubeConsent,
+    endPosition: player.position,
+    acceptState: player.acceptState,
+  });
   const [muted, setMuted] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
@@ -113,258 +137,314 @@ export function LivePlayer({
     <RoomSourceContext.Provider
       value={{
         roomId: room.id,
-        canLoad: canControl && !player.busy && !!canonical,
+        canLoad: canControl && !player.busy && !queue.busy && !!canonical,
         openSource,
+        enqueue: async (url, title) => {
+          const ok = await queue.enqueue(url, title);
+          // A room opened on an already-finished legacy source has no new end event.
+          // Advance explicitly after admission; the RPC's revision check prevents skips.
+          if (
+            ok &&
+            isYouTube &&
+            player.duration > 0 &&
+            player.position >= player.duration - 0.1
+          ) {
+            await queue.next();
+            stage.current?.scrollIntoView({
+              block: "center",
+              behavior: "instant",
+            });
+          }
+          if (ok && !source)
+            stage.current?.scrollIntoView({
+              block: "center",
+              behavior: "instant",
+            });
+          return ok;
+        },
       }}
     >
       <div className={styles.workspace}>
-        <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
-          <div
-            ref={stage}
-            className={`${styles.stage} ${styles.videoStage} ${isYouTube && !player.chatOnly && youtubeConsent ? styles.youtubeStage : ""}`}
-            data-testid="live-room-stage"
-          >
-            <video
-              ref={videoRef}
-              className={styles.video}
-              playsInline
-              preload="metadata"
-              muted={muted}
-              disablePictureInPicture
-              disableRemotePlayback
-              aria-label="วิดีโอของห้อง"
-              hidden={!html5 || player.chatOnly}
-            >
-              <track kind="captions" label="คำบรรยาย" srcLang="th" />
-            </video>
+        <div className={styles.playerColumn}>
+          <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
+            <div className={styles.nowPlaying}>
+              <span className={styles.liveBadge}>
+                <Radio size={14} aria-hidden="true" />
+                {canonical?.status === "playing" ? "กำลังเล่น" : "พร้อมรับชม"}
+              </span>
+              <span>
+                <SquarePlay size={14} aria-hidden="true" />
+                {isYouTube ? "YouTube" : "WATCH TOGETHER"}
+              </span>
+            </div>
             <div
-              ref={youtubeRef}
-              className={styles.youtubeFrame}
-              hidden={
-                !isYouTube || player.chatOnly || !youtubeConsent || sourceOpen
-              }
-            />
-            {(!source ||
-              (!html5 && !isYouTube) ||
-              player.chatOnly ||
-              (isYouTube && !youtubeConsent)) && (
-              <div className={styles.stageContent}>
-                <span className={styles.stageIcon}>
-                  <Film size={32} aria-hidden="true" />
-                </span>
-                <h2>
-                  {!source
-                    ? "ห้องพร้อมแล้ว"
-                    : isYouTube && !youtubeConsent
-                      ? "อนุญาต YouTube ก่อนเริ่มรับชม"
-                      : player.chatOnly
-                        ? "อยู่คุยด้วยกันได้เสมอ"
-                        : "แหล่งนี้ยังไม่เปิดใช้งาน"}
-                </h2>
-                <p>
-                  {!source
-                    ? "เพิ่มลิงก์วิดีโอที่มีสิทธิ์ใช้งาน แล้วเริ่มดูด้วยกัน"
-                    : isYouTube && !youtubeConsent
-                      ? "อ่านข้อมูลด้านล่างแล้วเลือกเชื่อมต่อในเครื่องนี้"
-                      : "เลือกวิดีโอหรือคุยในแชทระหว่างรอ"}
-                </p>
-              </div>
-            )}
-            {html5 &&
-              !player.chatOnly &&
-              (player.sync.status === "loading" ||
-                player.sync.status === "awaiting-gesture") && (
-                <div className={styles.videoOverlay}>
-                  {player.sync.status === "loading" && <p>{statusText}</p>}
-                  {player.sync.status === "awaiting-gesture" && (
-                    <Button onClick={player.unlock}>แตะเพื่อเล่น</Button>
-                  )}
+              ref={stage}
+              className={`${styles.stage} ${styles.videoStage} ${isYouTube && !player.chatOnly && youtubeConsent ? styles.youtubeStage : ""}`}
+              data-testid="live-room-stage"
+            >
+              <video
+                ref={videoRef}
+                className={styles.video}
+                playsInline
+                preload="metadata"
+                muted={muted}
+                disablePictureInPicture
+                disableRemotePlayback
+                aria-label="วิดีโอของห้อง"
+                hidden={!html5 || player.chatOnly}
+              >
+                <track kind="captions" label="คำบรรยาย" srcLang="th" />
+              </video>
+              <div
+                ref={youtubeRef}
+                className={styles.youtubeFrame}
+                hidden={
+                  !isYouTube || player.chatOnly || !youtubeConsent || sourceOpen
+                }
+              />
+              {(!source ||
+                (!html5 && !isYouTube) ||
+                player.chatOnly ||
+                (isYouTube && !youtubeConsent)) && (
+                <div className={styles.stageContent}>
+                  <span className={styles.stageIcon}>
+                    <Film size={32} aria-hidden="true" />
+                  </span>
+                  <h2>
+                    {!source
+                      ? "คืนนี้เปิดอะไรดี?"
+                      : isYouTube && !youtubeConsent
+                        ? "อนุญาต YouTube ก่อนเริ่มรับชม"
+                        : player.chatOnly
+                          ? "อยู่คุยด้วยกันได้เสมอ"
+                          : "แหล่งนี้ยังไม่เปิดใช้งาน"}
+                  </h2>
+                  <p>
+                    {!source
+                      ? "ค้นหาเพลงหรือวางลิงก์ YouTube แล้วกดเข้าคิวได้เลย"
+                      : isYouTube && !youtubeConsent
+                        ? "อ่านข้อมูลด้านล่างแล้วเลือกเชื่อมต่อในเครื่องนี้"
+                        : "เลือกวิดีโอหรือคุยในแชทระหว่างรอ"}
+                  </p>
                 </div>
               )}
-            {html5 && !player.chatOnly && (
-              <PlaybackControls
-                key={source.ref}
-                playing={canonical?.status === "playing"}
-                position={player.position}
-                duration={player.duration}
-                canControl={canControl}
-                ready={ready}
-                busy={player.busy}
-                muted={muted}
-                fullscreen={fullscreen}
-                onToggle={() => {
-                  const ended =
-                    player.duration > 0 &&
-                    player.position >= player.duration - 0.05;
-                  void player.command(
-                    ended
-                      ? "playing"
-                      : canonical?.status === "playing"
+              {html5 &&
+                !player.chatOnly &&
+                (player.sync.status === "loading" ||
+                  player.sync.status === "awaiting-gesture") && (
+                  <div className={styles.videoOverlay}>
+                    {player.sync.status === "loading" && <p>{statusText}</p>}
+                    {player.sync.status === "awaiting-gesture" && (
+                      <Button onClick={player.unlock}>แตะเพื่อเล่น</Button>
+                    )}
+                  </div>
+                )}
+              {html5 && !player.chatOnly && (
+                <PlaybackControls
+                  key={source.ref}
+                  playing={canonical?.status === "playing"}
+                  position={player.position}
+                  duration={player.duration}
+                  canControl={canControl}
+                  ready={ready}
+                  busy={player.busy}
+                  muted={muted}
+                  fullscreen={fullscreen}
+                  onToggle={() => {
+                    const ended =
+                      player.duration > 0 &&
+                      player.position >= player.duration - 0.05;
+                    void player.command(
+                      ended
+                        ? "playing"
+                        : canonical?.status === "playing"
+                          ? "paused"
+                          : "playing",
+                      ended ? 0 : player.position,
+                      undefined,
+                      source.ref,
+                    );
+                  }}
+                  onSeek={(position) =>
+                    player.command(
+                      canonical?.status ?? "paused",
+                      position,
+                      undefined,
+                      source.ref,
+                    )
+                  }
+                  onMute={() => setMuted(!muted)}
+                  onFullscreen={() => {
+                    void toggleFullscreen();
+                  }}
+                />
+              )}
+            </div>
+            {isYouTube && youtubeConsent && !player.chatOnly && (
+              <div className={styles.youtubeRoomControls}>
+                <h3>ควบคุม YouTube ทั้งห้อง</h3>
+                <p className="small muted" role="status">
+                  {canonical?.status === "paused"
+                    ? canControl
+                      ? "ห้องหยุดอยู่ · กด “เล่นทั้งห้อง” ด้านล่างเพื่อเริ่มพร้อมกัน ปุ่มเล่นบน YouTube ไม่ได้เริ่มทั้งห้อง"
+                      : "ห้องหยุดอยู่ · รอเจ้าของห้องกด “เล่นทั้งห้อง” ปุ่มเล่นบน YouTube ไม่เปลี่ยนสถานะห้อง"
+                    : "ห้องกำลังเล่น · หากเบราว์เซอร์บล็อก ให้แตะเล่นบน YouTube เพื่ออนุญาตเฉพาะเครื่องนี้"}
+                </p>
+                {player.sync.status === "awaiting-gesture" && (
+                  <p className="small muted" role="status">
+                    แตะปุ่มเล่นในตัวเล่น YouTube เพื่ออนุญาตเครื่องนี้ ไม่ต้องเปลี่ยนวิดีโอ
+                  </p>
+                )}
+                {canonical?.status === "playing" && (
+                  <Button variant="outline" onClick={showYouTube}>
+                    กลับไปที่ตัวเล่น YouTube
+                  </Button>
+                )}
+                <PlaybackControls
+                  key={source.ref}
+                  playing={canonical?.status === "playing"}
+                  position={player.position}
+                  duration={player.duration}
+                  canControl={canControl}
+                  ready={ready}
+                  busy={player.busy}
+                  muted={false}
+                  fullscreen={false}
+                  youtube
+                  onToggle={() => {
+                    const ended =
+                      player.duration > 0 &&
+                      player.position >= player.duration - 0.05;
+                    if (canonical?.status !== "playing" || ended) showYouTube();
+                    void player.command(
+                      canonical?.status === "playing" && !ended
                         ? "paused"
                         : "playing",
-                    ended ? 0 : player.position,
-                    undefined,
-                    source.ref,
-                  );
-                }}
-                onSeek={(position) =>
-                  player.command(
-                    canonical?.status ?? "paused",
-                    position,
-                    undefined,
-                    source.ref,
-                  )
-                }
-                onMute={() => setMuted(!muted)}
-                onFullscreen={() => {
-                  void toggleFullscreen();
-                }}
-              />
+                      ended ? 0 : player.position,
+                      undefined,
+                      source.ref,
+                    );
+                  }}
+                  onSeek={(position) =>
+                    player.command(
+                      canonical?.status ?? "paused",
+                      position,
+                      undefined,
+                      source.ref,
+                    )
+                  }
+                  onMute={() => {}}
+                  onFullscreen={() => {}}
+                />
+              </div>
             )}
-          </div>
-          {isYouTube && youtubeConsent && !player.chatOnly && (
-            <div className={styles.youtubeRoomControls}>
-              <h3>ควบคุม YouTube ทั้งห้อง</h3>
+            {isYouTube && (
+              <div className={styles.youtubeDisclosure}>
+                <details className={styles.playerPolicy}>
+                  <summary>ข้อมูลผู้ให้บริการและความเป็นส่วนตัว</summary>
+                  <YouTubeDisclosure />
+                </details>
+                {!youtubeConsent && (
+                  <Button onClick={() => setYoutubeConsent(true)}>
+                    เชื่อมต่อ YouTube อีกครั้ง
+                  </Button>
+                )}
+                {youtubeConsent && (
+                  <p className="small muted">
+                    ใช้ปุ่มของ YouTube สำหรับเสียง/เต็มจอ · ปุ่มทั้งห้องอยู่ใต้ภาพ ไม่ทับตัวเล่น ·
+                    เล่นเฉพาะเมื่อมองเห็นตัวเล่น
+                  </p>
+                )}
+                {youtubeConsent && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setYoutubeConsent(false)}
+                  >
+                    หยุดเชื่อมต่อ YouTube
+                  </Button>
+                )}
+              </div>
+            )}
+            {localNotice && (
               <p className="small muted" role="status">
-                {canonical?.status === "paused"
-                  ? canControl
-                    ? "ห้องหยุดอยู่ · กด “เล่นทั้งห้อง” ด้านล่างเพื่อเริ่มพร้อมกัน ปุ่มเล่นบน YouTube ไม่ได้เริ่มทั้งห้อง"
-                    : "ห้องหยุดอยู่ · รอเจ้าของห้องกด “เล่นทั้งห้อง” ปุ่มเล่นบน YouTube ไม่เปลี่ยนสถานะห้อง"
-                  : "ห้องกำลังเล่น · หากเบราว์เซอร์บล็อก ให้แตะเล่นบน YouTube เพื่ออนุญาตเฉพาะเครื่องนี้"}
+                {localNotice}
               </p>
-              {player.sync.status === "awaiting-gesture" && (
-                <p className="small muted" role="status">
-                  แตะปุ่มเล่นในตัวเล่น YouTube เพื่ออนุญาตเครื่องนี้ ไม่ต้องเปลี่ยนวิดีโอ
-                </p>
-              )}
-              {canonical?.status === "playing" && (
-                <Button variant="outline" onClick={showYouTube}>
-                  กลับไปที่ตัวเล่น YouTube
-                </Button>
-              )}
-              <PlaybackControls
-                key={source.ref}
-                playing={canonical?.status === "playing"}
-                position={player.position}
-                duration={player.duration}
-                canControl={canControl}
-                ready={ready}
-                busy={player.busy}
-                muted={false}
-                fullscreen={false}
-                youtube
-                onToggle={() => {
-                  const ended =
-                    player.duration > 0 &&
-                    player.position >= player.duration - 0.05;
-                  if (canonical?.status !== "playing" || ended) showYouTube();
-                  void player.command(
-                    canonical?.status === "playing" && !ended
-                      ? "paused"
-                      : "playing",
-                    ended ? 0 : player.position,
-                    undefined,
-                    source.ref,
-                  );
-                }}
-                onSeek={(position) =>
-                  player.command(
-                    canonical?.status ?? "paused",
-                    position,
-                    undefined,
-                    source.ref,
-                  )
-                }
-                onMute={() => {}}
-                onFullscreen={() => {}}
-              />
-            </div>
-          )}
-          {isYouTube && (
-            <div className={styles.youtubeDisclosure}>
-              <YouTubeDisclosure />
-              {!youtubeConsent && (
-                <Button onClick={() => setYoutubeConsent(true)}>
-                  ยอมรับนโยบายและเชื่อมต่อ YouTube
-                </Button>
-              )}
-              {youtubeConsent && (
-                <p className="small muted">
-                  ใช้ปุ่มของ YouTube สำหรับเสียง/เต็มจอ · ปุ่มทั้งห้องอยู่ใต้ภาพ ไม่ทับตัวเล่น ·
-                  เล่นเฉพาะเมื่อมองเห็นตัวเล่น
-                </p>
-              )}
-              {youtubeConsent && (
+            )}
+            <div className={styles.playerToolbar}>
+              <div>
+                <h2>
+                  {source?.title ||
+                    (source ? "วิดีโอของห้อง" : "เลือกเรื่องที่จะดูด้วยกัน")}
+                </h2>
+                <p role="status">{statusText}</p>
+              </div>
+              <div className={styles.playerActions}>
+                {canControl && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={player.busy || !canonical}
+                    onClick={() => {
+                      openSource();
+                    }}
+                  >
+                    <Plus aria-hidden="true" />
+                    {source ? "เปลี่ยนวิดีโอ" : "เพิ่มวิดีโอ"}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
-                  onClick={() => setYoutubeConsent(false)}
-                >
-                  หยุดเชื่อมต่อ YouTube
-                </Button>
-              )}
-            </div>
-          )}
-          {localNotice && (
-            <p className="small muted" role="status">
-              {localNotice}
-            </p>
-          )}
-          <div className={styles.playerToolbar}>
-            <div>
-              <h2>
-                {source?.title || (source ? "วิดีโอของห้อง" : "เลือกเรื่องที่จะดูด้วยกัน")}
-              </h2>
-              <p role="status">{statusText}</p>
-            </div>
-            <div className={styles.playerActions}>
-              {canControl && (
-                <Button
-                  variant="outline"
                   size="sm"
-                  disabled={player.busy || !canonical}
-                  onClick={() => {
-                    openSource();
-                  }}
+                  onClick={() => player.setChatOnly(!player.chatOnly)}
                 >
-                  <Plus aria-hidden="true" />
-                  {source ? "เปลี่ยนวิดีโอ" : "เพิ่มวิดีโอ"}
+                  {player.chatOnly ? "กลับไปดูวิดีโอ" : "โหมดแชทอย่างเดียว"}
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => player.setChatOnly(!player.chatOnly)}
-              >
-                {player.chatOnly ? "กลับไปดูวิดีโอ" : "โหมดแชทอย่างเดียว"}
-              </Button>
+              </div>
             </div>
-          </div>
-          {(!canonical || player.error || player.sync.status === "error") && (
-            <div className={styles.error} role="alert">
-              <p>
-                {!canonical
-                  ? "สถานะห้องไม่ถูกต้อง กรุณาเชื่อมต่อใหม่"
-                  : player.error || player.sync.message}
-              </p>
-              <Button size="sm" variant="outline" onClick={player.retry}>
-                ลองโหลดวิดีโอใหม่
-              </Button>
-            </div>
-          )}
-          <LinkSourceDialog
-            open={sourceOpen}
-            onOpenChange={setSourceOpen}
-            canLoad={canControl && !player.busy}
-            initialMenu={menu}
-            initialUrl={selection.url}
-            initialTitle={selection.title}
-            showMenuTabs={false}
-            onLoad={(source, startAt) => {
-              if (source.provider === "youtube") setYoutubeConsent(true);
-              return player.command("paused", startAt ?? 0, source);
+            {(!canonical || player.error || player.sync.status === "error") && (
+              <div className={styles.error} role="alert">
+                <p>
+                  {!canonical
+                    ? "สถานะห้องไม่ถูกต้อง กรุณาเชื่อมต่อใหม่"
+                    : player.error || player.sync.message}
+                </p>
+                <Button size="sm" variant="outline" onClick={player.retry}>
+                  ลองโหลดวิดีโอใหม่
+                </Button>
+              </div>
+            )}
+            <LinkSourceDialog
+              open={sourceOpen}
+              onOpenChange={setSourceOpen}
+              canLoad={canControl && !player.busy}
+              initialMenu={menu}
+              initialUrl={selection.url}
+              initialTitle={selection.title}
+              showMenuTabs={false}
+              onLoad={(source, startAt) => {
+                if (source.provider === "youtube") setYoutubeConsent(true);
+                return player.command("paused", startAt ?? 0, source);
+              }}
+            />
+          </section>
+          <QueuePanel
+            items={queue.items}
+            canControl={canControl}
+            busy={queue.busy}
+            error={queue.error}
+            notice={queue.notice}
+            onNext={async () => {
+              const ok = await queue.next();
+              if (ok)
+                stage.current?.scrollIntoView({
+                  block: "center",
+                  behavior: "instant",
+                });
+              return ok;
             }}
+            onRemove={queue.remove}
           />
-        </section>
+        </div>
         <aside className={styles.sourceBrowser} aria-label="แหล่งวิดีโอในห้อง">
           {children}
         </aside>

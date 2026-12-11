@@ -29,7 +29,7 @@ import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
 
 function YouTubeSearch() {
-  const { roomId, canLoad, openSource } = useRoomSource();
+  const { roomId, canLoad, enqueue } = useRoomSource();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<YouTubeResult[]>([]);
@@ -301,13 +301,13 @@ function YouTubeSearch() {
                 className={styles.choose}
                 disabled={!canLoad}
                 onClick={() =>
-                  openSource(
+                  void enqueue(
                     `https://www.youtube.com/watch?v=${item.videoId}`,
                     item.title,
                   )
                 }
               >
-                เลือกวิดีโอ
+                + เข้าคิว
                 <ArrowRight size={14} aria-hidden="true" />
               </Button>
             </li>
@@ -316,7 +316,7 @@ function YouTubeSearch() {
       </ul>
       {items.length > 0 && (
         <p className={styles.resultCount}>
-          เลือกเพื่อยืนยันสิทธิ์และเล่นตัวอย่างก่อนโหลด · ยังไม่มีระบบคิว
+          กดเข้าคิวได้ทันที · ห้องว่างเริ่มเล่นอัตโนมัติ · แชร์เฉพาะวิดีโอที่คุณมีสิทธิ์
         </p>
       )}
     </section>
@@ -324,7 +324,7 @@ function YouTubeSearch() {
 }
 
 export function SourcePage({ section }: { section: SourceSection }) {
-  const { canLoad, openSource } = useRoomSource();
+  const { canLoad, openSource, enqueue } = useRoomSource();
   const [url, setUrl] = useState("");
   if (section === "netflix" || section === "uploads") {
     const netflix = section === "netflix";
@@ -371,7 +371,13 @@ export function SourcePage({ section }: { section: SourceSection }) {
         className={styles.linkForm}
         onSubmit={(event) => {
           event.preventDefault();
-          if (canLoad && url.trim()) openSource(url);
+          if (canLoad && url.trim()) {
+            if (youtube)
+              void enqueue(url).then((ok) => {
+                if (ok) setUrl("");
+              });
+            else openSource(url);
+          }
         }}
       >
         <label htmlFor="source-page-link">
@@ -401,7 +407,7 @@ export function SourcePage({ section }: { section: SourceSection }) {
             variant="outline"
             disabled={!canLoad || !url.trim()}
           >
-            เตรียมวิดีโอ
+            {youtube ? "เข้าคิว" : "เตรียมวิดีโอ"}
             <ArrowRight size={15} aria-hidden="true" />
           </Button>
         </div>
