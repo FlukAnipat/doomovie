@@ -18,6 +18,7 @@ import { directVideoUrl } from "@/lib/player/html5-source";
 import type { Source } from "@/lib/player/types";
 import { YouTubeDisclosure } from "./youtube-consent";
 import { YouTubePreview } from "./youtube-preview";
+import type { SourceMenu } from "@/lib/source/sections";
 
 const menus = [
   {
@@ -60,15 +61,23 @@ function SourcePicker({
   canLoad,
   onLoad,
   onClose,
+  initialMenu,
+  initialUrl,
+  initialTitle,
+  showMenuTabs,
 }: {
   demo: boolean;
   canLoad: boolean;
   onLoad: (source: Source, startAt?: number) => Promise<boolean>;
   onClose: () => void;
+  initialMenu: SourceMenu;
+  initialUrl: string;
+  initialTitle: string;
+  showMenuTabs: boolean;
 }) {
-  const [menu, setMenu] = useState("url");
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
+  const [menu, setMenu] = useState<string>(initialMenu);
+  const [url, setUrl] = useState(initialUrl);
+  const [title, setTitle] = useState(initialTitle);
   const [rights, setRights] = useState(false);
   const [youtubeConsent, setYoutubeConsent] = useState(false);
   const previewEpoch = useRef(0);
@@ -211,19 +220,27 @@ function SourcePicker({
         setMenu(String(value));
       }}
     >
-      <Tabs.List className="source-tabs" aria-label="แหล่งวิดีโอ">
-        {menus.map(({ value, label, icon: Icon }) => (
-          <Tabs.Tab value={value} key={value}>
-            <Icon size={16} aria-hidden="true" />
-            {label}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      {menus.map(({ value, help }) => (
-        <Tabs.Panel key={value} value={value}>
-          <p className="source-help">{help}</p>
-        </Tabs.Panel>
-      ))}
+      {showMenuTabs ? (
+        <>
+          <Tabs.List className="source-tabs" aria-label="แหล่งวิดีโอ">
+            {menus.map(({ value, label, icon: Icon }) => (
+              <Tabs.Tab value={value} key={value}>
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+          {menus.map(({ value, help }) => (
+            <Tabs.Panel key={value} value={value}>
+              <p className="source-help">{help}</p>
+            </Tabs.Panel>
+          ))}
+        </>
+      ) : (
+        <p className="source-help">
+          {menus.find(({ value }) => value === menu)?.help}
+        </p>
+      )}
       <form
         className="form-stack"
         onSubmit={async (event) => {
@@ -408,12 +425,20 @@ export function LinkSourceDialog({
   onLoad,
   canLoad = true,
   demo = false,
+  initialMenu = "url",
+  initialUrl = "",
+  initialTitle = "",
+  showMenuTabs = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onLoad: (source: Source, startAt?: number) => Promise<boolean>;
   canLoad?: boolean;
   demo?: boolean;
+  initialMenu?: SourceMenu;
+  initialUrl?: string;
+  initialTitle?: string;
+  showMenuTabs?: boolean;
 }) {
   return (
     <Modal
@@ -424,10 +449,15 @@ export function LinkSourceDialog({
     >
       {open && (
         <SourcePicker
+          key={`${initialMenu}:${initialUrl}:${initialTitle}`}
           demo={demo}
           canLoad={canLoad}
           onLoad={onLoad}
           onClose={() => onOpenChange(false)}
+          initialMenu={initialMenu}
+          initialUrl={initialUrl}
+          initialTitle={initialTitle}
+          showMenuTabs={showMenuTabs}
         />
       )}
     </Modal>

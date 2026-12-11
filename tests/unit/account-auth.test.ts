@@ -118,6 +118,15 @@ describe("account forms and redirect boundary", () => {
   );
   it("preserves a valid invite destination", () =>
     expect(accountNext("/room/ABCDEFG2")).toBe("/room/ABCDEFG2"));
+  it("preserves only approved room source subpages", () => {
+    for (const section of ["youtube", "netflix", "links", "uploads"]) {
+      expect(accountNext(`/room/ABCDEFG2/${section}`)).toBe(
+        `/room/ABCDEFG2/${section}`,
+      );
+    }
+    expect(accountNext("/room/ABCDEFG2/youtube/../../api")).toBe("/lobby");
+    expect(accountNext("/room/ABCDEFG2/other")).toBe("/lobby");
+  });
 });
 describe("server-only username / email password login", () => {
   it("limits before lookup/auth and returns only tokens, never resolved email", async () => {

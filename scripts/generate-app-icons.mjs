@@ -6,9 +6,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 const require = createRequire(import.meta.url);
 const nextRequire = createRequire(require.resolve("next/package.json"));
 const sharp = nextRequire("sharp");
-const source = await readFile(new URL("../src/app/icon.svg", import.meta.url), "utf8");
+const source = await readFile(
+  new URL("../src/app/icon.svg", import.meta.url),
+  "utf8",
+);
 if (!source.includes('rx="112"') || !source.includes("rotate(-8 256 256)")) {
-  throw new Error("Icon source markers changed; review the opaque/maskable variants");
+  throw new Error(
+    "Icon source markers changed; review the opaque/maskable variants",
+  );
 }
 const opaque = source.replace('rx="112"', 'rx="0"');
 const maskable = opaque.replace(
@@ -20,9 +25,12 @@ const png = (svg, size, flatten = false) => {
   if (flatten) image = image.flatten({ background: "#0b1620" });
   return image.png().toBuffer();
 };
-const entries = await Promise.all([16, 32, 48].map(async (size) => ({
-  size, bytes: await png(source, size),
-})));
+const entries = await Promise.all(
+  [16, 32, 48].map(async (size) => ({
+    size,
+    bytes: await png(source, size),
+  })),
+);
 const header = Buffer.alloc(6 + entries.length * 16);
 header.writeUInt16LE(1, 2);
 header.writeUInt16LE(entries.length, 4);
@@ -38,7 +46,10 @@ for (const [index, { size, bytes }] of entries.entries()) {
   offset += bytes.length;
 }
 const outputs = [
-  ["../src/app/favicon.ico", Buffer.concat([header, ...entries.map(({ bytes }) => bytes)])],
+  [
+    "../src/app/favicon.ico",
+    Buffer.concat([header, ...entries.map(({ bytes }) => bytes)]),
+  ],
   ["../src/app/apple-icon.png", await png(opaque, 180, true)],
   ["../public/icons/icon-192.png", await png(source, 192)],
   ["../public/icons/icon-512.png", await png(source, 512)],
@@ -49,9 +60,14 @@ if (process.argv.includes("--check")) {
     const actual = await readFile(new URL(path, import.meta.url));
     if (!actual.equals(expected)) throw new Error(`Stale icon asset: ${path}`);
   }
-  console.log("Generated icons match the source SVG");
+  process.stdout.write("Generated icons match the source SVG\n");
 } else {
-  await mkdir(new URL("../public/icons/", import.meta.url), { recursive: true });
-  for (const [path, bytes] of outputs) await writeFile(new URL(path, import.meta.url), bytes);
-  console.log("Generated favicon, Apple and regular/maskable app icons");
+  await mkdir(new URL("../public/icons/", import.meta.url), {
+    recursive: true,
+  });
+  for (const [path, bytes] of outputs)
+    await writeFile(new URL(path, import.meta.url), bytes);
+  process.stdout.write(
+    "Generated favicon, Apple and regular/maskable app icons\n",
+  );
 }

@@ -2,42 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockRoomSocket } from "./helpers/realtime";
 import { mockAccountSession } from "./helpers/account";
 
-// Own API double: all official-script requests intercepted; iframe contains only local HTML.
-const apiDouble = `
-window.YT = { Player: class {
-  constructor(mount, options) {
-    this.options = options; this.state = -1; this.position = 0; this.started = 0; this.timer = null;
-    this.iframe = document.createElement('iframe');
-    this.iframe.title = 'YouTube test player';
-    this.iframe.srcdoc = '<html><body style="margin:0;background:#111;color:white"><button>Play test video</button></body></html>';
-    this.iframe.addEventListener('load', () => {
-      this.iframe.contentDocument.querySelector('button').onclick = () => {
-        this.playVideo();
-      };
-      options.events.onReady({target:this});
-    });
-    mount.replaceWith(this.iframe);
-  }
-  cueVideoById(options) { this.id = options.videoId; this.state = 5; this.options.events.onStateChange({data:5,target:this}); }
-  playVideo() {
-    if(this.state === 1 || this.timer) return;
-    this.state = 3; this.iframe.dataset.state = 'buffering'; this.options.events.onStateChange({data:3,target:this});
-    this.timer = setTimeout(() => {
-      this.timer = null; this.state = 1; this.iframe.dataset.state = 'playing';
-      this.started = performance.now(); this.options.events.onStateChange({data:1,target:this});
-    }, 180);
-  }
-  pauseVideo() { clearTimeout(this.timer); this.timer = null; if(this.state === 1) this.position = this.getCurrentTime(); this.state = 2; this.iframe.dataset.state = 'paused'; this.options.events.onStateChange({data:2,target:this}); }
-  seekTo(position) { this.position = position; this.started = performance.now(); }
-  getPlayerState() { return this.state; }
-  getCurrentTime() { const current = this.position + (this.state === 1 ? (performance.now()-this.started)/1000 : 0); this.iframe.dataset.position = String(current); return current; }
-  getDuration() { return 120; }
-  getPlaybackRate() { return 1; }
-  getIframe() { return this.iframe; }
-  destroy() { clearTimeout(this.timer); this.timer = null; this.iframe.remove(); }
-}};
-window.onYouTubeIframeAPIReady();
-`;
+import { apiDouble } from "./helpers/youtube";
 
 test("YouTube consent, playable preview, start time, host controls and viewer cleanup without remote media", async ({
   page,
@@ -275,8 +240,11 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
   await slider.press("Home");
   await expect.poll(() => room.state.position).toBe(0);
   await expect
-    .poll(async () =>
-      Number(await viewer.locator("iframe").getAttribute("data-position")),
+    // YouTube intentionally has a 5s seek cooldown; allow the next sync tick too.
+    .poll(
+      async () =>
+        Number(await viewer.locator("iframe").getAttribute("data-position")),
+      { timeout: 10_000 },
     )
     .toBeLessThan(0.2);
   expect(guestWrites).toBe(0);

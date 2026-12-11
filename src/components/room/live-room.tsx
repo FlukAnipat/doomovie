@@ -24,14 +24,17 @@ import { useRoomRealtime } from "@/hooks/use-room-realtime";
 import { LiveChat } from "./live-chat";
 import { LivePlayer } from "./live-player";
 import { InviteButton } from "./invite-button";
+import { SourceNavigation } from "./source-navigation";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({
   code,
   initialNickname = "",
+  children,
 }: {
   code: string | null;
   initialNickname?: string;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const [room, setRoom] = useState<Tables<"rooms"> | null>(null);
@@ -174,29 +177,32 @@ export function LiveRoom({
           {notice}
         </p>
         {room && (
-          <div className={styles.connectionBar}>
-            <span
-              className={`${styles.connectionStatus} ${realtime.status === "connected" ? styles.connected : ""}`}
-              role="status"
-            >
-              <span />
-              {connectionLabel}
-            </span>
-            <p>
-              Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
-              {onlineMembers.filter((member) => member.canPlay).length} คน
-            </p>
-            {realtime.status !== "connected" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={realtime.recover}
+          <>
+            <div className={styles.connectionBar}>
+              <span
+                className={`${styles.connectionStatus} ${realtime.status === "connected" ? styles.connected : ""}`}
+                role="status"
               >
-                ลองเชื่อมต่อใหม่
-              </Button>
-            )}
-          </div>
+                <span />
+                {connectionLabel}
+              </span>
+              <p>
+                Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
+                {onlineMembers.filter((member) => member.canPlay).length} คน
+              </p>
+              {realtime.status !== "connected" && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={realtime.recover}
+                >
+                  ลองเชื่อมต่อใหม่
+                </Button>
+              )}
+            </div>
+            <SourceNavigation code={room.code} />
+          </>
         )}
         {liveError && (
           <div className={styles.error} role="alert">
@@ -256,7 +262,9 @@ export function LiveRoom({
                 connected={realtime.status === "connected"}
                 onReadiness={setPlayerReady}
                 onRefresh={realtime.refresh}
-              />
+              >
+                {children}
+              </LivePlayer>
               <div className={styles.watchCaption}>
                 <span className={styles.captionIcon}>
                   <ShieldCheck size={20} aria-hidden="true" />

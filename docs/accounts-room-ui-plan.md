@@ -13,8 +13,8 @@ The user requested and clarified this flow after the Step 7b fixes:
 
 Account Login/registration/lobby is now implemented separately; see
 `docs/accounts.md` for required manual setup and verification. Separate source
-pages and YouTube Data API search remain pending; they are not part of the
-Login delivery.
+pages and optional YouTube Data API search are implemented in the next increment;
+see `docs/youtube-search.md` for setup and limits.
 
 ## Account/security implementation gates
 
