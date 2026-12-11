@@ -117,7 +117,7 @@ export function LivePlayer({
         openSource,
       }}
     >
-      <>
+      <div className={styles.workspace}>
         <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
           <div
             ref={stage}
@@ -365,8 +365,10 @@ export function LivePlayer({
             }}
           />
         </section>
-        {children}
-      </>
+        <aside className={styles.sourceBrowser} aria-label="แหล่งวิดีโอในห้อง">
+          {children}
+        </aside>
+      </div>
     </RoomSourceContext.Provider>
   );
 }

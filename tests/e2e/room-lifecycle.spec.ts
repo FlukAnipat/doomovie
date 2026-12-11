@@ -201,7 +201,9 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
   ).toBeVisible();
   const stage = page.getByTestId("live-room-stage");
   await expect(stage).toBeVisible();
-  await expect(page.getByRole("complementary")).toContainText("คนในห้อง");
+  await expect(
+    page.getByRole("complementary", { name: "คนในห้อง", exact: true }),
+  ).toContainText("คนในห้อง");
   const geometry = await stage.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
     return {

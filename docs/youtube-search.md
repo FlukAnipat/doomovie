@@ -5,6 +5,11 @@ and `/uploads` share the room layout: menu navigation does not recreate the
 player, join again, clear chat drafts or write canonical playback.
 Netflix/uploads remain unavailable; HLS remains unsupported.
 
+The navy/green dashboard places the player on the left, a compact YouTube browser
+on the right, and chat/members below. Narrow screens stack these without a second
+player. Room controls stay underneath the YouTube iframe, not over it; native
+sound/fullscreen controls remain available.
+
 Pasted links need **no Data API key or migration 005**. They still pass through
 the existing automatic classifier, rights confirmation and browser readiness
 checks. YouTube requires separate local playback consent and a playable preview.
@@ -30,6 +35,13 @@ key with missing SQL produces an actionable search error; pasted links still wor
 An authorized registered room controller must explicitly consent before submitting
 a search or loading result thumbnails. Default read-only viewers cannot search
 or admit sources; shared-control rooms use the existing room-control policy.
+Checking the consent box immediately loads the Thai music chart using official
+`videos.list` (`chart=mostPopular`, `regionCode=TH`, `videoCategoryId=10`).
+This is YouTube's regional music chart, not room history or personalized
+recommendations. Only returned embeddable videos are shown. Duration and view
+counts come from `contentDetails`/`statistics`, never invented; search results
+without those fields omit them. Unavailable charts produce an empty/error state,
+not fake fallback music.
 
 ## Safety, quota and retention
 
@@ -39,8 +51,8 @@ or admit sources; shared-control rooms use the existing room-control policy.
   global cap of 80 accepted app requests per Pacific calendar day, **including
   cache hits**. These are app limits, not measured provider billable usage.
   Review the cap against the project's actual Cloud Console quota.
-- Official `search.list` only: video/embeddable results, maximum 10,
-  2–100 character queries, bounded deadlines and validated response fields.
+- Official `search.list` and `videos.list` only: video/embeddable results, maximum
+  10, 2–100 character search queries, bounded deadlines and validated fields.
   Provider public results cache for one hour via Next's Data Cache; authorization
   and app API responses are never cached. No queues, playlists, scraping,
   stream discovery or proxying are added.
@@ -58,9 +70,15 @@ pgTAP checks for a database with 005 installed. Unit/E2E provider responses use
 local doubles; passing them does not verify a real API key, Google quota or
 hosted SQL.
 
+The same migration 005 limiter applies to chart loads; **no additional SQL** is
+needed for the dashboard update. A chart load counts toward the existing app
+request cap even when cached. There is no polling/background refresh. The chart
+is not a queue; favorites, history, reactions and extra permissions are not added
+by adapting the visual layout.
+
 ## Increment verification
 
-- `pnpm check`: typecheck, lint, 291 unit tests (21 files), production build pass.
+- `pnpm check`: typecheck, lint, 294 unit tests (21 files), production build pass.
 - `pnpm test:e2e`: 50/50 desktop/mobile Chromium tests pass. Navigation checks
   retain the actual iframe DOM node, one room join, zero browsing playback writes
   and the chat draft. Search/preview consent and read-only guests are covered.

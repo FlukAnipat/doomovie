@@ -9,6 +9,8 @@ import {
   Upload,
   ArrowRight,
   LoaderCircle,
+  Flame,
+  ListMusic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomSource } from "./room-source-context";
@@ -17,8 +19,11 @@ import {
   youtubeQuery,
   youtubeResults,
   youtubeThumbnail,
+  youtubeDuration,
+  youtubeViews,
   type YouTubeResult,
 } from "@/lib/youtube/contracts";
+import { playbackTime } from "./playback-controls";
 import { ensureSession } from "@/lib/supabase/browser";
 import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
@@ -31,6 +36,7 @@ function YouTubeSearch() {
   const [items, setItems] = useState<YouTubeResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [mode, setMode] = useState<"popular" | "search">("popular");
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -65,15 +71,126 @@ function YouTubeSearch() {
     setSearched(false);
     setError("");
   }
+  async function load(next: "popular" | "search", allowed = consent) {
+    if (!canLoad || !allowed || configured !== true) return;
+    invalidate();
+    const parsed = youtubeQuery.safeParse(query);
+    if (next === "search" && !parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
+      return;
+    }
+    setMode(next);
+    const abort = new AbortController();
+    pending.current = abort;
+    setBusy(true);
+    try {
+      const session = await ensureSession();
+      if (abort.signal.aborted) return;
+      const params = new URLSearchParams({
+        roomId,
+        ...(next === "popular"
+          ? { mode: "popular" }
+          : { q: parsed.success ? parsed.data : "" }),
+      });
+      const response = await fetch(`/api/youtube/search?${params}`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]),
+      });
+      const body: unknown = await response.json();
+      if (abort.signal.aborted) return;
+      if (!response.ok)
+        throw new Error(
+          typeof body === "object" &&
+            body !== null &&
+            "error" in body &&
+            typeof body.error === "string"
+            ? body.error
+            : "โหลดรายการไม่สำเร็จ",
+        );
+      const result = youtubeResults.safeParse(body);
+      if (!result.success) throw new Error("ข้อมูล YouTube ไม่ถูกต้อง");
+      setItems(result.data.items);
+      setSearched(true);
+    } catch (cause) {
+      if (!abort.signal.aborted)
+        setError(
+          cause instanceof Error &&
+            ["AbortError", "TimeoutError"].includes(cause.name)
+            ? "หมดเวลารอ กรุณาลองใหม่"
+            : cause instanceof Error
+              ? cause.message
+              : "โหลดรายการไม่สำเร็จ",
+        );
+    } finally {
+      if (!abort.signal.aborted) setBusy(false);
+    }
+  }
   return (
     <section
       aria-labelledby="youtube-search-title"
       className={styles.searchSection}
     >
-      <h3 id="youtube-search-title">
-        <Search size={18} aria-hidden="true" />
+      <h3 id="youtube-search-title" className="sr-only">
         ค้นหาวิดีโอหรือเพลง
       </h3>
+      <form
+        className={styles.searchForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) void load("search");
+        }}
+      >
+        <label className="sr-only" htmlFor="youtube-query">
+          ค้นหาใน YouTube
+        </label>
+        <div className={styles.inputRow}>
+          <input
+            id="youtube-query"
+            value={query}
+            maxLength={100}
+            autoComplete="off"
+            disabled={!canLoad || configured !== true}
+            placeholder="ค้นหาเพลง ศิลปิน หรือชื่อวิดีโอใน YouTube"
+            onChange={(event) => {
+              invalidate();
+              setQuery(event.target.value);
+            }}
+          />
+          <Button
+            type="submit"
+            aria-label="ค้นหา"
+            disabled={
+              busy ||
+              !canLoad ||
+              !consent ||
+              configured !== true ||
+              !query.trim()
+            }
+          >
+            <Search size={18} aria-hidden="true" />
+            <span className="sr-only">ค้นหา</span>
+          </Button>
+        </div>
+      </form>
+      <div className={styles.browseTools}>
+        <Button
+          size="sm"
+          variant={mode === "popular" ? "outline" : "ghost"}
+          aria-pressed={mode === "popular"}
+          disabled={!canLoad || !consent || configured !== true || busy}
+          onClick={() => {
+            void load("popular");
+          }}
+        >
+          <Flame size={15} aria-hidden="true" />
+          เพลงยอดนิยมไทย
+        </Button>
+        <span>
+          <ListMusic size={14} aria-hidden="true" />
+          YouTube Data API
+        </span>
+      </div>
       {configured === false && (
         <p className={styles.notice} role="status">
           ยังไม่เปิดค้นหาในเว็บ · ผู้ดูแลต้องตั้ง YOUTUBE_API_KEY ก่อน
@@ -85,7 +202,13 @@ function YouTubeSearch() {
           กำลังตรวจการค้นหา…
         </p>
       )}
-      <YouTubeDisclosure />
+      <details className={styles.policy}>
+        <summary>เกี่ยวกับข้อมูลและนโยบาย YouTube</summary>
+        <YouTubeDisclosure />
+        <p>
+          เมื่ออนุญาตจะโหลดเพลงยอดนิยมไทยจาก YouTube ทันที ไม่ใช่เพลงฮิตหรือประวัติของห้อง
+        </p>
+      </details>
       <label className={`checkbox-label ${styles.searchConsent}`}>
         <input
           type="checkbox"
@@ -94,148 +217,85 @@ function YouTubeSearch() {
           onChange={(event) => {
             invalidate();
             setConsent(event.target.checked);
+            if (event.target.checked) void load("popular", true);
           }}
         />
-        ยอมรับนโยบายและอนุญาตส่งคำค้นไป YouTube / Google รวมถึงโหลดรูปปก
+        ยอมรับนโยบายและอนุญาตส่งคำค้นไป YouTube / Google รวมถึงโหลดรูปปกและเพลงยอดนิยม
       </label>
-      <form
-        className={styles.searchForm}
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (busy || !canLoad || !consent || configured !== true) return;
-          invalidate();
-          const parsed = youtubeQuery.safeParse(query);
-          if (!parsed.success) {
-            setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
-            return;
-          }
-          const abort = new AbortController();
-          pending.current = abort;
-          setBusy(true);
-          try {
-            const session = await ensureSession();
-            if (abort.signal.aborted) return;
-            const response = await fetch(
-              `/api/youtube/search?${new URLSearchParams({ roomId, q: parsed.data })}`,
-              {
-                headers: { Authorization: `Bearer ${session.access_token}` },
-                cache: "no-store",
-                signal: AbortSignal.any([
-                  abort.signal,
-                  AbortSignal.timeout(15_000),
-                ]),
-              },
-            );
-            const body: unknown = await response.json();
-            if (abort.signal.aborted) return;
-            if (!response.ok)
-              throw new Error(
-                typeof body === "object" &&
-                  body !== null &&
-                  "error" in body &&
-                  typeof body.error === "string"
-                  ? body.error
-                  : "ค้นหาไม่สำเร็จ",
-              );
-            const results = youtubeResults.safeParse(body);
-            if (!results.success) throw new Error("ข้อมูลค้นหาไม่ถูกต้อง");
-            setItems(results.data.items);
-            setSearched(true);
-          } catch (cause) {
-            if (!abort.signal.aborted)
-              setError(
-                cause instanceof Error &&
-                  ["AbortError", "TimeoutError"].includes(cause.name)
-                  ? "ค้นหาหมดเวลารอ กรุณาลองใหม่"
-                  : cause instanceof Error
-                    ? cause.message
-                    : "ค้นหาไม่สำเร็จ",
-              );
-          } finally {
-            if (!abort.signal.aborted) setBusy(false);
-          }
-        }}
-      >
-        <label htmlFor="youtube-query">ค้นหาใน YouTube</label>
-        <div className={styles.inputRow}>
-          <input
-            id="youtube-query"
-            value={query}
-            maxLength={100}
-            autoComplete="off"
-            disabled={!canLoad || configured !== true}
-            placeholder="ชื่อเพลง วิดีโอ หรือช่องที่อยากดู"
-            onChange={(event) => {
-              invalidate();
-              setQuery(event.target.value);
-            }}
-          />
-          <Button
-            type="submit"
-            disabled={
-              busy ||
-              !canLoad ||
-              !consent ||
-              configured !== true ||
-              !query.trim()
-            }
-          >
-            {busy ? (
-              <LoaderCircle
-                className="animate-spin motion-reduce:animate-none"
-                size={17}
-                aria-hidden="true"
-              />
-            ) : (
-              <Search size={17} aria-hidden="true" />
-            )}
-            ค้นหา
-          </Button>
-        </div>
-      </form>
       {error && (
         <p className="error-text" role="alert">
           {error}
         </p>
       )}
+      {busy && (
+        <p className={styles.loading} role="status">
+          <LoaderCircle
+            className="animate-spin motion-reduce:animate-none"
+            size={18}
+            aria-hidden="true"
+          />
+          กำลังดึงข้อมูลจาก YouTube…
+        </p>
+      )}
       {searched && (
-        <p className="small muted" role="status">
+        <p className={styles.resultCount} role="status">
           {items.length
-            ? `พบ ${items.length} วิดีโอ · เลือกเพื่อเล่นตัวอย่างก่อนโหลดเข้าห้อง`
+            ? `${mode === "popular" ? "เพลงยอดนิยมไทย" : "ผลค้นหา"} · ${items.length} วิดีโอ`
             : "ไม่พบวิดีโอ ลองเปลี่ยนคำค้นหรือวางลิงก์แทน"}
         </p>
       )}
+      {!searched && !busy && !error && (
+        <div className={styles.empty}>
+          <SquarePlay size={32} aria-hidden="true" />
+          <p>หาเพลงที่ใช่ แล้วเปิดไปด้วยกัน</p>
+          <span>
+            อนุญาตด้านบนเพื่อดึงรายการจริงจาก YouTube
+            <br />
+            หรือวางลิงก์เพื่อเตรียมวิดีโอได้เลย
+          </span>
+        </div>
+      )}
       <ul className={styles.results} aria-label="ผลค้นหา YouTube">
-        {items.map((item) => (
-          <li key={item.videoId} className={styles.result}>
-            <a
-              href={`https://www.youtube.com/watch?v=${item.videoId}`}
-              target="_blank"
-              rel="noopener"
-              aria-label={`เปิด ${item.title} บน YouTube`}
-            >
-              <Image
-                src={youtubeThumbnail(item.videoId)}
-                alt=""
-                width={320}
-                height={180}
-                unoptimized
-              />
-            </a>
-            <div>
-              <h4>
-                <a
-                  href={`https://www.youtube.com/watch?v=${item.videoId}`}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  {item.title}
-                </a>
-              </h4>
-              <p className="small muted">{item.channel} · YouTube</p>
+        {items.map((item) => {
+          const duration = youtubeDuration(item.duration);
+          const views = youtubeViews(item.views);
+          return (
+            <li key={item.videoId} className={styles.result}>
+              <a
+                className={styles.thumbnail}
+                href={`https://www.youtube.com/watch?v=${item.videoId}`}
+                target="_blank"
+                rel="noopener"
+                aria-label={`เปิด ${item.title} บน YouTube`}
+              >
+                <Image
+                  src={youtubeThumbnail(item.videoId)}
+                  alt=""
+                  width={320}
+                  height={180}
+                  unoptimized
+                />
+                {duration !== null && <span>{playbackTime(duration)}</span>}
+              </a>
+              <div className={styles.videoInfo}>
+                <h4>
+                  <a
+                    href={`https://www.youtube.com/watch?v=${item.videoId}`}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {item.title}
+                  </a>
+                </h4>
+                <p>
+                  {item.channel}
+                  {views !== null ? ` · ${views} วิว` : ""}
+                </p>
+                <span className={styles.provider}>YouTube</span>
+              </div>
               <Button
                 size="sm"
-                variant="outline"
+                className={styles.choose}
                 disabled={!canLoad}
                 onClick={() =>
                   openSource(
@@ -245,12 +305,17 @@ function YouTubeSearch() {
                 }
               >
                 เลือกวิดีโอ
-                <ArrowRight size={15} aria-hidden="true" />
+                <ArrowRight size={14} aria-hidden="true" />
               </Button>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
+      {items.length > 0 && (
+        <p className={styles.resultCount}>
+          เลือกเพื่อยืนยันสิทธิ์และเล่นตัวอย่างก่อนโหลด · ยังไม่มีระบบคิว
+        </p>
+      )}
     </section>
   );
 }
@@ -283,28 +348,17 @@ export function SourcePage({ section }: { section: SourceSection }) {
     );
   }
   const youtube = section === "youtube";
-  const Icon = youtube ? SquarePlay : Link2;
   return (
     <section
       className={styles.panel}
       aria-label={youtube ? "หน้า YouTube" : "หน้าลิงก์อื่น ๆ"}
     >
-      <div className={styles.panelHeading}>
-        <span
-          className={`${styles.pageIcon} ${youtube ? styles.youtubeIcon : ""}`}
-        >
-          <Icon size={25} aria-hidden="true" />
-        </span>
-        <div>
-          <p className="eyebrow">เลือกเรื่องถัดไปของห้อง</p>
-          <h2>{youtube ? "YouTube" : "ลิงก์วิดีโออื่น ๆ"}</h2>
+      {!youtube && (
+        <div className={styles.panelHeading}>
+          <Link2 size={20} aria-hidden="true" />
+          <h2>ลิงก์วิดีโออื่น ๆ</h2>
         </div>
-      </div>
-      <p className="small muted">
-        {youtube
-          ? "วางลิงก์วิดีโอหรือค้นหาสิ่งที่อยากดู แล้วเล่นตัวอย่างก่อนเริ่มพร้อมกัน"
-          : "วางลิงก์ไฟล์วิดีโอโดยตรง ระบบตรวจชนิดอัตโนมัติ · ไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ"}
-      </p>
+      )}
       {!canLoad && (
         <p className={styles.notice} role="status">
           รอเจ้าของห้องหรือผู้มีสิทธิ์ควบคุมเลือกวิดีโอ · คุณยังรับชมและใช้แชทได้
@@ -318,6 +372,7 @@ export function SourcePage({ section }: { section: SourceSection }) {
         }}
       >
         <label htmlFor="source-page-link">
+          <Link2 size={14} aria-hidden="true" />
           {youtube ? "วางลิงก์ YouTube" : "วางลิงก์ไฟล์วิดีโอ"}
         </label>
         <div className={styles.inputRow}>
@@ -337,22 +392,23 @@ export function SourcePage({ section }: { section: SourceSection }) {
                 : "https://…/movie.mp4"
             }
           />
-          <Button type="submit" disabled={!canLoad || !url.trim()}>
+          <Button
+            size="sm"
+            type="submit"
+            variant="outline"
+            disabled={!canLoad || !url.trim()}
+          >
             เตรียมวิดีโอ
-            <ArrowRight size={17} aria-hidden="true" />
+            <ArrowRight size={15} aria-hidden="true" />
           </Button>
         </div>
       </form>
-      <p className="small muted">
-        เมนูช่วยจัดหน้าเท่านั้น ชนิดจริงตรวจจากลิงก์ ·
-        การเลือกเมนูหรือกรอกลิงก์ยังไม่เปลี่ยนวิดีโอของห้อง
-      </p>
       {youtube ? (
         <YouTubeSearch />
       ) : (
         <p className={styles.notice}>
-          รองรับไฟล์ HTML5 ที่ตรวจ metadata ผ่าน · HLS ยังไม่เปิดในรุ่นนี้ ไม่ proxy
-          สตรีมและไม่ข้ามสิทธิ์ต้นทาง
+          ตรวจชนิดจากลิงก์อัตโนมัติ · รองรับไฟล์ HTML5 ที่ตรวจ metadata ผ่าน · HLS
+          ยังไม่เปิดในรุ่นนี้ ไม่ proxy สตรีมและไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ
         </p>
       )}
     </section>

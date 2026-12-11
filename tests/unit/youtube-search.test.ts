@@ -7,6 +7,8 @@ import {
   youtubeQuery,
   youtubeResults,
   youtubeThumbnail,
+  youtubeDuration,
+  youtubeViews,
 } from "@/lib/youtube/contracts";
 import { parseYoutubeKey } from "@/lib/youtube/key";
 const mocks = vi.hoisted(() => ({
@@ -57,6 +59,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("provider pages and safe result model", () => {
+  it("formats only supplied provider duration and views, never invents statistics", () => {
+    expect(youtubeDuration("PT3M43S")).toBe(223);
+    expect(youtubeDuration("PT1H2M3S")).toBe(3723);
+    expect(youtubeDuration("PT0S")).toBeNull();
+    expect(youtubeDuration("unknown")).toBeNull();
+    expect(youtubeViews()).toBeNull();
+    expect(youtubeViews("2400000")).toBeTruthy();
+  });
   it("accepts only Google API key format, never a Supabase key or a whitespace-wrapped key", () => {
     const key = "AIza" + "a".repeat(35);
     expect(parseYoutubeKey(key)).toBe(key);
@@ -95,6 +105,68 @@ describe("provider pages and safe result model", () => {
   });
 });
 describe("official YouTube Data API search boundary", () => {
+  it("loads real Thai music charts using official videos.list and filters non-embeddable results", async () => {
+    const video = {
+      id: "abcdefghijk",
+      snippet: { title: "Music &amp; friends", channelTitle: "Channel" },
+      contentDetails: { duration: "PT3M43S" },
+      statistics: { viewCount: "2400000" },
+      status: { embeddable: true },
+    };
+    mocks.fetch.mockResolvedValueOnce(
+      Response.json({
+        items: [
+          video,
+          { ...video, id: "lmnopqrstuv", status: { embeddable: false } },
+        ],
+      }),
+    );
+    const req = new Request(
+      `http://localhost/api/youtube/search?${new URLSearchParams({ roomId, mode: "popular" })}`,
+      { headers: { Authorization: "Bearer room-session" } },
+    );
+    const response = await GET(req);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      items: [
+        {
+          videoId: "abcdefghijk",
+          title: "Music & friends",
+          channel: "Channel",
+          duration: "PT3M43S",
+          views: "2400000",
+        },
+      ],
+    });
+    const url = new URL(String(mocks.fetch.mock.calls[0]![0]));
+    expect(url.origin).toBe("https://youtube.googleapis.com");
+    expect(url.pathname).toBe("/youtube/v3/videos");
+    expect(url.searchParams.get("chart")).toBe("mostPopular");
+    expect(url.searchParams.get("regionCode")).toBe("TH");
+    expect(url.searchParams.get("videoCategoryId")).toBe("10");
+    expect(url.searchParams.has("q")).toBe(false);
+    expect(mocks.rpc).toHaveBeenCalledWith("allow_youtube_room_search", {
+      p_room_id: roomId,
+    });
+  });
+  it("rejects unknown/duplicate discovery modes and mixed search/mostPopular parameters", async () => {
+    for (const suffix of [
+      "&mode=other",
+      "&mode=popular",
+      "&mode=popular&mode=popular",
+    ]) {
+      expect(
+        (
+          await GET(
+            new Request(request().url + suffix, {
+              headers: { Authorization: "Bearer room-session" },
+            }),
+          )
+        ).status,
+      ).toBe(400);
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
   it("verifies identity and room control before cached provider access and returns only public fields", async () => {
     const response = await GET(request());
     expect(response.status).toBe(200);

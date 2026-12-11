@@ -2,6 +2,8 @@ import {
   youtubeSearchInput,
   upstreamResults,
   readableTitle,
+  youtubePopularInput,
+  upstreamPopular,
 } from "@/lib/youtube/contracts";
 import { youtubeKey, youtubeRoomClient } from "@/lib/youtube/server";
 
@@ -20,15 +22,20 @@ export async function GET(request: Request) {
       },
     );
   const url = new URL(request.url);
+  const popular = url.searchParams.get("mode") === "popular";
   if (
-    url.searchParams.getAll("q").length !== 1 ||
+    (url.searchParams.has("mode") &&
+      (!popular || url.searchParams.getAll("mode").length !== 1)) ||
+    url.searchParams.getAll("q").length !== (popular ? 0 : 1) ||
     url.searchParams.getAll("roomId").length !== 1
   )
     return fail("คำขอค้นหาไม่ถูกต้อง", 400);
-  const parsed = youtubeSearchInput.safeParse({
-    q: url.searchParams.get("q"),
-    roomId: url.searchParams.get("roomId"),
-  });
+  const parsed = (popular ? youtubePopularInput : youtubeSearchInput).safeParse(
+    {
+      q: url.searchParams.get("q"),
+      roomId: url.searchParams.get("roomId"),
+    },
+  );
   if (!parsed.success) return fail("กรอกคำค้น 2–100 ตัว และระบุห้องให้ถูกต้อง", 400);
   const authorization = request.headers.get("authorization");
   if (
@@ -67,19 +74,31 @@ export async function GET(request: Request) {
       return fail("งบค้นหาของแอปวันนี้เต็มแล้ว · ใช้วางลิงก์ YouTube แทนได้", 429, 3600);
     if (gate.data !== "ok") return fail("ตรวจสิทธิ์ค้นหาไม่สำเร็จ", 503);
     const upstream = new URL(
-      "https://youtube.googleapis.com/youtube/v3/search",
+      `https://youtube.googleapis.com/youtube/v3/${popular ? "videos" : "search"}`,
     );
-    upstream.search = new URLSearchParams({
-      q: parsed.data.q,
-      part: "snippet",
-      type: "video",
-      videoEmbeddable: "true",
-      maxResults: "10",
-      relevanceLanguage: "th",
-      regionCode: "TH",
-      order: "relevance",
-      fields: "items(id/videoId,snippet(title,channelTitle))",
-    }).toString();
+    upstream.search = new URLSearchParams(
+      popular
+        ? {
+            chart: "mostPopular",
+            regionCode: "TH",
+            videoCategoryId: "10",
+            part: "snippet,contentDetails,statistics,status",
+            maxResults: "10",
+            fields:
+              "items(id,snippet(title,channelTitle),contentDetails/duration,statistics/viewCount,status/embeddable)",
+          }
+        : {
+            q: youtubeSearchInput.parse(parsed.data).q,
+            part: "snippet",
+            type: "video",
+            videoEmbeddable: "true",
+            maxResults: "10",
+            relevanceLanguage: "th",
+            regionCode: "TH",
+            order: "relevance",
+            fields: "items(id/videoId,snippet(title,channelTitle))",
+          },
+    ).toString();
     // Only public provider results are cached, never membership decisions or our responses.
     // Keep the API key out of URLs/logs; Google's documented system header is supported.
     const response = await fetch(upstream, {
@@ -123,6 +142,24 @@ export async function GET(request: Request) {
       return fail(
         "ค้นหา YouTube ไม่สำเร็จ ผู้ดูแลควรตรวจ API key และการเปิด YouTube Data API v3",
         502,
+      );
+    }
+    if (popular) {
+      const result = upstreamPopular.safeParse(body);
+      if (!result.success) return fail("ข้อมูลรายการจาก YouTube ไม่ถูกต้อง", 502);
+      return Response.json(
+        {
+          items: result.data.items
+            .filter((item) => item.status.embeddable)
+            .map((item) => ({
+              videoId: item.id,
+              title: readableTitle(item.snippet.title),
+              channel: readableTitle(item.snippet.channelTitle),
+              duration: item.contentDetails.duration,
+              views: item.statistics.viewCount,
+            })),
+        },
+        { headers },
       );
     }
     const result = upstreamResults.safeParse(body);

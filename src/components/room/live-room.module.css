@@ -1,8 +1,18 @@
 .page {
+  --background: #101827;
+  --card: #172237;
+  --border: #344159;
+  --secondary: #22324b;
+  --muted-foreground: #a6b4cb;
+  --primary: #21dcac;
+  --primary-foreground: #07251f;
+  --ring: #21dcac;
+  width: min(1600px, calc(100% - 32px));
   padding-bottom: 40px;
 }
 
 .header {
+  height: 68px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -20,7 +30,7 @@
 }
 
 .main {
-  padding-top: 32px;
+  padding-top: 18px;
 }
 
 .heading {
@@ -39,7 +49,7 @@
 }
 
 .title {
-  font-size: clamp(24px, 2.8vw, 32px);
+  font-size: clamp(20px, 2.4vw, 26px);
   letter-spacing: -0.6px;
   overflow-wrap: anywhere;
 }
@@ -56,7 +66,7 @@
 }
 
 .notice {
-  min-height: 28px;
+  min-height: 8px;
   padding-top: 4px;
   font-size: 12px;
   color: var(--primary);
@@ -67,7 +77,23 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   align-items: start;
-  gap: 24px;
+  gap: 16px;
+}
+.watchArea {
+  grid-column: 1 / -1;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+.sourceBrowser {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(150deg, var(--card), var(--background));
+  overflow: hidden;
 }
 
 .watchArea,
@@ -206,7 +232,7 @@
 
 .sidebar {
   overflow: hidden;
-  background: linear-gradient(160deg, #122431, #0e1c27);
+  background: linear-gradient(160deg, var(--card), var(--background));
   border: 1px solid var(--border);
   border-radius: 16px;
 }
@@ -392,13 +418,17 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 18px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
   color: var(--muted-foreground);
   font-size: 12px;
 }
 
 .player {
   min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(150deg, var(--card), var(--background));
+  overflow: hidden;
 }
 
 .videoStage {
@@ -440,7 +470,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
 }
 
 .playerToolbar h2 {
@@ -591,9 +622,20 @@
   font-size: 11px;
   color: var(--muted-foreground);
 }
+.chatOnline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chatOnline i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+}
 
 .chatLog {
-  height: 260px;
+  height: 190px;
   overflow-y: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
@@ -695,6 +737,10 @@
 }
 
 @media (max-width: 1000px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+    gap: 12px;
+  }
   .layout {
     grid-template-columns: minmax(0, 1fr) 260px;
     gap: 18px;
@@ -702,6 +748,9 @@
 }
 
 @media (max-width: 800px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -755,6 +804,24 @@
 .youtubeDisclosure,
 .youtubeRoomControls {
   padding: 1rem;
+}
+.youtubeRoomControls {
+  background: linear-gradient(110deg, #087b66, #0b574b);
+  border-block: 1px solid #239d83;
+}
+.youtubeRoomControls p {
+  color: #d1f5ec;
+}
+.youtubeRoomControls .mediaButton {
+  background: #e9fff9;
+  color: #085143;
+  border-radius: 999px;
+}
+.youtubeRoomControls .playbackControls {
+  padding: 8px 0 0;
+}
+.youtubeDisclosure {
+  font-size: 11px;
 }
 .youtubeRoomControls .playbackControls {
   position: static;

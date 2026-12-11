@@ -26,7 +26,14 @@ async function fixture(page: Page, guest = false, configured = true) {
       by: host,
     },
   };
-  const counts = { joins: 0, writes: 0, searches: 0, images: 0, scripts: 0 };
+  const counts = {
+    joins: 0,
+    writes: 0,
+    searches: 0,
+    popular: 0,
+    images: 0,
+    scripts: 0,
+  };
   const socket = await mockRoomSocket(page);
   await page.route("https://www.youtube.com/**", (route) => {
     expect(new URL(route.request().url()).pathname).toBe("/iframe_api");
@@ -47,11 +54,48 @@ async function fixture(page: Page, guest = false, configured = true) {
     route.fulfill({ json: { configured } }),
   );
   await page.route("**/api/youtube/search?**", (route) => {
-    counts.searches++;
     expect(route.request().headers()["authorization"]).toMatch(/^Bearer /);
     expect(new URL(route.request().url()).searchParams.get("roomId")).toBe(
       roomId,
     );
+    if (new URL(route.request().url()).searchParams.get("mode") === "popular") {
+      counts.popular++;
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              videoId: "lmnopqrstuv",
+              title: "เพลงสำหรับค่ำคืนของเรา — Official Music Video",
+              channel: "ช่องดนตรีตัวอย่าง",
+              duration: "PT3M43S",
+              views: "2400000",
+            },
+            {
+              videoId: "123456789ab",
+              title: "มองดาวไปด้วยกัน | Live Session",
+              channel: "Acoustic Room",
+              duration: "PT4M46S",
+              views: "958000",
+            },
+            {
+              videoId: "23456789abc",
+              title: "จังหวะที่พอดี (Official MV)",
+              channel: "Music Studio",
+              duration: "PT3M50S",
+              views: "2100000",
+            },
+            {
+              videoId: "3456789abcd",
+              title: "ระหว่างทาง — Acoustic Version",
+              channel: "Evening Sessions",
+              duration: "PT3M16S",
+              views: "3300000",
+            },
+          ],
+        },
+      });
+    }
+    counts.searches++;
     return route.fulfill({
       json: {
         items: [
@@ -169,8 +213,41 @@ test("provider routes preserve the same player/chat/membership; search needs con
     panel.getByRole("button", { name: "ค้นหา", exact: true }),
   ).toBeDisabled();
   expect(counts.searches).toBe(0);
+  expect(counts.popular).toBe(0);
   expect(counts.images).toBe(0);
   await panel.getByRole("checkbox").check();
+  await expect(
+    panel.getByRole("heading", {
+      name: "เพลงสำหรับค่ำคืนของเรา — Official Music Video",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(counts.popular).toBe(1);
+  expect(counts.writes).toBe(0);
+  await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("youtube-dashboard.png"),
+    fullPage: true,
+  });
+  const playerBox = await page
+    .getByRole("region", { name: "เครื่องเล่นวิดีโอ", exact: true })
+    .boundingBox();
+  const browserBox = await page
+    .getByRole("complementary", { name: "แหล่งวิดีโอในห้อง", exact: true })
+    .boundingBox();
+  if (page.viewportSize()!.width > 800)
+    expect(browserBox!.x).toBeGreaterThanOrEqual(
+      playerBox!.x + playerBox!.width,
+    );
+  else
+    expect(browserBox!.y).toBeGreaterThanOrEqual(
+      playerBox!.y + playerBox!.height,
+    );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   await panel.getByRole("button", { name: "ค้นหา", exact: true }).click();
   await expect(
     panel.getByRole("heading", {

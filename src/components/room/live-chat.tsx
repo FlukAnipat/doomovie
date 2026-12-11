@@ -11,12 +11,14 @@ export function LiveChat({
   members,
   self,
   connected,
+  onlineCount = 0,
   onSend,
 }: {
   messages: ReceivedMessage[];
   members: Member[];
   self: string;
   connected: boolean;
+  onlineCount?: number;
   onSend: (text: string) => Promise<string | null>;
 }) {
   const [text, setText] = useState("");
@@ -43,7 +45,10 @@ export function LiveChat({
           <MessageCircle size={18} aria-hidden="true" />
           แชทกับเพื่อน
         </h2>
-        <span>ข้อความชั่วคราว</span>
+        <span className={styles.chatOnline}>
+          <i aria-hidden="true" />
+          ออนไลน์ {onlineCount} คน · ข้อความชั่วคราว
+        </span>
       </div>
       <div
         className={styles.chatLog}

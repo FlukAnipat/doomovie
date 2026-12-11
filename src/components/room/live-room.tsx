@@ -201,7 +201,6 @@ export function LiveRoom({
                 </Button>
               )}
             </div>
-            <SourceNavigation code={room.code} />
           </>
         )}
         {liveError && (
@@ -263,25 +262,18 @@ export function LiveRoom({
                 onReadiness={setPlayerReady}
                 onRefresh={realtime.refresh}
               >
+                <SourceNavigation code={room.code} />
                 {children}
               </LivePlayer>
-              <div className={styles.watchCaption}>
-                <span className={styles.captionIcon}>
-                  <ShieldCheck size={20} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3>พื้นที่เล็ก ๆ ของกลุ่มเพื่อน</h3>
-                  <p>สิทธิ์ควบคุมเริ่มต้นเฉพาะเจ้าของห้อง · ใช้เฉพาะวิดีโอที่มีสิทธิ์ใช้งาน</p>
-                </div>
-              </div>
-              <LiveChat
-                messages={realtime.messages}
-                members={present}
-                self={self}
-                connected={realtime.status === "connected"}
-                onSend={realtime.send}
-              />
             </section>
+            <LiveChat
+              messages={realtime.messages}
+              members={present}
+              self={self}
+              connected={realtime.status === "connected"}
+              onlineCount={onlineMembers.length}
+              onSend={realtime.send}
+            />
             <aside
               className={styles.sidebar}
               aria-labelledby="live-members-title"
