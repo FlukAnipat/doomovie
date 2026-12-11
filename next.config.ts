@@ -7,7 +7,7 @@ getPublicEnv();
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  allowedDevOrigins: ["192.168.137.1"],
+  allowedDevOrigins: ["192.168.137.1", "172.16.100.232"],
 };
 
 export default nextConfig;

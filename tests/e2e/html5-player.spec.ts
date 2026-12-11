@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockRoomSocket } from "./helpers/realtime";
+import { mockAccountSession } from "./helpers/account";
 
 /** Creates original, silent test footage locally; no third-party media/download. */
 async function recordWebm(page: Page): Promise<Buffer> {
@@ -231,6 +232,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
         );
       } else await route.fulfill({ status: 204 });
     });
+    await mockAccountSession(target, user);
   }
   async function join(target: Page, nickname: string) {
     await target.goto("/room/ABCDEFG2");

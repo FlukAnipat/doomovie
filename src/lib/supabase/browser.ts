@@ -22,11 +22,11 @@ export function ensureSession(): Promise<Session> {
     const auth = getBrowserClient().auth;
     const existing = await auth.getSession();
     if (existing.error) throw new Error("อ่าน session ไม่สำเร็จ กรุณาลองใหม่");
-    if (existing.data.session) return existing.data.session;
-    const result = await auth.signInAnonymously();
-    if (result.error || !result.data.session)
-      throw new Error("เข้าสู่ระบบไม่สำเร็จ กรุณารอสักครู่แล้วลองใหม่");
-    return result.data.session;
+    if (!existing.data.session) throw new Error("กรุณาเข้าสู่ระบบด้วยบัญชีสมาชิกก่อน");
+    const verified = await auth.getUser();
+    if (verified.error || verified.data.user?.is_anonymous !== false)
+      throw new Error("กรุณาสมัครสมาชิกหรือเข้าสู่ระบบก่อน");
+    return existing.data.session;
   })().finally(() => {
     pending = undefined;
   });

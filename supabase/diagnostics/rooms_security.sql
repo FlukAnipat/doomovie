@@ -45,7 +45,7 @@ grant execute on function pg_temp.assert_tap(text) to anon, authenticated;$secur
 -- Fixtures exist only in this transaction. No real accounts or service keys.
 insert into auth.users(id, role, aud, is_anonymous)
 select ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,
-  'authenticated', 'authenticated', true
+  'authenticated', 'authenticated', false
 from generate_series(1,7) n;$security_statement_5$;
 
     execute $security_statement_6$
@@ -106,10 +106,10 @@ select pg_temp.assert_tap(throws_ok($q$select public.server_time()$q$, '42501', 
 set local role authenticated;$security_statement_23$;
 
     execute $security_statement_24$
-set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":true}';$security_statement_24$;
+set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}';$security_statement_24$;
 
     execute $security_statement_25$
-select pg_temp.assert_tap(lives_ok($q$select public.create_room('TST7K2','เจ้าของ')$q$, 'anonymous Auth user can create'));$security_statement_25$;
+select pg_temp.assert_tap(lives_ok($q$select public.create_room('TST7K2','เจ้าของ')$q$, 'registered Auth user can create'));$security_statement_25$;
 
     execute $security_statement_26$
 insert into pg_temp.test_rooms select 'ours', id, channel_id from public.rooms where code = 'TST7K2';$security_statement_26$;

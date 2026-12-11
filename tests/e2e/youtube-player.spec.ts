@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockRoomSocket } from "./helpers/realtime";
+import { mockAccountSession } from "./helpers/account";
 
 // Own API double: all official-script requests intercepted; iframe contains only local HTML.
 const apiDouble = `
@@ -140,6 +141,7 @@ test("YouTube consent, playable preview, start time, host controls and viewer cl
       }
       return route.fulfill({ status: 204 });
     });
+    await mockAccountSession(target, user);
     await target.goto("/room/ABCDEFG2");
     await target
       .getByLabel("ชื่อเล่นของคุณ")

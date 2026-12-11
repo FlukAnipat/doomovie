@@ -11,7 +11,10 @@ The user requested and clarified this flow after the Step 7b fixes:
 5. YouTube search belongs **inside the room**, not on the login/home page.
    Pasting a link still works without a Data API key.
 
-This is a new increment, not included in the LAN/flashing fix.
+Account Login/registration/lobby is now implemented separately; see
+`docs/accounts.md` for required manual setup and verification. Separate source
+pages and YouTube Data API search remain pending; they are not part of the
+Login delivery.
 
 ## Account/security implementation gates
 

@@ -26,7 +26,7 @@ function request(body: string) {
 }
 it("verifies the bearer user and creates with validated nickname only", async () => {
   mocks.getUser.mockResolvedValue({
-    data: { user: { id: "self" } },
+    data: { user: { id: "self", is_anonymous: false } },
     error: null,
   });
   mocks.createRoom.mockResolvedValue({
@@ -62,7 +62,7 @@ it("rejects malformed, oversized and forged bodies before auth", async () => {
 
 it("accepts the browser LAN host when Next.js reconstructs a localhost URL", async () => {
   mocks.getUser.mockResolvedValue({
-    data: { user: { id: "self" } },
+    data: { user: { id: "self", is_anonymous: false } },
     error: null,
   });
   mocks.createRoom.mockResolvedValue({
@@ -89,4 +89,12 @@ it.each([
   req.headers.set("x-forwarded-host", "evil.test");
   expect((await POST(req)).status).toBe(403);
   expect(mocks.getUser).not.toHaveBeenCalled();
+});
+it("does not let an anonymous identity create a new room", async () => {
+  mocks.getUser.mockResolvedValue({
+    data: { user: { id: "guest", is_anonymous: true } },
+    error: null,
+  });
+  expect((await POST(request('{"nickname":"แพรว"}'))).status).toBe(401);
+  expect(mocks.createRoom).not.toHaveBeenCalled();
 });

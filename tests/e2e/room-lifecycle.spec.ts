@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mockRoomSocket } from "./helpers/realtime";
+import { mockAccountSession } from "./helpers/account";
 
 test("LAN origin passes the real API origin gate without calling Supabase", async ({
   request,
@@ -97,18 +98,13 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
       await route.fulfill({ status: 204 });
     }
   });
-  await page.goto("/");
+  await mockAccountSession(page, userId, "praew");
   await page.getByRole("button", { name: "สร้างห้อง", exact: true }).click();
-  await page.getByLabel("ชื่อเล่นของคุณ").fill("แพรว");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "สร้างห้อง", exact: true })
-    .click();
   await expect(page).toHaveURL(/\/room\/ABCDEFG2$/);
   await expect(
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
+  await expect(page.getByText("คุณคือ praew")).toContainText("เจ้าของห้อง");
   // LAN HTTP lacks navigator.clipboard. The legacy fallback must still clean up.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -227,7 +223,7 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
   await expect(
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
-  expect(signIns).toBe(1);
+  expect(signIns).toBe(0);
   expect(joins).toBe(2);
   await expect(
     page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
@@ -249,7 +245,7 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "ออกจากห้อง", exact: true }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(/\/lobby$/);
   expect(leaves).toBe(1);
 });
 

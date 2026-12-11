@@ -6,28 +6,32 @@ test("opens the Thai homepage and enters a demo room", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("doomovie — ดูวิดีโอกับเพื่อน");
   await expect(page.locator("html")).toHaveAttribute("lang", "th");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("ความสุข");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "เข้าสู่ระบบ",
+  );
   await page.getByRole("link", { name: "สำรวจห้องจำลอง" }).click();
   await expect(page).toHaveURL(/\/demo\/room\/DMV7K2/);
   await expect(page.getByRole("heading", { name: "คืนนี้ ดูด้วยกัน" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("validates room code and nickname, closes dialog with Escape", async ({
+test("validates login and opens the four-field registration page", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "เข้าห้อง", exact: true }).click();
-  await expect(page.locator("#join-help")).toContainText("กรอกรหัส");
-  await page.getByLabel("มีรหัสห้องจากเพื่อนแล้ว?").fill("dmv7k2");
-  await page.getByRole("button", { name: "เข้าห้อง", exact: true }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "เข้าห้อง", exact: true })
-    .click();
-  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "กรอกชื่อเล่น",
+  await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "กรอก Username",
   );
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "สมัครสมาชิก", exact: true }).click();
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("อีเมล", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("รหัสผ่าน", { exact: true })).toHaveAttribute(
+    "type",
+    "password",
+  );
+  await expect(page.getByLabel("ยืนยันรหัสผ่าน", { exact: true })).toHaveAttribute(
+    "type",
+    "password",
+  );
 });

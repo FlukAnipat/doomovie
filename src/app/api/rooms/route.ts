@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       },
     );
     const user = await client.auth.getUser(authorization.slice(7));
-    if (user.error || !user.data.user)
+    if (user.error || !user.data.user || user.data.user.is_anonymous !== false)
       return fail("session หมดอายุ กรุณาลองใหม่", 401);
     const result = await createRoom(client, parsed.data.nickname);
     if (result.error || !result.data)

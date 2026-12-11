@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
+  getUser: vi.fn(),
   signInAnonymously: vi.fn(),
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth }) }));
@@ -13,31 +13,52 @@ vi.mock("@/lib/env", () => ({
 }));
 beforeEach(() => {
   vi.resetModules();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
-describe("anonymous session coordination", () => {
-  it("reuses a stored session without creating another user", async () => {
+describe("registered session coordination", () => {
+  it("reuses a stored session only after authoritative user verification", async () => {
     const session = { access_token: "test-token" };
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    auth.getUser.mockResolvedValue({
+      data: { user: { is_anonymous: false } },
+      error: null,
+    });
     const { ensureSession } = await import("@/lib/supabase/browser");
     expect(await ensureSession()).toBe(session);
+    expect(auth.getUser).toHaveBeenCalledOnce();
     expect(auth.signInAnonymously).not.toHaveBeenCalled();
   });
-  it("coalesces simultaneous sign-ins and retries after failure", async () => {
+  it("coalesces attempts but never silently creates an anonymous replacement", async () => {
     auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
-    auth.signInAnonymously.mockResolvedValueOnce({
-      data: { session: null },
-      error: { message: "private backend details" },
-    });
     const { ensureSession } = await import("@/lib/supabase/browser");
     const first = ensureSession();
     expect(ensureSession()).toBe(first);
-    await expect(first).rejects.toThrow("เข้าสู่ระบบไม่สำเร็จ");
-    auth.signInAnonymously.mockResolvedValueOnce({
+    await expect(first).rejects.toThrow("กรุณาเข้าสู่ระบบ");
+    expect(auth.signInAnonymously).not.toHaveBeenCalled();
+    auth.getSession.mockResolvedValue({
       data: { session: { access_token: "test" } },
       error: null,
     });
+    auth.getUser.mockResolvedValue({
+      data: { user: { is_anonymous: false } },
+      error: null,
+    });
     await expect(ensureSession()).resolves.toEqual({ access_token: "test" });
-    expect(auth.signInAnonymously).toHaveBeenCalledTimes(2);
   });
+  it.each([true, undefined])(
+    "rejects an anonymous or unverified user flag: %s",
+    async (flag) => {
+      auth.getSession.mockResolvedValue({
+        data: { session: { access_token: "test" } },
+        error: null,
+      });
+      auth.getUser.mockResolvedValue({
+        data: { user: { is_anonymous: flag } },
+        error: null,
+      });
+      const { ensureSession } = await import("@/lib/supabase/browser");
+      await expect(ensureSession()).rejects.toThrow("เข้าสู่ระบบ");
+      expect(auth.signInAnonymously).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -16,6 +16,10 @@ For the user's current network:
 http://192.168.137.1:3000
 ```
 
+The subsequently provided network address is also explicitly allowed:
+`http://172.16.100.232:3000`. Use whichever belongs to the computer's current
+network; other devices must be on the matching LAN. Restart after config changes.
+
 Use the same Wi-Fi/LAN (not a guest network with device isolation). If Windows
 asks, allow Node.js on **Private networks** only. No firewall changes, router
 port forwarding or public exposure are performed by this script. Dev mode

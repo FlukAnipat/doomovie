@@ -26,7 +26,13 @@ import { LivePlayer } from "./live-player";
 import { InviteButton } from "./invite-button";
 import styles from "./live-room.module.css";
 
-export function LiveRoom({ code }: { code: string | null }) {
+export function LiveRoom({
+  code,
+  initialNickname = "",
+}: {
+  code: string | null;
+  initialNickname?: string;
+}) {
   const router = useRouter();
   const [room, setRoom] = useState<Tables<"rooms"> | null>(null);
   const [members, setMembers] = useState<Tables<"room_members">[]>([]);
@@ -92,7 +98,7 @@ export function LiveRoom({ code }: { code: string | null }) {
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled || !code) return;
-      const stored = readNickname();
+      const stored = readNickname() || initialNickname;
       if (stored) void join(stored);
       else setNicknameOpen(true);
     });
@@ -100,7 +106,7 @@ export function LiveRoom({ code }: { code: string | null }) {
       cancelled = true;
       active.current = false;
     };
-  }, [code, join]);
+  }, [code, join, initialNickname]);
 
   async function leave() {
     if (!room || busy) return;
@@ -114,7 +120,7 @@ export function LiveRoom({ code }: { code: string | null }) {
         return;
       }
       realtime.stop();
-      router.push("/");
+      router.push("/lobby");
     } catch {
       setError(roomError());
     } finally {
@@ -140,7 +146,7 @@ export function LiveRoom({ code }: { code: string | null }) {
       </a>
       <header className={`site-header ${styles.header}`}>
         <Brand />
-        <Link className={styles.backLink} href="/">
+        <Link className={styles.backLink} href="/lobby">
           <ArrowLeft size={16} aria-hidden="true" />
           หน้าแรก
         </Link>

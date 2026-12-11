@@ -1,4 +1,4 @@
-import { LiveRoom } from "@/components/room/live-room";
+import { RoomEntry } from "@/components/account/room-entry";
 import { roomCodeSchema } from "@/lib/room/contracts";
 
 export default async function RoomPage({
@@ -8,7 +8,7 @@ export default async function RoomPage({
 }) {
   const parsed = roomCodeSchema.safeParse((await params).code);
   return (
-    <LiveRoom
+    <RoomEntry
       key={parsed.success ? parsed.data : "invalid"}
       code={parsed.success ? parsed.data : null}
     />

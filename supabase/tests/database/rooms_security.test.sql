@@ -8,7 +8,7 @@ select plan(88);
 -- Fixtures exist only in this transaction. No real accounts or service keys.
 insert into auth.users(id, role, aud, is_anonymous)
 select ('10000000-0000-0000-0000-' || lpad(n::text,12,'0'))::uuid,
-  'authenticated', 'authenticated', true
+  'authenticated', 'authenticated', false
 from generate_series(1,7) n;
 create temporary table pg_temp.test_rooms(label text primary key, id uuid, channel_id uuid);
 grant select, insert on pg_temp.test_rooms to authenticated;
@@ -31,8 +31,8 @@ select throws_ok('select * from public.rooms', '42501', null, 'unauthenticated c
 select throws_ok($q$select public.server_time()$q$, '42501', null, 'clock RPC requires a session');
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":true}';
-select lives_ok($q$select public.create_room('TST7K2','เจ้าของ')$q$, 'anonymous Auth user can create');
+set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}';
+select lives_ok($q$select public.create_room('TST7K2','เจ้าของ')$q$, 'registered Auth user can create');
 insert into pg_temp.test_rooms select 'ours', id, channel_id from public.rooms where code = 'TST7K2';
 select is((select count(*)::integer from public.rooms), 1, 'host can read own room');
 select ok((select host_only_control from public.rooms), 'host-only is default');
