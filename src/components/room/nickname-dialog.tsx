@@ -11,10 +11,14 @@ export function NicknameDialog({
   open,
   onOpenChange,
   onSave,
+  description = "ตั้งชื่อเล่นก่อนเข้าห้อง ไม่ต้องสมัครสมาชิก · ตอนนี้เป็นข้อมูลจำลอง",
+  submitLabel = "เข้าห้องจำลอง",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (name: string) => void;
+  description?: string;
+  submitLabel?: string;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +28,7 @@ export function NicknameDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="ให้เพื่อนเรียกคุณว่าอะไร?"
-      description="ตั้งชื่อเล่นก่อนเข้าห้อง ไม่ต้องสมัครสมาชิก · ตอนนี้เป็นข้อมูลจำลอง"
+      description={description}
     >
       <form
         className="form-stack"
@@ -61,7 +65,7 @@ export function NicknameDialog({
           {error || "ชื่อเล่นแสดงให้ทุกคนในห้องเห็น เปลี่ยนได้ภายหลัง"}
         </p>
         <Button type="submit" className="full-width">
-          เข้าห้องจำลอง
+          {submitLabel}
         </Button>
       </form>
     </Modal>

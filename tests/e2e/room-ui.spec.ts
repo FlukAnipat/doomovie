@@ -8,7 +8,7 @@ async function openChat(page: Page) {
 test("shows readiness, marks self unavailable and keeps chat working safely", async ({
   page,
 }) => {
-  await page.goto("/room/DMV7K2");
+  await page.goto("/demo/room/DMV7K2");
   await expect(
     page.getByRole("region", { name: "สรุปความพร้อมก่อนเริ่ม" }),
   ).toContainText("ดูได้ 3/4");
@@ -59,7 +59,7 @@ test("source tabs, rights confirmation, external allowlist and local countdown",
     if (/youtube|netflix|supabase/.test(new URL(request.url()).hostname))
       mediaRequests.push(request.url());
   });
-  await page.goto("/room/DMV7K2");
+  await page.goto("/demo/room/DMV7K2");
   await page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }).click();
   await expect(page.getByRole("tablist", { name: "แหล่งวิดีโอ" })).toBeVisible();
   await page.getByRole("tab", { name: "YouTube", exact: true }).click();
@@ -103,7 +103,7 @@ test("source tabs, rights confirmation, external allowlist and local countdown",
 test("theater mode and host-only control have usable controls", async ({
   page,
 }) => {
-  await page.goto("/room/DMV7K2");
+  await page.goto("/demo/room/DMV7K2");
   await page
     .getByRole("button", { name: "โหมดโรงภาพยนตร์", exact: true })
     .click();
@@ -125,7 +125,7 @@ test("theater mode and host-only control have usable controls", async ({
 });
 
 test("all UI states are accessible and recover locally", async ({ page }) => {
-  await page.goto("/room/DMV7K2?view=empty");
+  await page.goto("/demo/room/DMV7K2?view=empty");
   await expect(
     page.getByRole("heading", { name: "ที่นั่งพร้อมแล้ว เหลือแค่วิดีโอ" }),
   ).toBeVisible();
@@ -152,7 +152,7 @@ for (const width of [360, 768, 1024, 1440, 1920]) {
   }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    for (const path of ["/", "/room/DMV7K2"]) {
+    for (const path of ["/", "/demo/room/DMV7K2"]) {
       await page.goto(path);
       await page.evaluate(() => document.fonts.ready);
       expect(
@@ -185,7 +185,7 @@ for (const width of [360, 768, 1024, 1440, 1920]) {
 test("dialog traps focus, tabs support keyboard, and theme text meets AA", async ({
   page,
 }) => {
-  await page.goto("/room/DMV7K2");
+  await page.goto("/demo/room/DMV7K2");
   const contrasts = await page.evaluate(() => {
     const style = getComputedStyle(document.documentElement);
     const luminance = (token: string) => {

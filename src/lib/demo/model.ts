@@ -2,12 +2,7 @@ import { z } from "zod";
 
 import type { Source } from "@/lib/player/types";
 
-export const nicknameSchema = z.string().trim().min(1).max(20);
-export const roomCodeSchema = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(/^[A-HJ-NP-Z2-9]{6,8}$/);
+export { nicknameSchema, roomCodeSchema } from "@/lib/room/contracts";
 export const chatSchema = z.string().trim().min(1).max(500);
 export const demoViewSchema = z.enum([
   "ready",

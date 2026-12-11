@@ -1,0 +1,105 @@
+import { expect, test } from "@playwright/test";
+
+test("creates and reloads a real-route room using mocked Supabase, then leaves", async ({
+  page,
+}) => {
+  const userId = "00000000-0000-4000-8000-000000000001";
+  const now = new Date().toISOString();
+  const room = {
+    id: "00000000-0000-4000-8000-000000000002",
+    code: "ABCDEFG2",
+    host_id: userId,
+    max_members: 5,
+    host_only_control: true,
+    state: {},
+    channel_id: "00000000-0000-4000-8000-000000000003",
+    created_at: now,
+    updated_at: now,
+  };
+  let signIns = 0;
+  let joins = 0;
+  let leaves = 0;
+  let heartbeats = 0;
+  await page.clock.install();
+  await page.route("**/auth/v1/signup", async (route) => {
+    signIns++;
+    await route.fulfill({
+      json: {
+        access_token: "mock-access-token",
+        token_type: "bearer",
+        expires_in: 3600,
+        refresh_token: "mock-refresh-token",
+        user: {
+          id: userId,
+          aud: "authenticated",
+          role: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: now,
+          is_anonymous: true,
+        },
+      },
+    });
+  });
+  await page.route("**/api/rooms", (route) =>
+    route.fulfill({ status: 201, json: { code: room.code } }),
+  );
+  await page.route("**/rest/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/join_room")) {
+      joins++;
+      await route.fulfill({ json: room });
+    } else if (url.pathname.endsWith("/leave_room")) {
+      leaves++;
+      await route.fulfill({ status: 204 });
+    } else if (url.pathname.endsWith("/room_members"))
+      await route.fulfill({
+        json: [
+          {
+            room_id: room.id,
+            user_id: userId,
+            nickname: "แพรว",
+            can_play: false,
+            joined_at: now,
+            last_seen_at: now,
+            left_at: null,
+          },
+        ],
+      });
+    else {
+      if (url.pathname.endsWith("/heartbeat_room")) heartbeats++;
+      await route.fulfill({ status: 204 });
+    }
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "สร้างห้อง", exact: true }).click();
+  await page.getByLabel("ชื่อเล่นของคุณ").fill("แพรว");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "สร้างห้อง", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/room\/ABCDEFG2$/);
+  await expect(
+    page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
+  ).toBeVisible();
+  expect(signIns).toBe(1);
+  expect(joins).toBe(2);
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => heartbeats).toBe(1);
+  await page.getByRole("button", { name: "ออกจากห้อง", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  expect(leaves).toBe(1);
+});
+
+test("invalid real room code never falls back to a demo", async ({ page }) => {
+  await page.goto("/room/invalid");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "รหัสห้องไม่ถูกต้อง",
+  );
+  await expect(page.getByText("มิ้นต์", { exact: true })).toHaveCount(0);
+});

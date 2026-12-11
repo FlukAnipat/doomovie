@@ -1,0 +1,83 @@
+# Step 4 — Anonymous identity and real rooms
+
+## Scope
+
+- Pinned `@supabase/supabase-js@2.120.0` (requires Node >=22) for typed Auth/RPC.
+- Lazy browser client, persisted anonymous session, coalesced in-flight sign-in.
+- `POST /api/rooms` validates origin, bearer user via `getUser`, content type,
+  JSON length and nickname. Uses a request-scoped publishable-key client
+  carrying the user's bearer token; never a service-role key.
+- Cryptographic eight-character room codes; retry unique violations at most five
+  times, never retry permission or other database errors.
+- `/room/[code]` joins using the checked RPC and reads room/members under RLS.
+  No public metadata lookup before membership. Loading happens in the browser
+  after authentication, so private room details are not server-cached.
+- Nickname in guarded localStorage, never in the invite URL.
+- Heartbeat every 30 seconds plus tab-visible recovery, explicit leave, invite
+  copy fallback, full/not-found/permission error mapping and retry UI.
+- Demo retained at `/demo/room/[code]`; real rooms never show invented members,
+  chat or playback controls. Invalid codes do not fall back to a demo.
+
+## Files
+
+`src/lib/supabase/browser.ts`, `src/lib/room/*`, `src/app/api/rooms/route.ts`,
+`src/app/room/[code]/page.tsx`, `src/app/demo/room/[code]/page.tsx`,
+`src/components/room/live-room.tsx`, homepage/nickname dialog and tests.
+
+## Limits and risks
+
+- Anonymous accounts are lost when browser data is cleared. Reuse existing
+  sessions rather than automatically creating another account on auth errors.
+- Guest membership expires after two minutes without a successful heartbeat.
+  Suspended tabs may need explicit rejoin; a seat is not guaranteed.
+- Roster is a snapshot at join time, explicitly labeled. Realtime, chat and
+  playback sync are not part of this step. `can_play` remains false.
+- No leave RPC on component cleanup: StrictMode/reloads must not accidentally
+  evict membership. Closing a tab relies on the guest lease.
+- Origin validation is not rate limiting. CAPTCHA, abuse limits and deployment
+  hardening remain required before public production use (Step 10/12).
+- No hosted mutations or credential inspection were performed by the agent.
+
+## Verification
+
+Local unit tests cover code generation, validation, unavailable storage,
+collision retries, safe error mapping, auth reuse/concurrency/failure recovery
+and Route Handler validation/authentication using mocks.
+
+Playwright exercises the homepage/demo and mock-backed real-route create,
+reload/session reuse, heartbeat, leave and malformed code behavior on desktop
+and mobile. Browser mocks do not prove hosted Auth, PostgREST or RLS integration.
+
+Final executed results:
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`: passed.
+- `pnpm test`: 74 tests in 8 files passed.
+- `pnpm exec playwright test`: 28 tests passed on desktop/mobile Chromium.
+- An initial E2E run had two selector failures because Next.js has its own alert
+  announcer. Scoping the assertion to `main` resolved the ambiguity without
+  changing application validation.
+
+## Manual hosted acceptance
+
+1. Restart dev server if needed. Create a room with a nickname.
+2. Reload: code and identity remain, with no new anonymous sign-in.
+3. Copy invite into a separate browser profile and join under another nickname.
+4. Check missing code and sixth-person rejection (host seat reserved).
+5. Leave explicitly and verify the seat can be reused. Keep a guest open for
+   more than two minutes and verify heartbeat preserves membership.
+6. Clearing browser storage creates a different identity; do not expect host
+   ownership to transfer.
+
+These live checks are for the user to perform; no live-pass claim is made here.
+No new SQL migration or setup rerun is needed.
+
+## Documentation reviewed
+
+- Installed Next.js `node_modules/next/dist/docs/app/api-reference/file-conventions/route.md`
+- https://supabase.com/docs/guides/auth/auth-anonymous.md
+- https://supabase.com/docs/reference/javascript/initializing
+- https://supabase.com/docs/reference/javascript/auth-getsession
+- https://supabase.com/docs/reference/javascript/auth-getuser
+- https://supabase.com/docs/reference/javascript/rpc
+
+Step 5 (Realtime lifecycle) must wait for the user's next approval.

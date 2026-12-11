@@ -18,13 +18,50 @@ import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { NicknameDialog } from "@/components/room/nickname-dialog";
 import { DEMO_CODE, roomCodeSchema } from "@/lib/demo/model";
+import { ensureSession } from "@/lib/supabase/browser";
+import { saveNickname } from "@/lib/room/nickname";
 
 export function HomeShell() {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [nicknameOpen, setNicknameOpen] = useState(false);
-  const [destination, setDestination] = useState(DEMO_CODE);
+  const [destination, setDestination] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function enter(name: string) {
+    if (busy) return;
+    saveNickname(name);
+    if (destination) {
+      router.push(`/room/${destination}`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const session = await ensureSession();
+      const response = await fetch("/api/rooms", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ nickname: name }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) throw new Error("สร้างห้องไม่สำเร็จ กรุณารอสักครู่แล้วลองใหม่");
+      const parsed = roomCodeSchema.safeParse(
+        typeof result === "object" && result !== null && "code" in result
+          ? result.code
+          : null,
+      );
+      if (!parsed.success) throw new Error("ข้อมูลห้องไม่ถูกต้อง");
+      router.push(`/room/${parsed.data}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "เชื่อมต่อไม่สำเร็จ");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="home-page">
@@ -34,8 +71,8 @@ export function HomeShell() {
       <header className="site-header page-container">
         <Brand />
         <div className="header-end">
-          <span className="demo-badge">เวอร์ชัน UI จำลอง</span>
-          <Link href={`/room/${DEMO_CODE}`} className="text-link">
+          <span className="demo-badge">สร้างห้องจริงได้แล้ว</span>
+          <Link href={`/demo/room/${DEMO_CODE}`} className="text-link">
             ลองดูห้อง <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -58,13 +95,14 @@ export function HomeShell() {
             </p>
             <Button
               className="hero-cta"
+              disabled={busy}
               onClick={() => {
-                setDestination(DEMO_CODE);
+                setDestination(null);
                 setNicknameOpen(true);
               }}
             >
               <Plus aria-hidden="true" />
-              สร้างห้อง
+              {busy ? "กำลังสร้างห้อง…" : "สร้างห้อง"}
               <ArrowRight aria-hidden="true" />
             </Button>
             <p className="small muted hero-hint">
@@ -79,6 +117,7 @@ export function HomeShell() {
                   setError("กรอกรหัส 6–8 ตัว ใช้ A–Z และ 2–9 โดยไม่ใช้ I/O");
                   return;
                 }
+                if (busy) return;
                 setError("");
                 setDestination(result.data);
                 setNicknameOpen(true);
@@ -110,7 +149,7 @@ export function HomeShell() {
                 className={error ? "small error-text" : "small muted"}
                 role={error ? "alert" : undefined}
               >
-                {error || "ตัวอย่างนี้เปิดห้องจำลองเท่านั้น ยังไม่สร้างหรือค้นหาห้องจริง"}
+                {error || "กรอกรหัสห้องจริงจากเพื่อน · สูงสุด 5 คน"}
               </p>
             </form>
           </div>
@@ -193,7 +232,7 @@ export function HomeShell() {
         <section className="home-bottom">
           <Link2 aria-hidden="true" size={19} />
           <p>แค่มีลิงก์ มีเพื่อน ก็มีคืนที่น่าจดจำ</p>
-          <Link href={`/room/${DEMO_CODE}`} className="text-link">
+          <Link href={`/demo/room/${DEMO_CODE}`} className="text-link">
             สำรวจห้องจำลอง <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </section>
@@ -205,9 +244,11 @@ export function HomeShell() {
       <NicknameDialog
         open={nicknameOpen}
         onOpenChange={setNicknameOpen}
-        onSave={(name) =>
-          router.push(`/room/${destination}?name=${encodeURIComponent(name)}`)
-        }
+        description="ตั้งชื่อเล่นก่อนเข้าห้อง ไม่ต้องสมัครสมาชิก"
+        submitLabel={destination ? "เข้าห้อง" : "สร้างห้อง"}
+        onSave={(name) => {
+          void enter(name);
+        }}
       />
     </div>
   );
