@@ -109,6 +109,65 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
+  // LAN HTTP lacks navigator.clipboard. The legacy fallback must still clean up.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: (command: string) => {
+        const field = document.querySelector(
+          'textarea[aria-label="ลิงก์เชิญชั่วคราว"]',
+        );
+        if (command !== "copy" || !(field instanceof HTMLTextAreaElement))
+          return false;
+        document.body.dataset.copiedInvite = field.value;
+        return true;
+      },
+    });
+  });
+  await page.getByRole("button", { name: "คัดลอกลิงก์เชิญ", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied-invite",
+    "http://127.0.0.1:3100/room/ABCDEFG2",
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "คัดลอกลิงก์แล้ว" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("ลิงก์เชิญชั่วคราว")).toHaveCount(0);
+  // If automatic methods are denied, show an accessible, selected manual link.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        },
+      },
+    });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: () => false,
+    });
+  });
+  await page.getByRole("button", { name: "คัดลอกลิงก์เชิญ", exact: true }).click();
+  const invite = page.getByRole("dialog", { name: "ลิงก์เชิญเพื่อน" });
+  await expect(invite).toBeVisible();
+  const link = invite.getByLabel("ลิงก์เข้าห้อง");
+  await expect(link).toHaveValue("http://127.0.0.1:3100/room/ABCDEFG2");
+  await invite.getByRole("button", { name: "เลือกทั้งลิงก์" }).click();
+  expect(
+    await link.evaluate(
+      (element) =>
+        element instanceof HTMLInputElement &&
+        element.selectionStart === 0 &&
+        element.selectionEnd === element.value.length,
+    ),
+  ).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(invite).toHaveCount(0);
   await expect(
     page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
   ).toBeVisible();

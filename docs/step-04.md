@@ -110,3 +110,24 @@ stage has no transform, stays inside the viewport, has a useful minimum height
 and introduces no horizontal page overflow. The initial mobile check caught an
 aspect-ratio/min-height overflow; an explicit constrained width fixed it.
 Final typecheck/lint/build and 81 unit tests passed; all 30 E2E tests passed.
+
+## LAN invite clipboard correction
+
+The user reported that copying the invite failed on LAN HTTP. Clipboard API
+availability requires a secure context (HTTPS/localhost); an HTTP LAN IP can lack
+`navigator.clipboard` entirely. The invite now tries the modern API, then a
+best-effort temporary-textarea `execCommand("copy")` fallback. This deprecated
+method is limited to this compatibility boundary and always cleans up/restores
+focus/selection.
+
+If copying is unavailable or denied, an accessible dialog displays a read-only,
+selectable invite URL with “เลือกทั้งลิงก์” for Ctrl+C/Command+C or mobile
+long-press copy. No false success is shown when both automatic methods fail.
+The URL contains only the current origin and canonical room path, never nickname,
+query strings or fragments.
+
+Final typecheck/lint/build and all 131 unit tests passed. All 32 browser tests
+passed, including simulated Clipboard API absence, fallback cleanup, permission
+denial, manual link selection and dialog dismissal on desktop/mobile Chromium.
+Automatic OS clipboard writes on the user's actual LAN device remain user-run
+acceptance; the browser tests mock clipboard permission/copy results.

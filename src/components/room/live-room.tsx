@@ -6,10 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Check,
   Copy,
   Crown,
-  Link2,
   LoaderCircle,
   LogOut,
   ShieldCheck,
@@ -25,6 +23,7 @@ import { readNickname, saveNickname } from "@/lib/room/nickname";
 import { useRoomRealtime } from "@/hooks/use-room-realtime";
 import { LiveChat } from "./live-chat";
 import { LivePlayer } from "./live-player";
+import { InviteButton } from "./invite-button";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({ code }: { code: string | null }) {
@@ -163,26 +162,7 @@ export function LiveRoom({ code }: { code: string | null }) {
                 : "ตั้งชื่อเล่น แล้วมาใช้เวลาดี ๆ ด้วยกัน"}
             </p>
           </div>
-          {room && (
-            <Button
-              className={styles.inviteButton}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(window.location.href);
-                  setNotice("คัดลอกลิงก์แล้ว");
-                } catch {
-                  setNotice("คัดลอกไม่สำเร็จ คัดลอก URL จากแถบที่อยู่ได้");
-                }
-              }}
-            >
-              {notice === "คัดลอกลิงก์แล้ว" ? (
-                <Check aria-hidden="true" />
-              ) : (
-                <Link2 aria-hidden="true" />
-              )}
-              คัดลอกลิงก์เชิญ
-            </Button>
-          )}
+          {room && <InviteButton code={room.code} onNotice={setNotice} />}
         </div>
         <p className={styles.notice} role="status">
           {notice}
