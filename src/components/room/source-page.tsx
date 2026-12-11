@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search,
   SquarePlay,
@@ -31,7 +31,6 @@ import styles from "./source-pages.module.css";
 function YouTubeSearch() {
   const { roomId, canLoad, openSource } = useRoomSource();
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [consent, setConsent] = useState(false);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<YouTubeResult[]>([]);
   const [busy, setBusy] = useState(false);
@@ -39,6 +38,7 @@ function YouTubeSearch() {
   const [mode, setMode] = useState<"popular" | "search">("popular");
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
+  const automaticRoom = useRef<string | null>(null);
   useEffect(() => {
     const abort = new AbortController();
     void fetch("/api/youtube/config", {
@@ -63,69 +63,90 @@ function YouTubeSearch() {
       pending.current?.abort();
     };
   }, []);
-  function invalidate() {
+  const invalidate = useCallback(() => {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
     setItems([]);
     setSearched(false);
     setError("");
-  }
-  async function load(next: "popular" | "search", allowed = consent) {
-    if (!canLoad || !allowed || configured !== true) return;
-    invalidate();
-    const parsed = youtubeQuery.safeParse(query);
-    if (next === "search" && !parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
-      return;
-    }
-    setMode(next);
-    const abort = new AbortController();
-    pending.current = abort;
-    setBusy(true);
-    try {
-      const session = await ensureSession();
-      if (abort.signal.aborted) return;
-      const params = new URLSearchParams({
-        roomId,
-        ...(next === "popular"
-          ? { mode: "popular" }
-          : { q: parsed.success ? parsed.data : "" }),
-      });
-      const response = await fetch(`/api/youtube/search?${params}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        cache: "no-store",
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]),
-      });
-      const body: unknown = await response.json();
-      if (abort.signal.aborted) return;
-      if (!response.ok)
-        throw new Error(
-          typeof body === "object" &&
-            body !== null &&
-            "error" in body &&
-            typeof body.error === "string"
-            ? body.error
-            : "โหลดรายการไม่สำเร็จ",
-        );
-      const result = youtubeResults.safeParse(body);
-      if (!result.success) throw new Error("ข้อมูล YouTube ไม่ถูกต้อง");
-      setItems(result.data.items);
-      setSearched(true);
-    } catch (cause) {
-      if (!abort.signal.aborted)
-        setError(
-          cause instanceof Error &&
-            ["AbortError", "TimeoutError"].includes(cause.name)
-            ? "หมดเวลารอ กรุณาลองใหม่"
-            : cause instanceof Error
-              ? cause.message
+  }, []);
+  const load = useCallback(
+    async (next: "popular" | "search") => {
+      if (!canLoad || configured !== true) return;
+      invalidate();
+      const parsed = youtubeQuery.safeParse(query);
+      if (next === "search" && !parsed.success) {
+        setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
+        return;
+      }
+      setMode(next);
+      const abort = new AbortController();
+      pending.current = abort;
+      setBusy(true);
+      try {
+        const session = await ensureSession();
+        if (abort.signal.aborted) return;
+        const params = new URLSearchParams({
+          roomId,
+          ...(next === "popular"
+            ? { mode: "popular" }
+            : { q: parsed.success ? parsed.data : "" }),
+        });
+        const response = await fetch(`/api/youtube/search?${params}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: "no-store",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]),
+        });
+        const body: unknown = await response.json();
+        if (abort.signal.aborted) return;
+        if (!response.ok)
+          throw new Error(
+            typeof body === "object" &&
+              body !== null &&
+              "error" in body &&
+              typeof body.error === "string"
+              ? body.error
               : "โหลดรายการไม่สำเร็จ",
-        );
-    } finally {
-      if (!abort.signal.aborted) setBusy(false);
-    }
-  }
+          );
+        const result = youtubeResults.safeParse(body);
+        if (!result.success) throw new Error("ข้อมูล YouTube ไม่ถูกต้อง");
+        setItems(result.data.items);
+        setSearched(true);
+      } catch (cause) {
+        if (!abort.signal.aborted)
+          setError(
+            cause instanceof Error &&
+              ["AbortError", "TimeoutError"].includes(cause.name)
+              ? "หมดเวลารอ กรุณาลองใหม่"
+              : cause instanceof Error
+                ? cause.message
+                : "โหลดรายการไม่สำเร็จ",
+          );
+      } finally {
+        if (!abort.signal.aborted) setBusy(false);
+      }
+    },
+    [canLoad, configured, invalidate, query, roomId],
+  );
+  useEffect(() => {
+    // One initial request per mounted room browser, not per keystroke/player tick.
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (
+        cancelled ||
+        !canLoad ||
+        configured !== true ||
+        automaticRoom.current === roomId
+      )
+        return;
+      automaticRoom.current = roomId;
+      void load("popular");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoad, configured, load, roomId]);
   return (
     <section
       aria-labelledby="youtube-search-title"
@@ -160,13 +181,7 @@ function YouTubeSearch() {
           <Button
             type="submit"
             aria-label="ค้นหา"
-            disabled={
-              busy ||
-              !canLoad ||
-              !consent ||
-              configured !== true ||
-              !query.trim()
-            }
+            disabled={busy || !canLoad || configured !== true || !query.trim()}
           >
             <Search size={18} aria-hidden="true" />
             <span className="sr-only">ค้นหา</span>
@@ -178,7 +193,7 @@ function YouTubeSearch() {
           size="sm"
           variant={mode === "popular" ? "outline" : "ghost"}
           aria-pressed={mode === "popular"}
-          disabled={!canLoad || !consent || configured !== true || busy}
+          disabled={!canLoad || configured !== true || busy}
           onClick={() => {
             void load("popular");
           }}
@@ -206,22 +221,10 @@ function YouTubeSearch() {
         <summary>เกี่ยวกับข้อมูลและนโยบาย YouTube</summary>
         <YouTubeDisclosure />
         <p>
-          เมื่ออนุญาตจะโหลดเพลงยอดนิยมไทยจาก YouTube ทันที ไม่ใช่เพลงฮิตหรือประวัติของห้อง
+          หน้านี้โหลดเพลงยอดนิยมไทยและรูปปกจาก YouTube อัตโนมัติ คำค้นจะส่งไป Google
+          เมื่อกดค้นหา ไม่ใช่เพลงฮิตหรือประวัติของห้อง
         </p>
       </details>
-      <label className={`checkbox-label ${styles.searchConsent}`}>
-        <input
-          type="checkbox"
-          checked={consent}
-          disabled={!canLoad || configured !== true}
-          onChange={(event) => {
-            invalidate();
-            setConsent(event.target.checked);
-            if (event.target.checked) void load("popular", true);
-          }}
-        />
-        ยอมรับนโยบายและอนุญาตส่งคำค้นไป YouTube / Google รวมถึงโหลดรูปปกและเพลงยอดนิยม
-      </label>
       {error && (
         <p className="error-text" role="alert">
           {error}
@@ -249,7 +252,7 @@ function YouTubeSearch() {
           <SquarePlay size={32} aria-hidden="true" />
           <p>หาเพลงที่ใช่ แล้วเปิดไปด้วยกัน</p>
           <span>
-            อนุญาตด้านบนเพื่อดึงรายการจริงจาก YouTube
+            รายการจริงจาก YouTube จะแสดงเมื่อระบบพร้อม
             <br />
             หรือวางลิงก์เพื่อเตรียมวิดีโอได้เลย
           </span>

@@ -14,7 +14,8 @@ Pasted links need **no Data API key or migration 005**. They still pass through
 the existing automatic classifier, rights confirmation and browser readiness
 checks. YouTube requires separate local playback consent and a playable preview.
 Search selection only opens that admission dialog; it never directly changes
-the room. Browsing menus does not contact third-party media providers.
+the room. Opening YouTube automatically loads public chart metadata and thumbnails
+for authorized room controllers when configured, but does not load a playback iframe.
 YouTube's existing offscreen playback limitation still applies when scrolling.
 
 ## Manual setup (optional search only)
@@ -32,10 +33,10 @@ YouTube's existing offscreen playback limitation still applies when scrolling.
 
 Without configuration the search form explains the missing setup. A configured
 key with missing SQL produces an actionable search error; pasted links still work.
-An authorized registered room controller must explicitly consent before submitting
-a search or loading result thumbnails. Default read-only viewers cannot search
+An authorized registered room controller gets the chart automatically without a
+search-consent checkbox. Search terms are sent only on submit. Default read-only viewers cannot search
 or admit sources; shared-control rooms use the existing room-control policy.
-Checking the consent box immediately loads the Thai music chart using official
+Opening the YouTube browser automatically loads the Thai music chart using official
 `videos.list` (`chart=mostPopular`, `regionCode=TH`, `videoCategoryId=10`).
 This is YouTube's regional music chart, not room history or personalized
 recommendations. Only returned embeddable videos are shown. Duration and view
@@ -61,9 +62,10 @@ not fake fallback music.
 - Counters store user IDs/window/count and a global daily bucket, not query text;
   stale counter rows are deleted on a later search after three days.
   Search terms/result metadata may remain in the server cache until expiration
-  or cache eviction. Thumbnails load directly from `i.ytimg.com` after consent.
-  Turning search consent off clears local results and cancels pending requests;
-  it does not undo requests already delivered.
+  or cache eviction. Thumbnails load directly from `i.ytimg.com` automatically.
+  Leaving the YouTube page cancels pending browser requests and clears local
+  results; it does not undo requests already delivered. Reopening it loads once
+  again. Typing, player ticks and ordinary rerenders do not reload the chart.
 
 `supabase/tests/database/youtube_search_security.test.sql` contains rollback-only
 pgTAP checks for a database with 005 installed. Unit/E2E provider responses use
@@ -81,7 +83,8 @@ by adapting the visual layout.
 - `pnpm check`: typecheck, lint, 294 unit tests (21 files), production build pass.
 - `pnpm test:e2e`: 50/50 desktop/mobile Chromium tests pass. Navigation checks
   retain the actual iframe DOM node, one room join, zero browsing playback writes
-  and the chat draft. Search/preview consent and read-only guests are covered.
+  and the chat draft. Automatic charts without a checkbox, explicit search,
+  playback-preview consent and read-only guests are covered.
 - Desktop/mobile source-page screenshots reviewed; changed files pass Prettier
   and `git diff --check`. Repository-wide `format:check` still reports pre-existing
   formatting in `src/app/manifest.ts` and `src/components/ui/brand.tsx`.

@@ -165,10 +165,17 @@ async function fixture(page: Page, guest = false, configured = true) {
   return { counts, room };
 }
 
-test("provider routes preserve the same player/chat/membership; search needs consent and selection still needs playable preview", async ({
+test("provider routes preserve the player/chat/membership; charts load automatically and admission still needs playable preview", async ({
   page,
 }) => {
   const { counts, room } = await fixture(page);
+  await expect(
+    page.getByRole("heading", {
+      name: "เพลงสำหรับค่ำคืนของเรา — Official Music Video",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(counts.popular).toBe(1);
   const nav = page.getByRole("navigation", {
     name: "เลือกแหล่งวิดีโอ",
     exact: true,
@@ -208,21 +215,16 @@ test("provider routes preserve the same player/chat/membership; search needs con
   await expect(
     panel.getByLabel("ค้นหาใน YouTube", { exact: true }),
   ).toBeEnabled();
-  await panel.getByLabel("ค้นหาใน YouTube", { exact: true }).fill("friends");
-  await expect(
-    panel.getByRole("button", { name: "ค้นหา", exact: true }),
-  ).toBeDisabled();
+  await expect(panel.getByRole("checkbox")).toHaveCount(0);
   expect(counts.searches).toBe(0);
-  expect(counts.popular).toBe(0);
-  expect(counts.images).toBe(0);
-  await panel.getByRole("checkbox").check();
   await expect(
     panel.getByRole("heading", {
       name: "เพลงสำหรับค่ำคืนของเรา — Official Music Video",
       exact: true,
     }),
   ).toBeVisible();
-  expect(counts.popular).toBe(1);
+  // Initial room entry and return to the YouTube route each load once.
+  expect(counts.popular).toBe(2);
   expect(counts.writes).toBe(0);
   await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
   await page.screenshot({
@@ -248,6 +250,11 @@ test("provider routes preserve the same player/chat/membership; search needs con
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await panel.getByLabel("ค้นหาใน YouTube", { exact: true }).fill("friends");
+  await expect(
+    panel.getByRole("button", { name: "ค้นหา", exact: true }),
+  ).toBeEnabled();
+  expect(counts.popular).toBe(2);
   await panel.getByRole("button", { name: "ค้นหา", exact: true }).click();
   await expect(
     panel.getByRole("heading", {
@@ -295,10 +302,10 @@ test("provider routes preserve the same player/chat/membership; search needs con
   });
 });
 
-test("guest source pages remain read-only and unavailable search never blocks paste-link admission", async ({
+test("guest source pages remain read-only and never automatically spend chart quota", async ({
   page,
 }) => {
-  const { counts } = await fixture(page, true, false);
+  const { counts } = await fixture(page, true, true);
   const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
   await expect(
     panel.getByLabel("วางลิงก์ YouTube", { exact: true }),
@@ -307,7 +314,7 @@ test("guest source pages remain read-only and unavailable search never blocks pa
     panel.getByRole("button", { name: "ค้นหา", exact: true }),
   ).toBeDisabled();
   await expect(
-    panel.getByText("ยังไม่เปิดค้นหาในเว็บ", { exact: false }),
+    panel.getByText("เกี่ยวกับข้อมูลและนโยบาย YouTube", { exact: true }),
   ).toBeVisible();
   const nav = page.getByRole("navigation", {
     name: "เลือกแหล่งวิดีโอ",
@@ -319,6 +326,7 @@ test("guest source pages remain read-only and unavailable search never blocks pa
   ).toBeDisabled();
   expect(counts.writes).toBe(0);
   expect(counts.searches).toBe(0);
+  expect(counts.popular).toBe(0);
   expect(counts.joins).toBe(1);
 });
 
@@ -336,5 +344,6 @@ test("host can prepare a pasted link without a Data API key and without contacti
   );
   expect(counts.scripts).toBe(0);
   expect(counts.searches).toBe(0);
+  expect(counts.popular).toBe(0);
   expect(counts.writes).toBe(0);
 });
