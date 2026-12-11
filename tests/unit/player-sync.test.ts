@@ -250,7 +250,7 @@ describe("serialized, cancellation-aware sync engine", () => {
     expect(h.engine.canonical()!.position).toBe(10);
     h.engine.stop();
   });
-  it("invalidates async work when a newer revision arrives, then applies only the latest target", async () => {
+  it("keeps one source load across newer same-source revisions, but applies only the latest playback target", async () => {
     const h = setup();
     let release!: () => void;
     let firstAction!: PlayerAction;
@@ -264,14 +264,76 @@ describe("serialized, cancellation-aware sync engine", () => {
     h.engine.accept(state());
     await Promise.resolve();
     h.engine.accept(state({ rev: 2, status: "paused", position: 20 }));
-    expect(firstAction.signal.aborted).toBe(true);
-    expect(firstAction.isCurrent()).toBe(false);
+    expect(firstAction.signal.aborted).toBe(false);
+    expect(firstAction.isCurrent()).toBe(true);
     release();
     await h.engine.flush();
+    expect(h.adapter.load).toHaveBeenCalledOnce();
     expect(h.adapter.play).not.toHaveBeenCalled();
     expect(h.adapter.seek).toHaveBeenCalledWith(20, expect.anything());
     expect(h.engine.canonical()!.rev).toBe(2);
     h.engine.stop();
+  });
+  it.each(["offline", "chat-only", "stop"] as const)(
+    "still cancels a pending source load on %s",
+    async (reason) => {
+      const h = setup();
+      let release!: () => void;
+      let loading!: PlayerAction;
+      vi.mocked(h.adapter.load).mockImplementationOnce((_source, action) => {
+        loading = action;
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      });
+      h.engine.setConnected(true);
+      h.engine.accept(state());
+      await Promise.resolve();
+      if (reason === "offline") h.engine.setConnected(false);
+      else if (reason === "chat-only") h.engine.setCanPlay(false);
+      else h.engine.stop();
+      expect(loading.signal.aborted).toBe(true);
+      expect(loading.isCurrent()).toBe(false);
+      release();
+      await h.engine.flush();
+      expect(h.adapter.play).not.toHaveBeenCalled();
+      h.engine.stop();
+    },
+  );
+  it("uses a bounded YouTube correction deadband without changing the HTML5 default", () => {
+    const policy = {
+      playingSeekThreshold: 1.5,
+      pausedSeekThreshold: 0.35,
+      seekCooldownMs: 5000,
+    };
+    const caps = { ...capabilities, playbackRate: false };
+    const near = snapshot({ position: 9.3 });
+    expect(
+      planSync(state(), near, caps, 1_000_000, 6000, policy).operations,
+    ).toEqual([]);
+    expect(
+      planSync(state(), near, caps, 1_000_000, 6000).operations,
+    ).toContainEqual({ type: "seek", position: 10 });
+    expect(
+      planSync(
+        state(),
+        snapshot({ position: 7 }),
+        caps,
+        1_000_000,
+        6000,
+        policy,
+      ).operations,
+    ).toContainEqual({ type: "seek", position: 10 });
+    expect(
+      planSync(
+        state(),
+        snapshot({ position: 7 }),
+        caps,
+        1_000_000,
+        1000,
+        policy,
+      ).operations,
+    ).toEqual([]);
   });
   it("does not auto-play again after an autoplay rejection until explicitly unlocked", async () => {
     const h = setup();

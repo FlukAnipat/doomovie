@@ -87,7 +87,8 @@ export function useRoomPlayer(
         setError(failure);
         onReadiness(false);
         engine.setCanPlay(false);
-      } else if (youtubeAdapter.snapshot().playing) engine.retryAfterGesture();
+      } else if (youtubeAdapter.consumeGestureRecovery())
+        engine.retryAfterGesture();
       update();
     });
     const adapter = new RoomAdapter(html5, youtubeAdapter);

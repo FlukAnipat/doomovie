@@ -1,4 +1,4 @@
-import type { PlayerCapabilities, PlayerSnapshot } from "./types";
+import type { PlayerCapabilities, PlayerSnapshot, SyncPolicy } from "./types";
 import { projectedPosition, type PlaybackState } from "./state";
 
 export type SyncOperation =
@@ -18,6 +18,7 @@ export function planSync(
   capabilities: PlayerCapabilities,
   serverNow: number,
   sinceSeekMs: number,
+  policy?: SyncPolicy,
 ): SyncPlan {
   const operations: SyncOperation[] = [];
   const target = projectedPosition(state, serverNow, player.duration);
@@ -44,9 +45,13 @@ export function planSync(
     else blocked = true;
   }
   if (
-    Math.abs(drift) > (playing ? (capabilities.playbackRate ? 1.5 : 0.5) : 0.1)
+    Math.abs(drift) >
+    (playing
+      ? (policy?.playingSeekThreshold ??
+        (capabilities.playbackRate ? 1.5 : 0.5))
+      : (policy?.pausedSeekThreshold ?? 0.1))
   ) {
-    if (capabilities.seek && sinceSeekMs >= 1500)
+    if (capabilities.seek && sinceSeekMs >= (policy?.seekCooldownMs ?? 1500))
       operations.push({ type: "seek", position: target });
     else if (!capabilities.seek) blocked = true;
   }

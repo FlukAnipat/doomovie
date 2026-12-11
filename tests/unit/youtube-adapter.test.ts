@@ -136,7 +136,50 @@ describe("YouTube official API adapter", () => {
       name: "NotAllowedError",
     });
     h.options().events.onStateChange({ data: 1, target: h.instances[0]! });
+    expect(h.adapter.consumeGestureRecovery()).toBe(true);
+    expect(h.adapter.consumeGestureRecovery()).toBe(false);
     await expect(h.adapter.play(h.action)).resolves.toBeUndefined();
+    h.adapter.dispose();
+  });
+  it("does not send pause then play when aligning a cued viewer to a playing room", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    await h.adapter.seek(20, h.action, true);
+    await h.adapter.play(h.action);
+    expect(h.instances[0]!.pauseVideo).not.toHaveBeenCalled();
+    expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
+    expect(h.adapter.consumeGestureRecovery()).toBe(false);
+    h.adapter.dispose();
+  });
+  it("deduplicates asynchronous transport requests until an acknowledgement or bounded timeout", async () => {
+    vi.useFakeTimers();
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const player = h.instances[0]!;
+    player.playVideo.mockImplementation(() => {});
+    await h.adapter.play(h.action);
+    await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(2100);
+    await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    player.state = 1;
+    h.options().events.onStateChange({ data: 1, target: player });
+    await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    expect(h.adapter.consumeGestureRecovery()).toBe(false);
     h.adapter.dispose();
   });
   it.each([100, 101, 150, 153, 2, 5])(

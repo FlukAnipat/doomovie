@@ -18,6 +18,11 @@ export type PlayerSnapshot = {
   duration: number | null;
   playbackRate: number;
 };
+export type SyncPolicy = Readonly<{
+  playingSeekThreshold: number;
+  pausedSeekThreshold: number;
+  seekCooldownMs: number;
+}>;
 
 /** Adapters must cancel queued work and recheck isCurrent before touching media. */
 export type PlayerAction = {
@@ -30,11 +35,16 @@ export interface PlayerAdapter {
   readonly provider: "html5" | "youtube";
   supports?: (provider: Source["provider"]) => boolean;
   readonly capabilities: PlayerCapabilities;
+  readonly syncPolicy?: SyncPolicy | undefined;
   snapshot: () => PlayerSnapshot;
   load: (source: Source, action: PlayerAction) => Promise<void>;
   unload: (action: PlayerAction) => Promise<void>;
   play: (action: PlayerAction) => Promise<void>;
   pause: (action: PlayerAction) => Promise<void>;
-  seek: (position: number, action: PlayerAction) => Promise<void>;
+  seek: (
+    position: number,
+    action: PlayerAction,
+    playing?: boolean,
+  ) => Promise<void>;
   setPlaybackRate: (rate: number, action: PlayerAction) => Promise<void>;
 }

@@ -31,6 +31,10 @@ export class SyncEngine {
   private gestureBlocked = false;
   private token = 0;
   private action = new AbortController();
+  private sourceLoad: {
+    source: NonNullable<PlaybackState["source"]>;
+    abort: AbortController;
+  } | null = null;
   private pending = false;
   private running: Promise<void> | null = null;
   private lastSeek = -Infinity;
@@ -79,6 +83,7 @@ export class SyncEngine {
   reload() {
     if (this.stopped) return;
     this.loaded = null;
+    this.sourceLoad?.abort.abort();
     this.invalidate();
     this.tick();
   }
@@ -86,6 +91,14 @@ export class SyncEngine {
     this.action.abort();
     this.action = new AbortController();
     this.token++;
+    if (
+      this.sourceLoad &&
+      (!this.connected ||
+        !this.canPlay ||
+        !sameSource(this.sourceLoad.source, this.state?.source ?? null))
+    ) {
+      this.sourceLoad.abort.abort();
+    }
   }
   private report(status: SyncStatus, message = "", drift = 0) {
     if (!this.stopped)
@@ -165,6 +178,22 @@ export class SyncEngine {
       this.report("loading");
       this.loaded = null;
       this.mediaAttached = true;
+      const load = {
+        source: { ...state.source },
+        abort: new AbortController(),
+      };
+      this.sourceLoad?.abort.abort();
+      this.sourceLoad = load;
+      const loadAction: PlayerAction = {
+        token: action.token,
+        signal: load.abort.signal,
+        isCurrent: () =>
+          !this.stopped &&
+          !load.abort.signal.aborted &&
+          this.connected &&
+          this.canPlay &&
+          sameSource(load.source, this.state?.source ?? null),
+      };
       await this.adapter.load(
         {
           provider: state.source.provider,
@@ -173,11 +202,13 @@ export class SyncEngine {
             ? {}
             : { title: state.source.title }),
         },
-        action,
+        loadAction,
       );
+      if (loadAction.isCurrent()) {
+        this.loaded = { ...state.source };
+        this.lastSeek = -Infinity;
+      }
       if (!action.isCurrent()) return;
-      this.loaded = { ...state.source };
-      this.lastSeek = -Infinity;
     }
     if (this.gestureBlocked && state.status === "playing") {
       this.report("awaiting-gesture", "แตะเพื่ออนุญาตให้เล่นวิดีโอในเบราว์เซอร์นี้");
@@ -195,14 +226,16 @@ export class SyncEngine {
       this.report("clock-pending", "กำลังเทียบเวลากับเซิร์ฟเวอร์");
       return;
     }
+    const snapshot = this.adapter.snapshot();
     const plan = planSync(
       state,
-      this.adapter.snapshot(),
+      snapshot,
       this.adapter.capabilities,
       state.status === "paused"
         ? state.anchorAt
         : (clock?.now ?? state.anchorAt),
       this.monotonicNow() - this.lastSeek,
+      this.adapter.syncPolicy,
     );
     for (const operation of plan.operations) {
       if (!action.isCurrent()) return;
@@ -217,7 +250,15 @@ export class SyncEngine {
           await this.adapter.setPlaybackRate(operation.rate, action);
           break;
         case "seek":
-          await this.adapter.seek(operation.position, action);
+          if (state.source.provider === "youtube") {
+            await this.adapter.seek(
+              operation.position,
+              action,
+              state.status === "playing" &&
+                (snapshot.duration === null ||
+                  operation.position < snapshot.duration),
+            );
+          } else await this.adapter.seek(operation.position, action);
           if (action.isCurrent()) this.lastSeek = this.monotonicNow();
           break;
       }
@@ -234,5 +275,6 @@ export class SyncEngine {
     this.stopped = true;
     this.pending = false;
     this.action.abort();
+    this.sourceLoad?.abort.abort();
   }
 }

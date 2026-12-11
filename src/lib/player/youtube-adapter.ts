@@ -17,12 +17,19 @@ export class YouTubeAdapter implements PlayerAdapter {
     seek: true,
     playbackRate: false,
   };
+  readonly syncPolicy = {
+    playingSeekThreshold: 1.5,
+    pausedSeekThreshold: 0.35,
+    seekCooldownMs: 5000,
+  };
   private player: YouTubePlayer | null = null;
   private disposed = false;
   private generation = 0;
   private pendingCancel: (() => void) | null = null;
   private error = "";
   private autoplayBlocked = false;
+  private gestureRecovered = false;
+  private transport: { state: 1 | 2; at: number } | null = null;
   private visible = false;
   private apiReady = false;
   private observer: IntersectionObserver | null = null;
@@ -47,6 +54,24 @@ export class YouTubeAdapter implements PlayerAdapter {
   failure() {
     return this.error;
   }
+  consumeGestureRecovery() {
+    const recovered = this.gestureRecovered;
+    this.gestureRecovered = false;
+    return recovered;
+  }
+  private requestTransport(state: 1 | 2) {
+    if (!this.apiReady || !this.player) return;
+    if (this.player.getPlayerState() === state) {
+      this.transport = null;
+      return;
+    }
+    const now = performance.now();
+    if (this.transport?.state === state && now - this.transport.at < 2000)
+      return;
+    this.transport = { state, at: now };
+    if (state === 1) this.player.playVideo();
+    else this.player.pauseVideo();
+  }
   private check(action: PlayerAction) {
     if (this.disposed || !action.isCurrent()) throw abortError();
     if (this.error) throw new Error(this.error);
@@ -66,6 +91,8 @@ export class YouTubeAdapter implements PlayerAdapter {
     }
     this.visible = false;
     this.apiReady = false;
+    this.transport = null;
+    this.gestureRecovered = false;
   }
   async load(source: Source, action: PlayerAction) {
     if (this.disposed || !action.isCurrent()) throw abortError();
@@ -140,7 +167,11 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onStateChange: (event) => {
               if (this.disposed || generation !== this.generation) return;
-              if (event.data === 1) this.autoplayBlocked = false;
+              if (event.data === 1) {
+                this.gestureRecovered = this.autoplayBlocked;
+                this.autoplayBlocked = false;
+              }
+              if (this.transport?.state === event.data) this.transport = null;
               if (event.data === 5 || event.data === 1 || event.data === 2)
                 finish();
               this.onChange();
@@ -154,6 +185,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             onAutoplayBlocked: () => {
               if (this.disposed || generation !== this.generation) return;
               this.autoplayBlocked = true;
+              this.transport = null;
               this.onChange();
             },
           },
@@ -172,7 +204,7 @@ export class YouTubeAdapter implements PlayerAdapter {
               this.apiReady &&
               this.player?.getPlayerState() === 1
             )
-              this.player.pauseVideo();
+              this.requestTransport(2);
           },
           { threshold: [0, 0.5, 0.51, 1] },
         );
@@ -200,19 +232,19 @@ export class YouTubeAdapter implements PlayerAdapter {
       error.name = "PlayerNotVisibleError";
       throw error;
     }
-    this.player?.playVideo();
+    this.requestTransport(1);
   }
   async pause(action: PlayerAction) {
     this.check(action);
-    if (this.apiReady) this.player?.pauseVideo();
+    this.requestTransport(2);
   }
-  async seek(position: number, action: PlayerAction) {
+  async seek(position: number, action: PlayerAction, playing?: boolean) {
     this.check(action);
     if (!Number.isFinite(position) || position < 0)
       throw new Error("ตำแหน่ง YouTube ไม่ถูกต้อง");
-    const playing = this.player?.getPlayerState() === 1;
+    const shouldPlay = playing ?? this.player?.getPlayerState() === 1;
     this.player?.seekTo(position, true);
-    if (!playing) this.player?.pauseVideo();
+    if (!shouldPlay) this.requestTransport(2);
   }
   async setPlaybackRate(_rate: number, action: PlayerAction) {
     this.check(action);

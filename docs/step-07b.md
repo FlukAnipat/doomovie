@@ -133,3 +133,44 @@ offscreen pause reports the visibility limitation, return-to-frame resumes
 without a revision/write, and starting with room controls after scrolling
 brings the frame back into view. Local checks: 237 unit tests in 19 files,
 34 desktop/mobile E2E tests, typecheck/lint/build and formatting.
+
+## Follow-up — flashing / asynchronous transport
+
+Observed real API calls included `seekTo → pauseVideo → playVideo → playVideo`
+while joining a playing room, followed by a seek correcting roughly 0.64s of
+drift. The old synchronous API double did not model those asynchronous command
+acknowledgements well enough.
+
+Changes:
+
+- Source attachment has a separate lifetime from playback revisions. New
+  play/pause/position revisions for the same source keep its pending iframe
+  load, but obsolete transport plans still cannot run. Changing/clearing the
+  source, revoking consent/chat-only, disconnecting, explicit reload or stopping
+  cancels attachment. This avoids destroying/recreating a loading player for
+  ordinary canonical updates.
+- YouTube seek receives the canonical desired status, so joining a playing
+  room does not inject pause immediately before play.
+- Pending native play/pause requests are deduplicated until acknowledged or a
+  bounded two-second retry deadline. A regular programmatic PLAYING event is
+  no longer treated as a new gesture unlock and immediate sync request.
+- YouTube-only drift policy uses a 1.5s playing / 0.35s paused deadband and a
+  five-second seek cooldown to avoid repeatedly buffering for subsecond jitter.
+  HTML5's existing correction policy is unchanged. This is deliberately not
+  frame-perfect synchronization or advertisement detection.
+
+Regression tests cover same-source updates during a pending load, cancellation
+on offline/chat-only/stop, duplicate asynchronous transport, seeking without an
+intermediate pause, and provider-specific drift policy.
+
+Final verification for this fix: typecheck/lint/build passed, all 243 unit tests
+in 19 files and all 34 desktop/mobile E2E tests passed. The browser double now
+uses asynchronous PLAYING acknowledgement with an intermediate buffering state.
+
+Repeated the authorized real-embed observation for 20 seconds, using a locally
+simulated playing snapshot only (no hosted source/playback writes). Observed
+one created player, zero destroyed players, one cue, one seek and one play,
+with no pause/play repetition or API error during that observation. Playback
+advanced to about 35 seconds. This bounded check does not guarantee behavior
+for every codec, ad, provider restriction or physical device. Left the test
+membership through the application afterward.

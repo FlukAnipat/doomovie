@@ -16,6 +16,9 @@ export class RoomAdapter implements PlayerAdapter {
   get capabilities() {
     return this.active?.capabilities ?? this.html5.capabilities;
   }
+  get syncPolicy() {
+    return this.active?.syncPolicy;
+  }
   snapshot() {
     return (
       this.active?.snapshot() ?? {
@@ -48,8 +51,8 @@ export class RoomAdapter implements PlayerAdapter {
   async pause(action: PlayerAction) {
     await this.active?.pause(action);
   }
-  async seek(position: number, action: PlayerAction) {
-    await this.active?.seek(position, action);
+  async seek(position: number, action: PlayerAction, playing?: boolean) {
+    await this.active?.seek(position, action, playing);
   }
   async setPlaybackRate(rate: number, action: PlayerAction) {
     await this.active?.setPlaybackRate(rate, action);
