@@ -1,7 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
-import { commitPlayback, fetchServerTime } from "@/lib/room/playback-rpc";
+import {
+  commitPlayback,
+  commitSource,
+  fetchServerTime,
+} from "@/lib/room/playback-rpc";
 
 const roomId = "00000000-0000-4000-8000-000000000001";
 const canonical = {
@@ -31,6 +35,28 @@ function setup(body: unknown, status = 200) {
   return { client, fetch };
 }
 describe("authoritative playback RPC boundary", () => {
+  it("commits a source through checked CAS RPC and does not retry conflicts", async () => {
+    const h = setup({ applied: false, state: canonical });
+    const result = await commitSource(
+      h.client,
+      roomId,
+      1,
+      canonical.source,
+      new AbortController().signal,
+    );
+    expect(result.applied).toBe(false);
+    expect(h.fetch).toHaveBeenCalledOnce();
+    await expect(
+      commitSource(
+        h.client,
+        roomId,
+        1,
+        { ...canonical.source, signedUrl: "secret" },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow();
+    expect(h.fetch).toHaveBeenCalledOnce();
+  });
   it("returns CAS conflicts without resubmitting a stale command", async () => {
     const h = setup({ applied: false, state: canonical });
     const response = await commitPlayback(

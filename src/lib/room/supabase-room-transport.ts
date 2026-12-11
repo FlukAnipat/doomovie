@@ -57,11 +57,11 @@ export function createRoomTransport(
         members: members.data.filter((member) => !member.left_at),
       };
     },
-    async heartbeat() {
+    async heartbeat(canPlay) {
       const result = await client.rpc("heartbeat_room", {
         p_room_id: roomId,
         p_nickname: nickname,
-        p_can_play: false,
+        p_can_play: canPlay,
       });
       if (result.error?.code === "42501") throw new MembershipExpired();
       if (result.error) throw new Error(roomError(result.error.code));

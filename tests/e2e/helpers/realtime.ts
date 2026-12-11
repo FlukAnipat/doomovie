@@ -27,6 +27,10 @@ export async function mockRoomSocket(page: Page) {
   let chatSocket: WebSocketRoute | undefined;
   let chatTopic = "";
   let chatJoin: unknown;
+  let stateSocket: WebSocketRoute | undefined;
+  let stateTopic = "";
+  let stateJoin: unknown;
+  let presenceRevision = 0;
   await page.routeWebSocket("**/realtime/v1/websocket**", (socket) => {
     socket.onMessage((raw) => {
       const frame = decodeFrame(raw);
@@ -71,6 +75,11 @@ export async function mockRoomSocket(page: Page) {
           chatTopic = topic;
           chatJoin = join;
         }
+        if (topic.endsWith(":state")) {
+          stateSocket = socket;
+          stateTopic = topic;
+          stateJoin = join;
+        }
       } else if (event === "presence") {
         reply();
         if (
@@ -89,7 +98,7 @@ export async function mockRoomSocket(page: Page) {
                   metas: [
                     {
                       ...(payload.payload as object),
-                      phx_ref: "mock-presence-ref",
+                      phx_ref: `mock-presence-${++presenceRevision}`,
                     },
                   ],
                 },
@@ -115,6 +124,17 @@ export async function mockRoomSocket(page: Page) {
           chatTopic,
           "broadcast",
           { event: "chat_message", payload },
+        ]),
+      );
+    },
+    invalidateState(payload: unknown) {
+      stateSocket?.send(
+        JSON.stringify([
+          stateJoin,
+          null,
+          stateTopic,
+          "broadcast",
+          { event: "sync_state", payload },
         ]),
       );
     },

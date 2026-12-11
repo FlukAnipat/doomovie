@@ -28,7 +28,7 @@ export interface RoomWire {
 export interface RoomTransport {
   authorize: () => Promise<void>;
   read: () => Promise<RoomSnapshot>;
-  heartbeat: () => Promise<void>;
+  heartbeat: (canPlay: boolean) => Promise<void>;
   rejoin: () => Promise<void>;
   open: (
     kind: "chat" | "state",
@@ -67,6 +67,7 @@ export class RoomRealtimeController {
   private inboundAt = 0;
   private inboundCount = 0;
   private tabId = createMessageId();
+  private canPlay = false;
 
   constructor(
     private transport: RoomTransport,
@@ -219,7 +220,7 @@ export class RoomRealtimeController {
         return;
       }
       void chat
-        .track({ userId: this.self, tabId: this.tabId, canPlay: false })
+        .track({ userId: this.self, tabId: this.tabId, canPlay: this.canPlay })
         .then((result) => {
           if (!current()) return;
           if (result !== "ok") {
@@ -261,7 +262,7 @@ export class RoomRealtimeController {
       await this.transport.authorize();
       if (this.stopped || !this.online) return;
       try {
-        await this.transport.heartbeat();
+        await this.transport.heartbeat(this.canPlay);
       } catch (error) {
         if (!(error instanceof MembershipExpired) || !recoverExpired)
           throw error;
@@ -290,6 +291,26 @@ export class RoomRealtimeController {
   }
   expire() {
     this.fail(new MembershipExpired());
+  }
+  setCanPlay(canPlay: boolean) {
+    if (this.stopped || this.canPlay === canPlay) return;
+    this.canPlay = canPlay;
+    const generation = this.generation;
+    if (this.chatReady && this.chat)
+      void this.chat
+        .track({ userId: this.self, tabId: this.tabId, canPlay })
+        .then((result) => {
+          if (
+            !this.stopped &&
+            generation === this.generation &&
+            result !== "ok"
+          )
+            this.fail(new Error());
+        })
+        .catch((error: unknown) => {
+          if (generation === this.generation) this.fail(error);
+        });
+    // Persist on the next heartbeat; Presence only tracks actual readiness changes.
   }
   private receive(payload: unknown) {
     if (!this.chatReady || !this.view.snapshot) return;

@@ -76,6 +76,12 @@ export class SyncEngine {
     this.gestureBlocked = false;
     this.tick();
   }
+  reload() {
+    if (this.stopped) return;
+    this.loaded = null;
+    this.invalidate();
+    this.tick();
+  }
   private invalidate() {
     this.action.abort();
     this.action = new AbortController();

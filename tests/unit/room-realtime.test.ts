@@ -102,6 +102,16 @@ afterEach(() => {
 });
 
 describe("private room lifecycle", () => {
+  it("tracks readiness only on changes and persists it through membership heartbeat", async () => {
+    const h = harness();
+    await h.connect();
+    h.controller.setCanPlay(true);
+    h.controller.setCanPlay(true);
+    expect(h.wires[0]!.track).toHaveBeenCalledTimes(2);
+    await h.controller.maintain();
+    expect(h.transport.heartbeat).toHaveBeenCalledWith(true);
+    h.controller.stop();
+  });
   it("does not heartbeat or rejoin if the authenticated identity has disappeared", async () => {
     const h = harness();
     await h.connect();

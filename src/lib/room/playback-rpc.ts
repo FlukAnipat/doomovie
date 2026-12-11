@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/lib/supabase/database.types";
-import { playbackResultSchema } from "@/lib/player/state";
+import { playbackResultSchema, sourceSchema } from "@/lib/player/state";
 
 const commandSchema = z
   .object({
@@ -53,4 +53,37 @@ export async function fetchServerTime(
   if (result.error || !result.data || signal.aborted)
     throw new Error("อ่านเวลาเซิร์ฟเวอร์ไม่สำเร็จ");
   return result.data;
+}
+
+export async function commitSource(
+  client: SupabaseClient<Database>,
+  roomId: string,
+  expectedRev: number,
+  source: unknown,
+  signal: AbortSignal,
+) {
+  z.uuid().parse(roomId);
+  z.number()
+    .int()
+    .min(0)
+    .max(Number.MAX_SAFE_INTEGER - 1)
+    .parse(expectedRev);
+  const parsed = sourceSchema.parse(source);
+  if (signal.aborted) throw new Error("ยกเลิกคำสั่งแล้ว");
+  const result = await client
+    .rpc("set_room_source", {
+      p_room_id: roomId,
+      p_expected_rev: expectedRev,
+      p_source: {
+        provider: parsed.provider,
+        ref: parsed.ref,
+        ...(parsed.title === undefined ? {} : { title: parsed.title }),
+      },
+    })
+    .abortSignal(signal);
+  if (result.error || signal.aborted)
+    throw new Error("เปลี่ยนวิดีโอไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และลองใหม่");
+  const response = playbackResultSchema.safeParse(result.data);
+  if (!response.success) throw new Error("สถานะวิดีโอไม่ถูกต้อง");
+  return response.data;
 }

@@ -9,7 +9,6 @@ import {
   Check,
   Copy,
   Crown,
-  Film,
   Link2,
   LoaderCircle,
   LogOut,
@@ -25,6 +24,7 @@ import { nicknameSchema, roomError } from "@/lib/room/contracts";
 import { readNickname, saveNickname } from "@/lib/room/nickname";
 import { useRoomRealtime } from "@/hooks/use-room-realtime";
 import { LiveChat } from "./live-chat";
+import { LivePlayer } from "./live-player";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({ code }: { code: string | null }) {
@@ -39,7 +39,8 @@ export function LiveRoom({ code }: { code: string | null }) {
   const [notice, setNotice] = useState("");
   const active = useRef(true);
   const joining = useRef(false);
-  const realtime = useRoomRealtime(room, name, self);
+  const [playerReady, setPlayerReady] = useState(false);
+  const realtime = useRoomRealtime(room, name, self, playerReady);
 
   const join = useCallback(
     async (nickname: string) => {
@@ -196,8 +197,8 @@ export function LiveRoom({ code }: { code: string | null }) {
               {connectionLabel}
             </span>
             <p>
-              Presence {onlineMembers.length}/{room.max_members} คน ·
-              ตัวเล่นยังไม่เปิดใช้งาน
+              Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
+              {onlineMembers.filter((member) => member.canPlay).length} คน
             </p>
             {realtime.status !== "connected" && (
               <Button
@@ -263,30 +264,13 @@ export function LiveRoom({ code }: { code: string | null }) {
         {room && (
           <div className={styles.layout}>
             <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
-              <div className={styles.stage} data-testid="live-room-stage">
-                <span className={styles.stageLabel}>
-                  <Film size={15} aria-hidden="true" /> พื้นที่ดูด้วยกัน
-                </span>
-                <div className={styles.stageContent}>
-                  <span className={styles.stageIcon}>
-                    <Film size={32} strokeWidth={1.5} aria-hidden="true" />
-                  </span>
-                  <h2>
-                    ห้องพร้อมแล้ว
-                    <br />
-                    <span>คืนดี ๆ เริ่มที่นี่</span>
-                  </h2>
-                  <p>
-                    ส่งลิงก์ชวนเพื่อนมาอยู่ในห้องเดียวกัน
-                    <br />
-                    คุยในแชทได้ระหว่างรอเปิดใช้งานตัวเล่น
-                  </p>
-                  <span className={styles.stageBadge}>ตัวเล่นยังไม่เปิดใช้งาน</span>
-                </div>
-                <span className={styles.stageFootnote}>
-                  doomovie · ช่วงเวลาดี ๆ ดูด้วยกัน
-                </span>
-              </div>
+              <LivePlayer
+                room={realtime.snapshot?.room ?? room}
+                self={self}
+                connected={realtime.status === "connected"}
+                onReadiness={setPlayerReady}
+                onRefresh={realtime.refresh}
+              />
               <div className={styles.watchCaption}>
                 <span className={styles.captionIcon}>
                   <ShieldCheck size={20} aria-hidden="true" />
@@ -341,7 +325,13 @@ export function LiveRoom({ code }: { code: string | null }) {
                         {onlineMembers.some(
                           (entry) => entry.userId === member.user_id,
                         )
-                          ? "เชื่อมต่ออยู่ · คุยในแชทได้"
+                          ? onlineMembers.some(
+                              (entry) =>
+                                entry.userId === member.user_id &&
+                                entry.canPlay,
+                            )
+                            ? "พร้อมรับชม"
+                            : "คุยในแชทได้"
                           : "ยังไม่ยืนยันการเชื่อมต่อ"}
                       </span>
                     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { RoomRealtimeController } from "@/lib/room/realtime-controller";
 import { createRoomTransport } from "@/lib/room/supabase-room-transport";
@@ -13,7 +13,12 @@ const initialView: RealtimeView = {
   messages: [],
   error: "",
 };
-export function useRoomRealtime(room: Room | null, name: string, self: string) {
+export function useRoomRealtime(
+  room: Room | null,
+  name: string,
+  self: string,
+  canPlay = false,
+) {
   const [view, setView] = useState<RealtimeView>(initialView);
   const controller = useRef<RoomRealtimeController | null>(null);
   useEffect(() => {
@@ -56,9 +61,16 @@ export function useRoomRealtime(room: Room | null, name: string, self: string) {
       instance.stop();
     };
   }, [room, name, self]);
+  useEffect(() => {
+    controller.current?.setCanPlay(canPlay);
+  }, [canPlay, room, name, self]);
+  const refresh = useCallback(() => {
+    void controller.current?.refresh();
+  }, []);
 
   return {
     ...view,
+    refresh,
     send: (text: string) =>
       controller.current?.send(text) ?? Promise.resolve("ยังไม่เชื่อมต่อห้อง"),
     recover: () => {
