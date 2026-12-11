@@ -204,12 +204,20 @@ export function useHtml5Player(
     status: "playing" | "paused",
     at: number,
     source?: Source,
+    expectedSourceRef?: string,
   ) {
     const instance = runtime.current;
     const latest = context.current;
     const canonical = instance?.engine.canonical();
     if (!instance || !canonical || commandPending.current || !latest.connected)
       return false;
+    if (
+      expectedSourceRef !== undefined &&
+      canonical.source?.ref !== expectedSourceRef
+    ) {
+      setError("วิดีโอเปลี่ยนแล้ว กรุณาลองใหม่");
+      return false;
+    }
     if (latest.room.host_only_control && latest.room.host_id !== latest.self) {
       setError("เฉพาะเจ้าของห้องควบคุมวิดีโอได้");
       return false;

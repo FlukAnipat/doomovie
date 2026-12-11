@@ -8,7 +8,7 @@
   Accept only direct HTTPS `.mp4`/`.webm` references; never fetch/proxy media on
   the application server. Provider URL parsing beyond this minimal boundary
   remains Step 9.
-- Custom playback controls: authorized play/pause and explicit seek submission.
+- Custom playback controls: authorized play/pause and direct timeline scrubbing.
   No native controls, media-event-to-RPC feedback, automatic command retry or
   client-authored state Broadcast. A 500ms command gate bounds user commands.
 - Checked `set_room_source`/`update_playback` RPCs use canonical revisions. CAS
@@ -146,3 +146,38 @@ Final executed local results:
 
 Stop for Step 7a review. Step 7b (YouTube) needs separate approval and its own
 official policy/API review.
+
+## Simplified movie-style controls
+
+Following user feedback, replaced the separate control card and “ไปยังเวลา”
+form with a compact gradient-backed bar inside the video: play/pause/replay,
+mute, elapsed/duration, timeline and fullscreen. The progress thumb follows the
+actual playback position except while the user is scrubbing. Hour-long movies
+use `h:mm:ss`. The browser-permission button appears only in the autoplay-blocked
+overlay, not as a permanent competing action.
+
+Pointer scrubbing submits one explicit command on release, not on every input
+event. Keyboard changes are coalesced for 400ms after key release. Cancel/unmount/
+source replacement clears pending scrub work. The hook checks the source ref
+again before accepting a scrub/toggle intent, so an old interaction cannot seek
+a newly replaced source. Existing CAS/permission checks and command bounds stay
+in force.
+
+Standard fullscreen includes the video **and** its custom controls and respects
+mobile safe-area padding. Older iOS versions can fall back to the video element's
+native fullscreen player; native controls affect local playback only and do not
+grant shared room permissions. Unsupported/denied fullscreen shows a Thai message.
+Entering/exiting fullscreen, mute and gesture unlock never publish playback RPCs.
+Fullscreen state follows both standard and WebKit events, including Escape/
+native exit. Actual Safari/iOS/Firefox device testing remains manual.
+
+Browser coverage includes pointer and keyboard scrubbing without a submit button,
+one RPC per drag, fullscreen entry/exit and controls visible within the stage at
+320, 360, 667 landscape, 768 and 1440px. Unit tests cover standard/native
+fullscreen fallbacks and movie timestamp formatting.
+
+Final refinement verification: typecheck, zero-warning lint, build and formatting
+passed; all 131 unit tests and 32 browser tests passed. Reviewed desktop, mobile
+and autoplay-blocked screenshots. The browser test waits for the debounced seek
+RPC itself before checking its result, avoiding a false pass when the previous
+paused position already matched the new target. No schema/dependency changes.

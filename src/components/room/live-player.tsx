@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Film, Pause, Play, Plus, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Film, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useHtml5Player } from "@/hooks/use-html5-player";
@@ -9,11 +9,8 @@ import { directVideoUrl } from "@/lib/player/html5-source";
 import { playbackStateSchema } from "@/lib/player/state";
 import type { Room } from "@/lib/room/realtime-model";
 import styles from "./live-room.module.css";
-
-function timestamp(seconds: number) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-}
+import { PlaybackControls } from "./playback-controls";
+import { togglePlayerFullscreen } from "@/lib/player/fullscreen";
 export function LivePlayer({
   room,
   self,
@@ -44,8 +41,35 @@ export function LivePlayer({
   const [title, setTitle] = useState("");
   const [rights, setRights] = useState(false);
   const [formError, setFormError] = useState("");
-  const [seek, setSeek] = useState(0);
   const [muted, setMuted] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [localNotice, setLocalNotice] = useState("");
+  useEffect(() => {
+    const changed = () =>
+      setFullscreen(document.fullscreenElement === stage.current);
+    const video = videoRef.current;
+    const nativeEnter = () => setFullscreen(true);
+    const nativeExit = () => setFullscreen(false);
+    document.addEventListener("fullscreenchange", changed);
+    video?.addEventListener("webkitbeginfullscreen", nativeEnter);
+    video?.addEventListener("webkitendfullscreen", nativeExit);
+    return () => {
+      document.removeEventListener("fullscreenchange", changed);
+      video?.removeEventListener("webkitbeginfullscreen", nativeEnter);
+      video?.removeEventListener("webkitendfullscreen", nativeExit);
+    };
+  }, [videoRef]);
+  async function toggleFullscreen() {
+    try {
+      if (stage.current)
+        await togglePlayerFullscreen(stage.current, videoRef.current);
+    } catch (error) {
+      setLocalNotice(
+        error instanceof Error ? error.message : "เปิดเต็มจอไม่สำเร็จ",
+      );
+    }
+  }
   const html5 = source?.provider === "html5";
   const ready =
     html5 &&
@@ -66,6 +90,7 @@ export function LivePlayer({
   return (
     <section className={styles.player} aria-label="เครื่องเล่น HTML5">
       <div
+        ref={stage}
         className={`${styles.stage} ${styles.videoStage}`}
         data-testid="live-room-stage"
       >
@@ -106,13 +131,58 @@ export function LivePlayer({
           (player.sync.status === "loading" ||
             player.sync.status === "awaiting-gesture") && (
             <div className={styles.videoOverlay}>
-              <p>{statusText}</p>
+              {player.sync.status === "loading" && <p>{statusText}</p>}
               {player.sync.status === "awaiting-gesture" && (
-                <Button onClick={player.unlock}>อนุญาตให้เล่นในเครื่องนี้</Button>
+                <Button onClick={player.unlock}>แตะเพื่อเล่น</Button>
               )}
             </div>
           )}
+        {html5 && !player.chatOnly && (
+          <PlaybackControls
+            key={source.ref}
+            playing={canonical?.status === "playing"}
+            position={player.position}
+            duration={player.duration}
+            canControl={canControl}
+            ready={ready}
+            busy={player.busy}
+            muted={muted}
+            fullscreen={fullscreen}
+            onToggle={() => {
+              const ended =
+                player.duration > 0 &&
+                player.position >= player.duration - 0.05;
+              void player.command(
+                ended
+                  ? "playing"
+                  : canonical?.status === "playing"
+                    ? "paused"
+                    : "playing",
+                ended ? 0 : player.position,
+                undefined,
+                source.ref,
+              );
+            }}
+            onSeek={(position) =>
+              player.command(
+                canonical?.status ?? "paused",
+                position,
+                undefined,
+                source.ref,
+              )
+            }
+            onMute={() => setMuted(!muted)}
+            onFullscreen={() => {
+              void toggleFullscreen();
+            }}
+          />
+        )}
       </div>
+      {localNotice && (
+        <p className="small muted" role="status">
+          {localNotice}
+        </p>
+      )}
       <div className={styles.playerToolbar}>
         <div>
           <h2>
@@ -145,93 +215,6 @@ export function LivePlayer({
           </Button>
         </div>
       </div>
-      {html5 && !player.chatOnly && (
-        <div className={styles.playbackControls}>
-          <div className={styles.playerActions}>
-            <Button
-              size="sm"
-              disabled={!canControl || !ready || player.busy}
-              onClick={() => {
-                void player.command(
-                  canonical?.status === "playing" ? "paused" : "playing",
-                  player.position,
-                );
-              }}
-            >
-              {canonical?.status === "playing" ? (
-                <Pause aria-hidden="true" />
-              ) : (
-                <Play aria-hidden="true" />
-              )}
-              {canonical?.status === "playing" ? "หยุดวิดีโอ" : "เล่นวิดีโอ"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!connected || !ready}
-              onClick={player.unlock}
-            >
-              อนุญาตเล่นในเครื่องนี้
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={muted ? "เปิดเสียง" : "ปิดเสียง"}
-              onClick={() => setMuted(!muted)}
-            >
-              {muted ? (
-                <VolumeX aria-hidden="true" />
-              ) : (
-                <Volume2 aria-hidden="true" />
-              )}
-            </Button>
-            <span className="small muted">
-              {timestamp(player.position)} / {timestamp(player.duration)}
-            </span>
-          </div>
-          <form
-            className={styles.seekForm}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (ready && canControl)
-                void player.command(canonical?.status ?? "paused", seek);
-            }}
-          >
-            <label htmlFor={`seek-${room.id}`}>
-              ตำแหน่งที่ต้องการกรอ: {timestamp(seek)}
-            </label>
-            <input
-              id={`seek-${room.id}`}
-              type="range"
-              min={0}
-              max={player.duration || 0}
-              step={0.1}
-              value={Math.min(seek, player.duration || 0)}
-              disabled={
-                !canControl || !ready || !player.duration || player.busy
-              }
-              onChange={(event) => setSeek(Number(event.target.value))}
-            />
-            <Button
-              type="submit"
-              size="sm"
-              variant="outline"
-              disabled={
-                !canControl || !ready || !player.duration || player.busy
-              }
-            >
-              ไปยังเวลา
-            </Button>
-          </form>
-          {!canControl && (
-            <p className="small muted">
-              {connected
-                ? "เฉพาะเจ้าของห้องควบคุมวิดีโอได้ · เสียงและการอนุญาตเล่นเป็นของเครื่องนี้"
-                : "รอเชื่อมต่อก่อนควบคุมวิดีโอ"}
-            </p>
-          )}
-        </div>
-      )}
       {(!canonical || player.error || player.sync.status === "error") && (
         <div className={styles.error} role="alert">
           <p>

@@ -30,7 +30,7 @@ async function recordWebm(page: Page): Promise<Buffer> {
     draw();
     recorder.start();
     const timer = setInterval(draw, 100);
-    await new Promise<void>((resolve) => setTimeout(resolve, 1800));
+    await new Promise<void>((resolve) => setTimeout(resolve, 3000));
     recorder.stop();
     await finished;
     clearInterval(timer);
@@ -80,6 +80,20 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   let guestWrites = 0;
   let sourceWrites = 0;
   async function configure(target: Page, user: string) {
+    if (user === guest)
+      await target.addInitScript(() => {
+        const original = HTMLMediaElement.prototype.play;
+        let denied = false;
+        HTMLMediaElement.prototype.play = function () {
+          if (!denied) {
+            denied = true;
+            return Promise.reject(
+              new DOMException("Simulated autoplay policy", "NotAllowedError"),
+            );
+          }
+          return original.call(this);
+        };
+      });
     sockets.push(await mockRoomSocket(target));
     await target.route("https://media.example.test/shared.webm", (route) => {
       const range = route
@@ -242,9 +256,19 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
     await page.getByRole("button", { name: "เล่นวิดีโอ", exact: true }).click();
     await expect.poll(() => room.state.status).toBe("playing");
     // This user gesture unlock is local: it must not publish a playback command.
-    await viewer
-      .getByRole("button", { name: "อนุญาตเล่นในเครื่องนี้", exact: true })
-      .click();
+    const unlock = viewer.getByRole("button", {
+      name: "แตะเพื่อเล่น",
+      exact: true,
+    });
+    await expect(unlock).toBeVisible();
+    await viewer.screenshot({
+      path: test.info().outputPath("autoplay-mobile.png"),
+      fullPage: true,
+    });
+    await unlock.click();
+    await expect(
+      viewer.getByRole("button", { name: "อนุญาตเล่นในเครื่องนี้", exact: true }),
+    ).toHaveCount(0);
     await expect.poll(() => playbackWrites).toBe(1);
     await expect(viewer.locator("video")).toHaveJSProperty("paused", false);
     // Intentional wait for the 500ms command throttle (not a media-readiness sleep).
@@ -256,7 +280,10 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
     await slider.focus();
     await slider.press("Home");
     for (let index = 0; index < 5; index++) await slider.press("ArrowRight");
-    await page.getByRole("button", { name: "ไปยังเวลา", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "ไปยังเวลา", exact: true }),
+    ).toHaveCount(0);
+    await expect.poll(() => playbackWrites).toBe(3);
     await expect.poll(() => room.state.position).toBeCloseTo(0.5, 1);
     // Native decoding is checked against the engine's 100ms paused deadband.
     await expect
@@ -271,6 +298,71 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
       .toBeLessThanOrEqual(0.11);
     expect(playbackWrites).toBe(3);
     expect(guestWrites).toBe(0);
+    // Pointer dragging publishes once on release, never on each input event.
+    await page.waitForTimeout(550);
+    await slider.scrollIntoViewIfNeeded();
+    const bounds = await slider.boundingBox();
+    if (!bounds) throw new Error("Seek bar missing");
+    await page.mouse.move(
+      bounds.x + bounds.width * 0.2,
+      bounds.y + bounds.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      bounds.x + bounds.width * 0.4,
+      bounds.y + bounds.height / 2,
+    );
+    await page.mouse.move(
+      bounds.x + bounds.width * 0.7,
+      bounds.y + bounds.height / 2,
+    );
+    expect(playbackWrites).toBe(3);
+    await page.mouse.up();
+    await expect.poll(() => playbackWrites).toBe(4);
+    expect(room.state.position).toBeGreaterThan(0.5);
+    // Fullscreen belongs to each viewer and must never publish a shared command.
+    await viewer.getByRole("button", { name: "เต็มจอ", exact: true }).click();
+    await expect
+      .poll(() => viewer.evaluate(() => Boolean(document.fullscreenElement)))
+      .toBe(true);
+    await expect(
+      viewer.getByRole("group", { name: "ควบคุมวิดีโอ" }),
+    ).toBeVisible();
+    await viewer
+      .getByRole("button", { name: "ออกจากเต็มจอ", exact: true })
+      .click();
+    await expect
+      .poll(() => viewer.evaluate(() => document.fullscreenElement === null))
+      .toBe(true);
+    for (const viewport of [
+      { width: 320, height: 740 },
+      { width: 360, height: 800 },
+      { width: 667, height: 375 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ]) {
+      await viewer.setViewportSize(viewport);
+      const fits = await viewer
+        .getByRole("group", { name: "ควบคุมวิดีโอ" })
+        .evaluate((element) => {
+          const bar = element.getBoundingClientRect();
+          const stage = element.parentElement!.getBoundingClientRect();
+          return (
+            bar.left >= stage.left &&
+            bar.right <= stage.right &&
+            bar.top >= stage.top &&
+            bar.bottom <= stage.bottom &&
+            document.documentElement.scrollWidth <= window.innerWidth
+          );
+        });
+      expect(fits).toBe(true);
+      if (viewport.width === 1440)
+        await viewer.screenshot({
+          path: test.info().outputPath("html5-desktop.png"),
+          fullPage: true,
+        });
+    }
+    await viewer.setViewportSize({ width: 360, height: 800 });
     await viewer
       .getByRole("button", { name: "โหมดแชทอย่างเดียว", exact: true })
       .click();
@@ -292,7 +384,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
       viewer.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
     ).toBeVisible();
     await expect(viewer.locator("video")).toHaveJSProperty("readyState", 4);
-    expect(playbackWrites).toBe(3);
+    expect(playbackWrites).toBe(4);
     expect(guestWrites).toBe(0);
     await viewer.screenshot({
       path: test.info().outputPath("html5-mobile.png"),
