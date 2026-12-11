@@ -59,3 +59,34 @@ it("rejects malformed, oversized and forged bodies before auth", async () => {
   }
   expect(mocks.getUser).not.toHaveBeenCalled();
 });
+
+it("accepts the browser LAN host when Next.js reconstructs a localhost URL", async () => {
+  mocks.getUser.mockResolvedValue({
+    data: { user: { id: "self" } },
+    error: null,
+  });
+  mocks.createRoom.mockResolvedValue({
+    data: { code: "ABCDEFG2" },
+    error: null,
+  });
+  const req = request('{"nickname":"แพรว"}');
+  req.headers.set("host", "192.168.137.1:3000");
+  req.headers.set("origin", "http://192.168.137.1:3000");
+  expect((await POST(req)).status).toBe(201);
+});
+
+it.each([
+  "http://evil.test",
+  "http://192.168.137.1:4000",
+  "https://192.168.137.1:3000",
+  "http://192.168.137.1:3000.evil.test",
+  "null",
+  "",
+])("rejects mismatched LAN origins: %s", async (origin) => {
+  const req = request('{"nickname":"แพรว"}');
+  req.headers.set("host", "192.168.137.1:3000");
+  req.headers.set("origin", origin);
+  req.headers.set("x-forwarded-host", "evil.test");
+  expect((await POST(req)).status).toBe(403);
+  expect(mocks.getUser).not.toHaveBeenCalled();
+});

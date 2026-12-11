@@ -81,3 +81,18 @@ No new SQL migration or setup rerun is needed.
 - https://supabase.com/docs/reference/javascript/rpc
 
 Step 5 (Realtime lifecycle) must wait for the user's next approval.
+
+## LAN origin correction
+
+The user reported `403` when creating a room through `192.168.137.1:3000`.
+The origin gate now compares the browser Origin against the incoming Host with
+the request protocol, rather than relying on Next.js's reconstructed URL host
+(which can be the localhost bind address). It does not trust
+`x-forwarded-host`, allow arbitrary origins or bypass bearer verification.
+Regression tests cover matching LAN hosts and rejection of different hosts,
+ports, schemes, null/missing origins and misleading suffixes.
+
+Post-fix typecheck, lint, build and all 81 unit tests passed.
+All 30 Playwright tests passed, including a request to the actual Next.js API
+with a LAN Host/Origin and no bearer: it correctly reached the authentication
+gate (401, not the previous origin 403), without touching hosted Supabase.

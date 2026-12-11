@@ -3,13 +3,13 @@ import { getPublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
 import { createRoomSchema, roomError } from "@/lib/room/contracts";
 import { createRoom } from "@/lib/room/create";
+import { isSameOrigin } from "@/lib/room/same-origin";
 
 const headers = { "Cache-Control": "no-store" };
 export async function POST(request: Request) {
   const fail = (message: string, status: number) =>
     Response.json({ error: message }, { status, headers });
-  if (request.headers.get("origin") !== new URL(request.url).origin)
-    return fail("คำขอไม่ถูกต้อง", 403);
+  if (!isSameOrigin(request)) return fail("คำขอไม่ถูกต้อง", 403);
   const authorization = request.headers.get("authorization");
   if (!authorization?.match(/^Bearer \S+$/))
     return fail("กรุณาเข้าสู่ระบบก่อน", 401);

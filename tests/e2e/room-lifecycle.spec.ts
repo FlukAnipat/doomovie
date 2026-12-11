@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+test("LAN origin passes the real API origin gate without calling Supabase", async ({
+  request,
+}) => {
+  const response = await request.post("/api/rooms", {
+    headers: {
+      host: "192.168.137.1:3000",
+      origin: "http://192.168.137.1:3000",
+    },
+    data: { nickname: "แพรว" },
+  });
+  // Missing bearer must be rejected after the origin gate, without hosted access.
+  expect(response.status()).toBe(401);
+  expect(await response.json()).toEqual({ error: "กรุณาเข้าสู่ระบบก่อน" });
+});
+
 test("creates and reloads a real-route room using mocked Supabase, then leaves", async ({
   page,
 }) => {
