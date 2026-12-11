@@ -1,0 +1,16 @@
+/node_modules/
+/.next/
+/out/
+/build/
+/coverage/
+/.vitest/
+/playwright-report/
+/test-results/
+.env*
+!.env.example
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+/.github/modernize/.runtime/
