@@ -147,8 +147,8 @@ export function useRoomQueue({
           result.applied
             ? name === "advance_room_queue" &&
               args.p_finished &&
-              result.state.status === "paused"
-              ? "เล่นครบคิวแล้ว · เพิ่มเพลงใหม่ได้เลย"
+              result.state.source === null
+              ? "เล่นครบคิวแล้ว · ห้องว่าง เพิ่มเพลงใหม่ได้เลย"
               : success
             : "โหลดสถานะคิวล่าสุดแล้ว",
         );

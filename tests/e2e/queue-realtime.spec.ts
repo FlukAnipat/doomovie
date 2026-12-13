@@ -311,6 +311,40 @@ test("member attribution, private realtime updates, owner cross removal and auto
         fullPage: false,
       });
     }
+    // Host end events advance FIFO, then clear playback for every peer immediately.
+    for (const expected of ["3456789abcd", "456789abcde", null]) {
+      await page.evaluate(() => {
+        const players = (
+          window as unknown as { __youtubePlayers: { finish: () => void }[] }
+        ).__youtubePlayers;
+        players.at(-1)!.finish();
+      });
+      await expect.poll(() => room.state.source?.ref ?? null).toBe(expected);
+      if (expected) {
+        for (const target of [page, friend])
+          await expect
+            .poll(() =>
+              target.evaluate(
+                () =>
+                  (
+                    window as unknown as {
+                      __youtubePlayers: { id: string }[];
+                    }
+                  ).__youtubePlayers.at(-1)?.id,
+              ),
+            )
+            .toBe(expected);
+      }
+    }
+    for (const target of [page, friend]) {
+      await expect(target.locator("iframe")).toHaveCount(0, { timeout: 2000 });
+      await expect(
+        panel(target).getByRole("button", { name: "นำเพลงปัจจุบันออก" }),
+      ).toHaveCount(0);
+      await expect(panel(target).locator("li")).toHaveCount(0);
+    }
+    expect(room.state.position).toBe(0);
+    expect(room.state.status).toBe("paused");
   } finally {
     await context.close();
   }

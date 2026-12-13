@@ -1,5 +1,24 @@
 # One-click YouTube room queue
 
+## Empty room after the last song (008)
+
+When the active host receives the real YouTube ended event and no waiting item
+remains, the authoritative transaction clears `source` to `null`, pauses at
+position zero and removes current attribution/completion metadata. Every peer
+returns to the empty-player UI; the finished video is not left available for
+replay. The room, members and chat remain intact. A new admission starts playing
+immediately. Waiting items still advance FIFO as before.
+
+**Existing project with 007 installed:** review/run only
+`supabase/migrations/20261213000800_clear_finished_room_queue.sql` once.
+If 007 is missing, install it after 006 before installing 008. Do not rerun older
+migrations or `supabase/setup.sql`. No hosted SQL is applied by the coding agent.
+Room-row locking, host-only automatic completion and playback revision checks
+remain enforced, so a late/repeated end event cannot clear a newly admitted song.
+The rollback-only queue database fixture now contains 26 assertions; live SQL/
+pgTAP execution is not claimed. This supersedes the old paused-at-end behavior
+described in the historical 006 section below.
+
 ## Attribution, ownership and push update (007)
 
 The user's latest request adds member queue admission, per-item attribution,

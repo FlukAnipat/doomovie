@@ -1,8 +1,8 @@
--- Review/run after 007; all fixtures and mutations roll back.
+-- Review/run after 008; all fixtures and mutations roll back.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(20);
+select plan(26);
 insert into auth.users(id,role,aud,is_anonymous) values
  ('60000000-0000-4000-8000-000000000001','authenticated','authenticated',false),
  ('60000000-0000-4000-8000-000000000002','authenticated','authenticated',false);
@@ -29,7 +29,13 @@ set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000001","r
 select is(public.advance_room_queue((select id from pg_temp.queue_room),1,true,120)->'state'->'source'->>'ref','lmnopqrstuv','completion advances FIFO atomically');
 select is(public.advance_room_queue((select id from pg_temp.queue_room),1,true,120)->>'applied','false','duplicate/stale completion does not skip a second song');
 select is(public.advance_room_queue((select id from pg_temp.queue_room),2,true,120)->'state'->>'status','paused','last completion pauses instead of looping');
+select is(public.room_queue((select id from pg_temp.queue_room))->'state'->'source','null'::jsonb,'last completion clears the shared source');
+select is(public.room_queue((select id from pg_temp.queue_room))->'state'->>'position','0','empty room position resets to zero');
+select is(public.room_queue((select id from pg_temp.queue_room))->'current','null'::jsonb,'last completion clears current attribution');
+select is(jsonb_array_length(public.room_queue((select id from pg_temp.queue_room))->'items'),0,'finished room has no waiting items');
+select is(public.advance_room_queue((select id from pg_temp.queue_room),2,true,120)->>'applied','false','repeated last completion cannot mutate the empty room');
 select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000004','123456789ab','third',0)->'state'->>'status','playing','admission after drained queue starts immediately');
+select is(public.advance_room_queue((select id from pg_temp.queue_room),2,true,120)->'state'->'source'->>'ref','123456789ab','late completion cannot clear a newly admitted song');
 select public.set_room_control((select id from pg_temp.queue_room),false);
 set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}';
 select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000005','23456789abc','shared control',0)->>'applied','true','shared-control member can explicitly enqueue');

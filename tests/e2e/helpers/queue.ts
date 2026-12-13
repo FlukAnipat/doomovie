@@ -18,7 +18,6 @@ export function queueDouble({
   let current: QueueCurrent = null;
   let queueRev = 0;
   const requests = new Set<string>();
-  let finished = false;
   const response = (applied = true) => ({
     applied,
     state: read(),
@@ -88,10 +87,9 @@ export function queueDouble({
         addedBy: user,
         addedName: name(user),
       };
-      if (!read().source || finished) {
+      if (!read().source) {
         current = added;
         start(source, body.p_start_at, user);
-        finished = false;
       } else items.push({ ...added, source, startAt: body.p_start_at });
     } else if (
       method === "advance_room_queue" ||
@@ -109,14 +107,12 @@ export function queueDouble({
           addedName: next.addedName ?? null,
         };
         start(next.source, next.startAt, user);
-        finished = false;
       } else if (method === "dismiss_room_queue_current") {
         current = null;
         start(null, 0, user, "paused");
-        finished = false;
       } else if (body.p_finished) {
-        start(read().source, body.p_position, user, "paused");
-        finished = true;
+        current = null;
+        start(null, 0, user, "paused");
       }
     } else items = items.filter((item) => item.id !== body.p_item_id);
     queueRev++;

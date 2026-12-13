@@ -374,7 +374,7 @@ test("provider routes preserve the player/chat/membership; charts and queue admi
   });
 });
 
-test("FIFO queue advances once on real player end and stops after its last item", async ({
+test("FIFO queue advances once on real player end and empties the room after its last item", async ({
   page,
 }) => {
   const { room, counts } = await fixture(page, false, false);
@@ -408,7 +408,12 @@ test("FIFO queue advances once on real player end and stops after its last item"
   expect(counts.writes).toBe(2);
   await finish();
   await expect.poll(() => room.state.status).toBe("paused");
-  expect(room.state.position).toBe(120);
+  expect(room.state.position).toBe(0);
+  expect(room.state.source).toBeNull();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(
+    queue.getByRole("button", { name: "นำเพลงปัจจุบันออก" }),
+  ).toHaveCount(0);
   const finalRev = room.state.rev;
   // Observe repeated sync/queue ticks: completion cannot replay or advance twice.
   await page.waitForTimeout(5500);
