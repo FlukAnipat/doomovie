@@ -19,6 +19,7 @@ window.YT = { Player: class {
     if(this.state === 1 || this.timer) return;
     if(window.__blockAutoplayOnce && !this.muted) {
       window.__blockAutoplayOnce = false;
+      this.state = -1; // Real widgets can return to UNSTARTED without another CUED event.
       this.options.events.onAutoplayBlocked(); return;
     }
     this.state = 3; this.iframe.dataset.state = 'buffering'; this.options.events.onStateChange({data:3,target:this});

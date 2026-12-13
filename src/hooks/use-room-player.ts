@@ -81,7 +81,7 @@ export function useRoomPlayer(
       (source, signal) => resolveHtml5Source(client, source, roomId, signal),
       () => engine.reload(),
     );
-    const youtubeAdapter = new YouTubeAdapter(youtubeHost, () => {
+    const youtubeAdapter = new YouTubeAdapter(youtubeHost, (resync) => {
       if (stop.signal.aborted) return;
       const failure = youtubeAdapter.failure();
       if (failure) {
@@ -91,6 +91,7 @@ export function useRoomPlayer(
         engine.setCanPlay(false);
       } else if (youtubeAdapter.consumeGestureRecovery())
         engine.retryAfterGesture();
+      else if (resync) engine.tick();
       update();
     });
     const adapter = new RoomAdapter(html5, youtubeAdapter);

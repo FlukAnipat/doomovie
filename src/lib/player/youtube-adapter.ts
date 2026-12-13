@@ -33,12 +33,13 @@ export class YouTubeAdapter implements PlayerAdapter {
   private transport: { state: 1 | 2; at: number } | null = null;
   private visible = false;
   private apiReady = false;
+  private cued = false;
   private localVolume = 80;
   private localMuted = false;
   private observer: IntersectionObserver | null = null;
   constructor(
     private host: HTMLElement,
-    private onChange: () => void = () => {},
+    private onChange: (resync?: boolean) => void = () => {},
     private apiLoader: () => Promise<YouTubeApi> = loadYouTubeApi,
   ) {}
 
@@ -47,7 +48,11 @@ export class YouTubeAdapter implements PlayerAdapter {
     const state = player?.getPlayerState() ?? -1;
     const duration = player?.getDuration() ?? 0;
     return {
-      ready: Boolean(player && !this.error && [0, 1, 2, 5].includes(state)),
+      ready: Boolean(
+        player &&
+        !this.error &&
+        ([0, 1, 2, 5].includes(state) || (state === -1 && this.cued)),
+      ),
       playing: state === 1,
       position: Math.max(0, player?.getCurrentTime() ?? 0),
       duration: duration > 0 && Number.isFinite(duration) ? duration : null,
@@ -133,6 +138,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     }
     this.visible = false;
     this.apiReady = false;
+    this.cued = false;
     this.transport = null;
     this.gestureRecovered = false;
   }
@@ -218,8 +224,9 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onStateChange: (event) => {
               if (this.disposed || generation !== this.generation) return;
+              if (event.data === 5) this.cued = true;
               if (event.data === 1) {
-                this.gestureRecovered = this.autoplayBlocked;
+                this.gestureRecovered ||= this.autoplayBlocked;
                 this.autoplayBlocked = false;
               }
               if (this.transport?.state === event.data) this.transport = null;
@@ -250,8 +257,12 @@ export class YouTubeAdapter implements PlayerAdapter {
                 this.setLocalAudio(this.localVolume, true);
                 this.autoplayBlocked = false;
                 this.gestureRecovered = true;
+                // A blocked play can reset YouTube to UNSTARTED without another
+                // CUED event. Retry the supported muted play now, not on a timer
+                // or a readiness event that might never arrive.
+                this.requestTransport(1);
               }
-              this.onChange();
+              this.onChange(true);
             },
           },
         });
@@ -259,6 +270,7 @@ export class YouTubeAdapter implements PlayerAdapter {
         this.observer = new IntersectionObserver(
           (entries) => {
             if (generation !== this.generation || this.disposed) return;
+            const wasVisible = this.visible;
             this.visible = Boolean(
               entries[0] &&
               entries[0].intersectionRatio > 0.5 &&
@@ -270,6 +282,7 @@ export class YouTubeAdapter implements PlayerAdapter {
               this.player?.getPlayerState() === 1
             )
               this.requestTransport(2);
+            if (this.visible !== wasVisible) this.onChange(true);
           },
           { threshold: [0, 0.5, 0.51, 1] },
         );

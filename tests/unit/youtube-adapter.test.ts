@@ -78,7 +78,8 @@ function setup() {
     isCurrent: () => !abort.signal.aborted,
   };
   const loader = vi.fn(async () => api);
-  const adapter = new YouTubeAdapter(host, vi.fn(), loader);
+  const onChange = vi.fn();
+  const adapter = new YouTubeAdapter(host, onChange, loader);
   return {
     adapter,
     action,
@@ -86,6 +87,7 @@ function setup() {
     instances,
     api,
     loader,
+    onChange,
     iframe,
     options: () => options,
     ready: async () => {
@@ -198,6 +200,88 @@ describe("YouTube official API adapter", () => {
     h.options().events.onAutoplayBlocked();
     expect(h.instances[0]!.mute).not.toHaveBeenCalled();
     expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
+    h.adapter.dispose();
+  });
+  it("notifies sync immediately on becoming visible, without playing a paused room itself", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.onChange.mockClear();
+    h.visible();
+    expect(h.onChange).toHaveBeenCalledOnce();
+    expect(h.onChange).toHaveBeenCalledWith(true);
+    expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
+    h.visible();
+    expect(h.onChange).toHaveBeenCalledOnce();
+    h.adapter.dispose();
+  });
+  it("reports the ended event without requesting a resync that could replay before queue advancement", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.onChange.mockClear();
+    h.instances[0]!.state = 0;
+    h.options().events.onStateChange({ data: 0, target: h.instances[0]! });
+    expect(h.adapter.snapshot().ended).toBe(true);
+    expect(h.onChange).toHaveBeenCalledExactlyOnceWith();
+    h.adapter.dispose();
+  });
+  it("immediately retries muted autoplay when a blocked cued player resets to unstarted", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const player = h.instances[0]!;
+    player.playVideo.mockImplementationOnce(() => {
+      player.state = -1;
+      h.options().events.onAutoplayBlocked();
+    });
+    await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    expect(player.mute).toHaveBeenCalledOnce();
+    expect(h.adapter.snapshot()).toMatchObject({ ready: true, playing: true });
+    expect(h.adapter.audioSnapshot().muted).toBe(true);
+    h.adapter.dispose();
+  });
+  it("keeps a previously cued unstarted player controllable after both autoplay attempts are denied", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const player = h.instances[0]!;
+    player.playVideo.mockImplementation(() => {
+      player.state = -1;
+      h.options().events.onAutoplayBlocked();
+    });
+    await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    expect(h.adapter.snapshot()).toMatchObject({ ready: true, playing: false });
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "NotAllowedError",
+    });
+    expect(player.playVideo).toHaveBeenCalledTimes(2);
+    player.playVideo.mockImplementation(() => {
+      player.state = 1;
+      h.options().events.onStateChange({ data: 1, target: player });
+    });
+    h.adapter.resumeAfterGesture();
+    expect(h.adapter.snapshot().playing).toBe(true);
     h.adapter.dispose();
   });
   it("does not send pause then play when aligning a cued viewer to a playing room", async () => {

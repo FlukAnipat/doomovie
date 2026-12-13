@@ -1,5 +1,27 @@
 # One-click YouTube room queue
 
+## Immediate visible-player autoplay recovery
+
+The official widget can return to `UNSTARTED` after denying sound autoplay,
+without sending a second `CUED` event. After a confirmed cue, that state remains
+controllable instead of stranding the sync engine in a not-ready loop.
+The one permitted muted fallback now calls `playVideo()` immediately; it does not
+wait for the next sync timer or another cue event. Autoplay-blocked and visibility
+transitions also notify synchronization immediately, but ended events are left
+to queue advancement rather than replayed by an immediate resync.
+Canonical room state is never changed
+by these local attempts, and a paused room is not started by visibility alone.
+If muted playback is denied too, the existing local gesture prompt remains.
+Offscreen/background restrictions and local mute/volume choices remain intact.
+Local tests simulate the unstarted-after-denial behavior; live browser/provider
+autoplay permission is not guaranteed.
+
+Verification: typecheck, lint, production build, 314 unit tests and 62 desktop/
+mobile Chromium E2E tests pass. Regression coverage includes an immediate muted
+retry without a second cue, repeated denial requiring a real gesture, visibility
+notification without starting paused rooms, FIFO completion and room clearing.
+No additional SQL migration is needed for this playback-only fix.
+
 ## Empty room after the last song (008)
 
 When the active host receives the real YouTube ended event and no waiting item

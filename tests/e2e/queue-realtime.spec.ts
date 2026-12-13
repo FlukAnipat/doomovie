@@ -122,6 +122,7 @@ test("member attribution, private realtime updates, owner cross removal and auto
       await expect(target.locator("iframe")).toHaveAttribute(
         "data-state",
         "playing",
+        { timeout: 2000 },
       );
       await expect(target.locator("iframe")).toHaveAttribute(
         "data-muted",
