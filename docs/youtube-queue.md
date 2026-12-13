@@ -1,5 +1,58 @@
 # One-click YouTube room queue
 
+## Attribution, ownership and push update (007)
+
+The user's latest request adds member queue admission, per-item attribution,
+cross removal (including the current song), owner-wide queue/playback authority,
+faster Realtime updates and balanced desktop panels.
+
+**Existing project:** if 006 is installed, review/run only
+`supabase/migrations/20261213000700_queue_attribution_and_realtime.sql` once.
+Do not rerun 006 or `supabase/setup.sql`. The coding agent does not apply hosted
+SQL. Older queue items have unknown attribution and are labeled honestly.
+
+- Registered active members can search and enqueue YouTube videos. This does not
+  grant shared play/pause/seek/skip permissions. Default members may remove only
+  their own waiting entries; the owner can remove any waiting entry and dismiss
+  the current track. Existing explicitly shared-control rooms keep their policy.
+- The server derives `addedBy` from `auth.uid()` and the display name from the
+  account username (or room nickname for legacy fixtures). Clients cannot supply
+  an author ID/name. Metadata stays with the item when it becomes current.
+- Dismissing the current item either starts the next queued item or clears the
+  source and pauses. A room-row lock and expected playback revision prevent
+  a stale cross click from removing a newer song.
+- Queue mutations emit **server-only private `sync_queue` invalidations** on the
+  existing state channel. No new public/writeable channel is added. A validated
+  event triggers an authorized queue snapshot read, never trusts broadcast
+  content as queue state. Queue revisions reject older snapshots.
+  A 15-second read is only a recovery fallback; mutations update locally at once.
+- Desktop screens at least 1100×900 use bounded workspace/chat rows and separate
+  list scroll areas. The iframe stays visible while chatting; the queue fills
+  its column instead of leaving an unmatched gap. Small screens retain safe
+  scrolling, and new tracks bring the existing player into view.
+- Playback still starts from canonical `playing` automatically. If a visible
+  player's sound autoplay is blocked, the official API tries **muted playback
+  once**, never loops, silently unmutes or bypasses a browser restriction.
+  The user can unmute/resume through our dock. If muted playback is also denied,
+  **เริ่มเล่นในเครื่องนี้** provides an actual local gesture without requiring a
+  click inside YouTube. Neither action writes shared playback.
+- Attribution IDs/names and queue revisions are private database data, scoped to
+  room members and retained until room deletion. Deleting an account nulls its
+  author ID while keeping the historical display-name snapshot.
+
+The earlier sections describe the 006 delivery. Permission/polling details there
+are superseded by this 007 amendment.
+
+007 verification: typecheck, lint, **310 unit tests (23 files)**, production build,
+and **60/60 desktop/mobile Chromium tests** pass. The peer-room test covers
+private push updates faster than fallback polling, database-shaped attribution,
+own/owner cross permissions, current-song dismissal, muted autoplay without
+clicking the iframe, dock unmute and bounded panel geometry at 1600×900/1000.
+Desktop/mobile screenshots are reviewed. Tests use local SDK/API/database doubles;
+real Supabase SQL/pgTAP execution and provider playback are not claimed. The
+rollback-only database fixtures are updated for 007. No hosted SQL or deployment
+is performed by the coding agent.
+
 The user explicitly requested removing YouTube approval checkboxes, manual URL
 checking and playable-preview admission. Real room YouTube selections now go
 straight into a shared queue. Local URL classification and database authorization

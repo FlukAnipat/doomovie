@@ -17,6 +17,10 @@ window.YT = { Player: class {
   cueVideoById(options) { this.id = options.videoId; this.state = 5; this.options.events.onStateChange({data:5,target:this}); }
   playVideo() {
     if(this.state === 1 || this.timer) return;
+    if(window.__blockAutoplayOnce && !this.muted) {
+      window.__blockAutoplayOnce = false;
+      this.options.events.onAutoplayBlocked(); return;
+    }
     this.state = 3; this.iframe.dataset.state = 'buffering'; this.options.events.onStateChange({data:3,target:this});
     this.timer = setTimeout(() => {
       this.timer = null; this.state = 1; this.iframe.dataset.state = 'playing';

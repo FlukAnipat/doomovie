@@ -37,8 +37,10 @@ key with missing SQL produces an actionable search error; pasted links still wor
 An authorized registered room controller gets the chart automatically without a
 search-consent checkbox. Search automatically sends the current valid 2–100 character
 query after 500 ms without edits. Enter/the search button submits immediately and
-cancels the delayed submit; IME composition waits for completion. Default read-only viewers cannot search
-or admit sources; shared-control rooms use the existing room-control policy.
+cancels the delayed submit; IME composition waits for completion. With migration
+007, active registered room members may search and enqueue without receiving
+shared playback authority. Older 005/006 installs retain their older controller
+gate until 007 is applied; see `docs/youtube-queue.md`.
 Opening the YouTube browser automatically loads the Thai music chart using official
 `videos.list` (`chart=mostPopular`, `regionCode=TH`, `videoCategoryId=10`).
 This is YouTube's regional music chart, not room history or personalized

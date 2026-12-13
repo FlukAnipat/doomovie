@@ -28,6 +28,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private pendingCancel: (() => void) | null = null;
   private error = "";
   private autoplayBlocked = false;
+  private mutedAutoplayAttempted = false;
   private gestureRecovered = false;
   private transport: { state: 1 | 2; at: number } | null = null;
   private visible = false;
@@ -58,14 +59,12 @@ export class YouTubeAdapter implements PlayerAdapter {
     return this.error;
   }
   audioSnapshot() {
-    return {
-      volume: this.apiReady
-        ? (this.player?.getVolume?.() ?? this.localVolume)
-        : this.localVolume,
-      muted: this.apiReady
-        ? (this.player?.isMuted?.() ?? this.localMuted)
-        : this.localMuted,
-    };
+    const volume = this.apiReady ? this.player?.getVolume?.() : undefined;
+    const muted = this.apiReady ? this.player?.isMuted?.() : undefined;
+    if (volume !== undefined && Number.isFinite(volume))
+      this.localVolume = Math.max(0, Math.min(100, volume));
+    if (muted !== undefined) this.localMuted = muted;
+    return { volume: this.localVolume, muted: this.localMuted };
   }
   setLocalAudio(volume: number, muted: boolean) {
     if (!Number.isFinite(volume)) return;
@@ -75,6 +74,21 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.player.setVolume?.(this.localVolume);
     if (muted) this.player.mute?.();
     else this.player.unMute?.();
+  }
+  /** Called only by an actual local UI gesture, never a shared room write. */
+  resumeAfterGesture() {
+    if (
+      !this.apiReady ||
+      !this.player ||
+      !this.visible ||
+      document.visibilityState !== "visible"
+    )
+      return;
+    this.autoplayBlocked = false;
+    this.gestureRecovered = true;
+    this.transport = null;
+    this.requestTransport(1);
+    this.onChange();
   }
   consumeGestureRecovery() {
     const recovered = this.gestureRecovered;
@@ -99,6 +113,12 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.error) throw new Error(this.error);
   }
   private clear() {
+    // Preserve native YouTube audio choices too, including changes just before next.
+    try {
+      this.audioSnapshot();
+    } catch {
+      /* Provider teardown must remain cancellable. */
+    }
     this.generation++;
     this.pendingCancel?.();
     this.pendingCancel = null;
@@ -126,6 +146,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.clear();
     this.error = "";
     this.autoplayBlocked = false;
+    this.mutedAutoplayAttempted = false;
     const generation = this.generation;
     const current = () =>
       !this.disposed && generation === this.generation && action.isCurrent();
@@ -184,8 +205,15 @@ export class YouTubeAdapter implements PlayerAdapter {
               }
               this.apiReady = true;
               this.setLocalAudio(this.localVolume, this.localMuted);
-              event.target.getIframe().referrerPolicy =
-                "strict-origin-when-cross-origin";
+              const iframe = event.target.getIframe();
+              iframe.referrerPolicy = "strict-origin-when-cross-origin";
+              // Delegate the widget's supported feature, not Chrome's user gesture policy.
+              if (!/(?:^|;)\s*autoplay(?:\s|;|$)/.test(iframe.allow ?? "")) {
+                iframe.allow = [iframe.allow, "autoplay"]
+                  .filter(Boolean)
+                  .join("; ");
+              }
+              iframe.allowFullscreen = true;
               event.target.cueVideoById({ videoId: source.ref });
             },
             onStateChange: (event) => {
@@ -209,6 +237,20 @@ export class YouTubeAdapter implements PlayerAdapter {
               if (this.disposed || generation !== this.generation) return;
               this.autoplayBlocked = true;
               this.transport = null;
+              // Muted autoplay is browser-supported, not a permission bypass.
+              // Try once, only for a visible player; never silently unmute later.
+              if (
+                !this.mutedAutoplayAttempted &&
+                this.visible &&
+                document.visibilityState === "visible" &&
+                this.player?.mute &&
+                !this.audioSnapshot().muted
+              ) {
+                this.mutedAutoplayAttempted = true;
+                this.setLocalAudio(this.localVolume, true);
+                this.autoplayBlocked = false;
+                this.gestureRecovered = true;
+              }
               this.onChange();
             },
           },

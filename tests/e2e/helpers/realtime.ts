@@ -138,5 +138,16 @@ export async function mockRoomSocket(page: Page) {
         ]),
       );
     },
+    invalidateQueue(payload: unknown) {
+      stateSocket?.send(
+        JSON.stringify([
+          stateJoin,
+          null,
+          stateTopic,
+          "broadcast",
+          { event: "sync_queue", payload },
+        ]),
+      );
+    },
   };
 }

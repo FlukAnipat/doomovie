@@ -71,6 +71,7 @@ export function LivePlayer({
     roomId: room.id,
     connected,
     canControl,
+    canQueue: connected,
     host: room.host_id === self,
     playback: canonical,
     ended:
@@ -117,6 +118,22 @@ export function LivePlayer({
       behavior: "instant",
     });
   }
+  const lastAutoSource = useRef<string | null>(null);
+  const autoSource = isYouTube
+    ? `${source.ref}:${queue.current?.id ?? ""}`
+    : null;
+  useEffect(() => {
+    if (autoSource === lastAutoSource.current) return;
+    lastAutoSource.current = autoSource;
+    if (
+      autoSource &&
+      canonical?.status === "playing" &&
+      youtubeConsent &&
+      !player.chatOnly
+    ) {
+      stage.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [autoSource, canonical?.status, player.chatOnly, youtubeConsent]);
   const ready =
     (html5 || isYouTube) &&
     !player.chatOnly &&
@@ -139,6 +156,7 @@ export function LivePlayer({
       value={{
         roomId: room.id,
         canLoad: canControl && !player.busy && !queue.busy && !!canonical,
+        canQueue: connected && !queue.busy && !!canonical,
         openSource,
         enqueue: async (url, title) => {
           const ok = await queue.enqueue(url, title);
@@ -288,6 +306,12 @@ export function LivePlayer({
                   <h2>
                     {source?.title || (source ? "วิดีโอของห้อง" : "เพลงของค่ำคืนนี้")}
                   </h2>
+                  {queue.current?.addedName && (
+                    <span className={styles.trackSync}>
+                      เพิ่มโดย {queue.current.addedName}
+                      {queue.current.addedBy === self && " · คุณ"}
+                    </span>
+                  )}
                   <h3 className="sr-only">ควบคุม YouTube ทั้งห้อง</h3>
                   <span className={styles.trackState}>
                     {canonical?.status === "playing" ? "▶ PLAYING" : "Ⅱ PAUSED"}
@@ -297,16 +321,37 @@ export function LivePlayer({
                       ? canControl
                         ? "ห้องหยุดอยู่ · กดเล่นจากแถบด้านล่างเพื่อเริ่มพร้อมกัน"
                         : "ห้องหยุดอยู่ · รอเจ้าของห้องกด “เล่นทั้งห้อง” ปุ่มเล่นบน YouTube ไม่เปลี่ยนสถานะห้อง"
-                      : "ห้องกำลังเล่น · หากเบราว์เซอร์บล็อก ให้แตะเล่นบน YouTube"}
+                      : "ห้องกำลังเล่น · ระบบเริ่มให้อัตโนมัติ"}
                   </p>
                   <p className={styles.trackSync} role="status">
                     {statusText}
                   </p>
-                  {isYouTube && player.sync.status === "awaiting-gesture" && (
-                    <p className="small muted" role="status">
-                      แตะปุ่มเล่นในตัวเล่น YouTube เพื่ออนุญาตเครื่องนี้ ไม่ต้องเปลี่ยนวิดีโอ
+                  {player.audio.muted && canonical?.status === "playing" && (
+                    <p className={styles.trackSync} role="status">
+                      เครื่องนี้ปิดเสียงอยู่ · เปิดเสียงจากแถบด้านล่างได้เลย
                     </p>
                   )}
+                  {isYouTube &&
+                    player.sync.status === "awaiting-gesture" &&
+                    canonical?.status === "playing" && (
+                      <div>
+                        <p className="small muted" role="status">
+                          เบราว์เซอร์ยังบล็อกการเล่นอัตโนมัติ แตะเริ่มในเครื่องนี้หนึ่งครั้ง
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            player.setLocalAudio(
+                              player.audio.volume,
+                              player.audio.muted,
+                            )
+                          }
+                        >
+                          เริ่มเล่นในเครื่องนี้
+                        </Button>
+                      </div>
+                    )}
                   <div className={styles.trackButtons}>
                     <Button
                       size="sm"
@@ -409,6 +454,9 @@ export function LivePlayer({
             />
           </section>
           <QueuePanel
+            self={self}
+            attribution={queue.current}
+            onDismiss={queue.dismiss}
             current={source ?? null}
             playing={canonical?.status === "playing"}
             duration={player.duration}

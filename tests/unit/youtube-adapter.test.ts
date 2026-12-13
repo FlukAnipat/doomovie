@@ -30,6 +30,7 @@ function setup() {
     },
   );
   let options: YouTubeOptions;
+  const iframe = { allow: "encrypted-media" } as HTMLIFrameElement;
   class Player {
     volume = 80;
     muted = false;
@@ -61,7 +62,7 @@ function setup() {
     getCurrentTime = () => 12;
     getDuration = () => 120;
     getPlaybackRate = () => 1;
-    getIframe = () => ({}) as HTMLIFrameElement;
+    getIframe = () => iframe;
     destroy = vi.fn();
     constructor(_element: HTMLElement, config: YouTubeOptions) {
       options = config;
@@ -85,6 +86,7 @@ function setup() {
     instances,
     api,
     loader,
+    iframe,
     options: () => options,
     ready: async () => {
       await Promise.resolve();
@@ -115,6 +117,9 @@ describe("YouTube official API adapter", () => {
     expect(h.adapter.audioSnapshot()).toEqual({ volume: 25, muted: false });
     h.adapter.setLocalAudio(Number.NaN, true);
     expect(h.adapter.audioSnapshot()).toEqual({ volume: 25, muted: false });
+    h.instances[0]!.volume = 30;
+    h.instances[0]!.muted = true;
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 30, muted: true });
     expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
     expect(h.instances[0]!.pauseVideo).not.toHaveBeenCalled();
     h.adapter.dispose();
@@ -133,6 +138,9 @@ describe("YouTube official API adapter", () => {
       playsinline: 1,
       origin: "https://doomovie.example",
     });
+    expect(h.iframe.allow).toContain("autoplay");
+    expect(h.iframe.allow).toContain("encrypted-media");
+    expect(h.iframe.allowFullscreen).toBe(true);
     expect(h.adapter.capabilities.playbackRate).toBe(false);
     expect(h.adapter.snapshot()).toMatchObject({
       ready: true,
@@ -155,7 +163,7 @@ describe("YouTube official API adapter", () => {
       name: "AbortError",
     });
   });
-  it("rejects blocked autoplay until an actual playing event, without muting", async () => {
+  it("retries blocked visible autoplay muted once, then respects a repeated browser block", async () => {
     const h = setup();
     const load = h.adapter.load(
       { provider: "youtube", ref: "abcdefghijk" },
@@ -165,6 +173,10 @@ describe("YouTube official API adapter", () => {
     await load;
     h.visible();
     h.options().events.onAutoplayBlocked();
+    expect(h.adapter.audioSnapshot().muted).toBe(true);
+    expect(h.instances[0]!.mute).toHaveBeenCalledOnce();
+    expect(h.adapter.consumeGestureRecovery()).toBe(true);
+    h.options().events.onAutoplayBlocked();
     await expect(h.adapter.play(h.action)).rejects.toMatchObject({
       name: "NotAllowedError",
     });
@@ -172,6 +184,20 @@ describe("YouTube official API adapter", () => {
     expect(h.adapter.consumeGestureRecovery()).toBe(true);
     expect(h.adapter.consumeGestureRecovery()).toBe(false);
     await expect(h.adapter.play(h.action)).resolves.toBeUndefined();
+    expect(h.instances[0]!.mute).toHaveBeenCalledOnce();
+    h.adapter.dispose();
+  });
+  it("never attempts muted autoplay for an offscreen player", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.options().events.onAutoplayBlocked();
+    expect(h.instances[0]!.mute).not.toHaveBeenCalled();
+    expect(h.instances[0]!.playVideo).not.toHaveBeenCalled();
     h.adapter.dispose();
   });
   it("does not send pause then play when aligning a cued viewer to a playing room", async () => {

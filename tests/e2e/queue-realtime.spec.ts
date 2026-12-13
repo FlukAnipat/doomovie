@@ -1,0 +1,231 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mockAccountSession } from "./helpers/account";
+import { mockRoomSocket } from "./helpers/realtime";
+import { queueDouble } from "./helpers/queue";
+import { apiDouble } from "./helpers/youtube";
+import { playbackStateSchema } from "@/lib/player/state";
+
+test("member attribution, private realtime updates, owner cross removal and automatic muted playback stay synchronized", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const host = "00000000-0000-4000-8000-000000000001";
+  const guest = "00000000-0000-4000-8000-000000000002";
+  const roomId = "00000000-0000-4000-8000-000000000003";
+  const now = new Date().toISOString();
+  const room = {
+    id: roomId,
+    code: "ABCDEFG2",
+    channel_id: "00000000-0000-4000-8000-000000000004",
+    host_id: host,
+    host_only_control: true,
+    max_members: 5,
+    created_at: now,
+    updated_at: now,
+    state: playbackStateSchema.parse({
+      source: null,
+      status: "paused",
+      position: 0,
+      anchorAt: Date.now(),
+      rev: 0,
+      by: host,
+    }),
+  };
+  const sockets: Awaited<ReturnType<typeof mockRoomSocket>>[] = [];
+  let playbackWrites = 0;
+  const queue = queueDouble({
+    host,
+    read: () => room.state,
+    name: (id) => (id === host ? "room_owner" : "music_friend"),
+    write: (state) => {
+      room.state = state;
+      playbackWrites++;
+      sockets.forEach((socket) => socket.invalidateState({ roomId, state }));
+    },
+    publish: (queueRev) =>
+      sockets.forEach((socket) => socket.invalidateQueue({ roomId, queueRev })),
+  });
+  async function configure(target: Page, user: string) {
+    await target.setViewportSize({ width: 1600, height: 1000 });
+    await target.addInitScript(() => {
+      (
+        window as unknown as { __blockAutoplayOnce: boolean }
+      ).__blockAutoplayOnce = true;
+    });
+    sockets.push(await mockRoomSocket(target));
+    await target.route("https://www.youtube.com/**", (route) =>
+      route.fulfill({ contentType: "application/javascript", body: apiDouble }),
+    );
+    await target.route("https://i.ytimg.com/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#203947"/></svg>',
+      }),
+    );
+    await target.route("**/api/youtube/config", (route) =>
+      route.fulfill({ json: { configured: false } }),
+    );
+    await target.route("**/rest/v1/**", async (route) => {
+      if (await queue(route, user)) return;
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/rooms") || path.endsWith("/join_room"))
+        return route.fulfill({ json: room });
+      if (path.endsWith("/room_members"))
+        return route.fulfill({
+          json: [host, guest].map((id) => ({
+            user_id: id,
+            room_id: roomId,
+            nickname: id === host ? "room_owner" : "music_friend",
+            can_play: true,
+            joined_at: now,
+            last_seen_at: now,
+            left_at: null,
+          })),
+        });
+      if (path.endsWith("/server_time"))
+        return route.fulfill({ json: new Date().toISOString() });
+      return route.fulfill({ status: 204 });
+    });
+    await mockAccountSession(
+      target,
+      user,
+      user === host ? "room_owner" : "music_friend",
+    );
+    await target.goto("/room/ABCDEFG2");
+    await expect(
+      target.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+    ).toBeVisible();
+  }
+  const context = await browser.newContext();
+  try {
+    const friend = await context.newPage();
+    await configure(page, host);
+    await configure(friend, guest);
+    const panel = (target: Page) =>
+      target.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+    async function add(target: Page, id: string) {
+      const source = target.getByRole("region", {
+        name: "หน้า YouTube",
+        exact: true,
+      });
+      await source
+        .getByLabel("วางลิงก์ YouTube", { exact: true })
+        .fill(`https://youtu.be/${id}`);
+      await source.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+      await expect(
+        source.getByLabel("วางลิงก์ YouTube", { exact: true }),
+      ).toHaveValue("");
+    }
+    await add(friend, "abcdefghijk");
+    for (const target of [page, friend]) {
+      await expect(target.locator("iframe")).toHaveAttribute(
+        "data-state",
+        "playing",
+      );
+      await expect(target.locator("iframe")).toHaveAttribute(
+        "data-muted",
+        "true",
+      );
+      await expect(
+        panel(target).getByText(/เพิ่มโดย music_friend/),
+      ).toBeVisible();
+    }
+    expect(playbackWrites).toBe(1); // Muted browser fallback never writes canonical playback.
+    await page
+      .getByRole("button", { name: "เปิดเสียงเฉพาะเครื่อง", exact: true })
+      .click();
+    await expect(page.locator("iframe")).toHaveAttribute("data-muted", "false");
+    await expect(page.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await expect(friend.locator("iframe")).toHaveAttribute(
+      "data-muted",
+      "true",
+    );
+    expect(playbackWrites).toBe(1);
+    await page
+      .getByLabel("ข้อความแชท", { exact: true })
+      .fill("player stays visible beside chat");
+    const visibleGeometry = await page.evaluate(() => {
+      const video = document.querySelector("iframe")!.getBoundingClientRect();
+      const chat = document
+        .querySelector('[aria-label="ข้อความในห้อง"]')!
+        .getBoundingClientRect();
+      const dock = document
+        .querySelector('[aria-label="แถบควบคุมทั้งห้อง"]')!
+        .getBoundingClientRect();
+      return {
+        videoTop: video.top,
+        videoBottom: video.bottom,
+        chatBottom: chat.bottom,
+        dockTop: dock.top,
+        fits: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    expect(visibleGeometry.videoTop).toBeGreaterThanOrEqual(0);
+    expect(visibleGeometry.videoBottom).toBeLessThan(visibleGeometry.dockTop);
+    expect(visibleGeometry.chatBottom).toBeLessThan(visibleGeometry.dockTop);
+    expect(visibleGeometry.fits).toBe(true);
+    await add(friend, "lmnopqrstuv");
+    await expect(panel(page).locator("li")).toHaveCount(1, { timeout: 2000 }); // Faster than 15s fallback polling.
+    await add(page, "123456789ab");
+    await expect(panel(friend).locator("li")).toHaveCount(2, { timeout: 2000 });
+    await expect(
+      panel(friend).getByRole("button", {
+        name: "ลบ 123456789ab ออกจากคิว",
+        exact: true,
+      }),
+    ).toBeDisabled();
+    await expect(
+      panel(friend).getByRole("button", {
+        name: "นำเพลงปัจจุบันออก",
+        exact: true,
+      }),
+    ).toBeDisabled();
+    await panel(friend)
+      .getByRole("button", { name: "ลบ lmnopqrstuv ออกจากคิว", exact: true })
+      .click();
+    await expect(panel(page).locator("li")).toHaveCount(1, { timeout: 2000 });
+    await panel(page)
+      .getByRole("button", { name: "ลบ 123456789ab ออกจากคิว", exact: true })
+      .click();
+    await expect(panel(friend).locator("li")).toHaveCount(0, { timeout: 2000 });
+    await panel(page)
+      .getByRole("button", { name: "นำเพลงปัจจุบันออก", exact: true })
+      .click();
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await expect(friend.locator("iframe")).toHaveCount(0, { timeout: 2000 });
+    expect(room.state.source).toBeNull();
+    await add(friend, "23456789abc");
+    await expect(page.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await expect(friend.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await add(friend, "3456789abcd");
+    await add(page, "456789abcde");
+    await expect(panel(page).locator("li")).toHaveCount(2, { timeout: 2000 });
+    await page.setViewportSize({ width: 1600, height: 900 });
+    const waitingCross = await panel(page)
+      .getByRole("button", { name: "ลบ 3456789abcd ออกจากคิว", exact: true })
+      .boundingBox();
+    const queueBounds = await panel(page).boundingBox();
+    expect(waitingCross!.y).toBeGreaterThanOrEqual(queueBounds!.y);
+    expect(waitingCross!.y + waitingCross!.height).toBeLessThanOrEqual(
+      queueBounds!.y + queueBounds!.height,
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    for (const socket of sockets) socket.assertPrivate();
+    await page.screenshot({
+      path: test.info().outputPath("balanced-realtime-room.png"),
+      fullPage: false,
+    });
+  } finally {
+    await context.close();
+  }
+});

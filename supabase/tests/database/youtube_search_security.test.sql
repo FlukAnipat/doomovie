@@ -19,7 +19,7 @@ insert into pg_temp.search_test_room select id from public.create_room('YTS7K2',
 select is(public.allow_youtube_room_search((select id from pg_temp.search_test_room)), 'ok', 'host can search');
 set local request.jwt.claims = '{"sub":"30000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}';
 select public.join_room('YTS7K2','search guest');
-select throws_ok($q$select public.allow_youtube_room_search((select id from pg_temp.search_test_room))$q$,'42501',null,'read-only guest cannot spend search quota');
+select is(public.allow_youtube_room_search((select id from pg_temp.search_test_room)), 'ok', 'registered member can search without shared playback authority after 007');
 set local request.jwt.claims = '{"sub":"30000000-0000-4000-8000-000000000003","role":"authenticated","is_anonymous":false}';
 select throws_ok($q$select public.allow_youtube_room_search((select id from pg_temp.search_test_room))$q$,'42501',null,'outsider cannot search a room');
 set local request.jwt.claims = '{"sub":"30000000-0000-4000-8000-000000000004","role":"authenticated","is_anonymous":true}';

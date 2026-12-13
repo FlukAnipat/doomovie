@@ -34,6 +34,8 @@
 .panel {
   padding: 14px;
   min-width: 0;
+  flex: 1;
+  min-height: 0;
 }
 .panel > p {
   margin-block: 12px;
@@ -80,6 +82,7 @@
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+  flex-shrink: 0;
   padding-bottom: 12px;
 }
 .linkForm label {
@@ -183,6 +186,64 @@
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+}
+@media (min-width: 1100px) and (min-height: 900px) {
+  .panel {
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    overflow-y: auto;
+  }
+  .searchSection {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .searchForm,
+  .browseTools,
+  .policy,
+  .resultCount,
+  .notice {
+    flex-shrink: 0;
+  }
+  .resultCount {
+    margin-block: 4px;
+  }
+  .browseTools {
+    margin-block: 5px;
+  }
+  .browseTools button {
+    min-height: 30px;
+  }
+  .policy[open] {
+    max-height: 100px;
+    overflow-y: auto;
+  }
+  .results {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .empty {
+    flex: 1;
+    min-height: 60px;
+    padding: 8px;
+    margin-top: 6px;
+  }
+  .empty svg {
+    display: none;
+  }
+  .linkForm {
+    margin-top: 6px;
+    padding-top: 6px;
+    padding-bottom: 0;
+  }
+  .linkForm .inputRow input {
+    min-height: 40px;
+  }
 }
 .result {
   display: grid;

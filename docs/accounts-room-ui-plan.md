@@ -44,6 +44,12 @@ or playable preview. This supersedes the YouTube admission UI gates below,
 not URL safety, room authorization, browser autoplay restrictions or the external
 media boundary. See `docs/youtube-queue.md` (migration 006).
 
+Latest user amendment (007): registered members may search/enqueue and remove
+their own waiting entries; the owner retains all shared playback and queue
+management controls, including removing the current track. Display the actual
+server-derived adder and push private queue updates immediately. This supersedes
+the older controller-only search/enqueue policy, not membership/authority checks.
+
 Keep one shared room/player/realtime lifecycle across provider-menu navigation,
 so changing pages alone does not destroy an iframe or mutate canonical source.
 Only explicit, authorized source admission changes the room source. Reuse the

@@ -6,6 +6,7 @@ import {
   type RoomWire,
 } from "./realtime-controller";
 import { roomError } from "./contracts";
+import { receiveQueueInvalidation } from "./queue-updates";
 
 // SDK 2.120 reuses channels by topic. Wait for removal before reopening that topic,
 // including across StrictMode effect instances.
@@ -98,6 +99,12 @@ export function createRoomTransport(
           "broadcast",
           { event: "sync_state" },
           (event: { payload: unknown }) => handlers.state(event.payload),
+        );
+        channel.on(
+          "broadcast",
+          { event: "sync_queue" },
+          (event: { payload: unknown }) =>
+            receiveQueueInvalidation(roomId, event.payload),
         );
         channel.on(
           "postgres_changes",

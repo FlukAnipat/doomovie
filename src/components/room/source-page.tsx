@@ -29,7 +29,7 @@ import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
 
 function YouTubeSearch() {
-  const { roomId, canLoad, enqueue } = useRoomSource();
+  const { roomId, canQueue: canLoad, enqueue } = useRoomSource();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<YouTubeResult[]>([]);
@@ -346,7 +346,13 @@ function YouTubeSearch() {
 }
 
 export function SourcePage({ section }: { section: SourceSection }) {
-  const { canLoad, openSource, enqueue } = useRoomSource();
+  const {
+    canLoad: canControl,
+    canQueue,
+    openSource,
+    enqueue,
+  } = useRoomSource();
+  const canLoad = section === "youtube" ? canQueue : canControl;
   const [url, setUrl] = useState("");
   if (section === "netflix" || section === "uploads") {
     const netflix = section === "netflix";
@@ -386,7 +392,9 @@ export function SourcePage({ section }: { section: SourceSection }) {
       )}
       {!canLoad && (
         <p className={styles.notice} role="status">
-          รอเจ้าของห้องหรือผู้มีสิทธิ์ควบคุมเลือกวิดีโอ · คุณยังรับชมและใช้แชทได้
+          {youtube
+            ? "รอเชื่อมต่อห้องก่อนเพิ่มคิว"
+            : "รอเจ้าของห้องหรือผู้มีสิทธิ์ควบคุมเลือกวิดีโอ · คุณยังรับชมและใช้แชทได้"}
         </p>
       )}
       {youtube && <YouTubeSearch />}

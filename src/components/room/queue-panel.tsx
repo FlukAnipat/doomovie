@@ -1,7 +1,7 @@
 "use client";
-import { ListMusic, SkipForward, Trash2, Music2 } from "lucide-react";
+import { ListMusic, SkipForward, X, Music2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { QueueItem } from "@/lib/room/queue";
+import type { QueueItem, QueueCurrent } from "@/lib/room/queue";
 import styles from "./live-room.module.css";
 import Image from "next/image";
 import type { PlaybackState } from "@/lib/player/state";
@@ -18,6 +18,9 @@ export function QueuePanel({
   current,
   playing,
   duration,
+  self,
+  attribution,
+  onDismiss,
 }: {
   items: QueueItem[];
   canControl: boolean;
@@ -29,6 +32,9 @@ export function QueuePanel({
   current: PlaybackState["source"];
   playing: boolean;
   duration: number;
+  self: string;
+  attribution: QueueCurrent;
+  onDismiss: () => Promise<boolean>;
 }) {
   return (
     <section className={styles.queuePanel} aria-label="คิววิดีโอของห้อง">
@@ -63,8 +69,25 @@ export function QueuePanel({
           <div>
             <p>{current.title || `YouTube · ${current.ref}`}</p>
             <span>{playing ? "กำลังเล่น" : "หยุดชั่วคราว"} · YouTube</span>
+            <span className={styles.queueAdder}>
+              <UserRound size={11} aria-hidden="true" />
+              เพิ่มโดย {attribution?.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+              {attribution?.addedBy === self && " · คุณ"}
+            </span>
           </div>
           <time>{playbackTime(duration)}</time>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="นำเพลงปัจจุบันออก"
+            title="นำเพลงปัจจุบันออก แล้วเล่นคิวถัดไป"
+            disabled={!canControl || busy}
+            onClick={() => {
+              void onDismiss();
+            }}
+          >
+            <X size={17} aria-hidden="true" />
+          </Button>
         </div>
       )}
       {error && (
@@ -73,7 +96,11 @@ export function QueuePanel({
         </p>
       )}
       {notice && (
-        <p className={styles.queueNotice} role="status">
+        <p
+          className={styles.queueNotice}
+          role="status"
+          data-compact={items.length > 0}
+        >
           {notice}
         </p>
       )}
@@ -99,18 +126,22 @@ export function QueuePanel({
               />
               <div>
                 <p>{item.source.title || `YouTube · ${item.source.ref}`}</p>
-                <span>รอเล่น · YouTube</span>
+                <span className={styles.queueAdder}>
+                  <UserRound size={11} aria-hidden="true" />
+                  เพิ่มโดย {item.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+                  {item.addedBy === self && " · คุณ"}
+                </span>
               </div>
               <Button
                 size="icon"
                 variant="ghost"
                 aria-label={`ลบ ${item.source.title || item.source.ref} ออกจากคิว`}
-                disabled={!canControl || busy}
+                disabled={(!canControl && item.addedBy !== self) || busy}
                 onClick={() => {
                   void onRemove(item.id);
                 }}
               >
-                <Trash2 size={15} aria-hidden="true" />
+                <X size={17} aria-hidden="true" />
               </Button>
             </li>
           ))}

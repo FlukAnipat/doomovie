@@ -45,6 +45,7 @@ async function fixture(page: Page, guest = false, configured = true) {
       room.state = state;
       socket.invalidateState({ roomId, state });
     },
+    publish: (queueRev) => socket.invalidateQueue({ roomId, queueRev }),
   });
   await page.route("https://www.youtube.com/**", (route) => {
     expect(new URL(route.request().url()).pathname).toBe("/iframe_api");
@@ -483,20 +484,41 @@ test("late typeahead responses cannot replace the newest query results", async (
   ).toBeVisible();
 });
 
-test("guest source pages remain read-only and never automatically spend chart quota", async ({
+test("members can add attributed queue items while shared playback and non-YouTube sources stay host-only", async ({
   page,
 }) => {
   const { counts } = await fixture(page, true, true);
   const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
   await expect(
     panel.getByLabel("วางลิงก์ YouTube", { exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     panel.getByRole("button", { name: "ค้นหา", exact: true }),
   ).toBeDisabled();
   await expect(
     panel.getByText("เกี่ยวกับข้อมูลและนโยบาย YouTube", { exact: true }),
   ).toBeVisible();
+  await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  const queued = page.getByRole("region", {
+    name: "คิววิดีโอของห้อง",
+    exact: true,
+  });
+  await expect(
+    queued.getByText("เพิ่มโดย source_guest · คุณ", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    queued.getByRole("button", {
+      name: "ลบ lmnopqrstuv ออกจากคิว",
+      exact: true,
+    }),
+  ).toBeEnabled();
+  await expect(
+    queued.getByRole("button", { name: "นำเพลงปัจจุบันออก", exact: true }),
+  ).toBeDisabled();
   const nav = page.getByRole("navigation", {
     name: "เลือกแหล่งวิดีโอ",
     exact: true,
@@ -507,7 +529,7 @@ test("guest source pages remain read-only and never automatically spend chart qu
   ).toBeDisabled();
   expect(counts.writes).toBe(0);
   expect(counts.searches).toBe(0);
-  expect(counts.popular).toBe(0);
+  expect(counts.popular).toBe(1);
   expect(counts.joins).toBe(1);
 });
 

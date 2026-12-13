@@ -6,6 +6,22 @@ import { classify } from "@/lib/source/classify";
 export const queueResultSchema = z.object({
   applied: z.boolean(),
   state: playbackStateSchema,
+  queueRev: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER)
+    .optional()
+    .default(0),
+  current: z
+    .object({
+      id: z.uuid(),
+      addedBy: z.uuid().nullable(),
+      addedName: z.string().min(1).max(80).nullable(),
+    })
+    .nullable()
+    .optional()
+    .default(null),
   items: z
     .array(
       z.object({
@@ -16,11 +32,14 @@ export const queueResultSchema = z.object({
             /^[A-Za-z0-9_-]{11}$/.test(value.ref),
         ),
         startAt: z.number().finite().nonnegative(),
+        addedBy: z.uuid().nullable().optional(),
+        addedName: z.string().min(1).max(80).nullable().optional(),
       }),
     )
     .max(50),
 });
 export type QueueItem = z.infer<typeof queueResultSchema>["items"][number];
+export type QueueCurrent = z.infer<typeof queueResultSchema>["current"];
 export function queueSelection(url: string, title = "") {
   const result = classify(url);
   if (result.kind !== "youtube")
@@ -36,15 +55,16 @@ export function queueSelection(url: string, title = "") {
   };
 }
 export const queueSetupMessage =
-  "คิวยังไม่พร้อม ผู้ดูแลต้องรัน SQL 006 ก่อน (ดู docs/youtube-queue.md)";
-// Isolated RPC boundary for migration 006; generated database types remain untouched.
+  "คิวยังไม่พร้อม ผู้ดูแลต้องติดตั้ง SQL 007 หลังจาก SQL 006 (ดู docs/youtube-queue.md)";
+// Isolated RPC boundary for 006/007; generated database types remain untouched.
 export async function queueRpc(
   client: SupabaseClient,
   name:
     | "room_queue"
     | "enqueue_room_youtube"
     | "advance_room_queue"
-    | "remove_room_queue_item",
+    | "remove_room_queue_item"
+    | "dismiss_room_queue_current",
   args: Record<string, string | number | boolean>,
   signal: AbortSignal,
 ) {

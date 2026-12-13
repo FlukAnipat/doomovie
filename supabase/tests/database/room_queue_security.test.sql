@@ -1,8 +1,8 @@
--- Review/run after 006; all fixtures and mutations roll back.
+-- Review/run after 007; all fixtures and mutations roll back.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(20);
 insert into auth.users(id,role,aud,is_anonymous) values
  ('60000000-0000-4000-8000-000000000001','authenticated','authenticated',false),
  ('60000000-0000-4000-8000-000000000002','authenticated','authenticated',false);
@@ -17,11 +17,14 @@ select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000
 select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000001','abcdefghijk','first',30)->>'applied','false','retry is idempotent even after item starts');
 select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000002','lmnopqrstuv','second',0)->'state'->'source'->>'ref','abcdefghijk','enqueue does not interrupt current source');
 select is(jsonb_array_length(public.room_queue((select id from pg_temp.queue_room))->'items'),1,'one item waits in queue');
+select is(public.room_queue((select id from pg_temp.queue_room))->'items'->0->>'addedBy','60000000-0000-4000-8000-000000000001','attribution comes from authenticated identity');
 set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}';
 select throws_ok($q$select public.room_queue((select id from pg_temp.queue_room))$q$,'42501',null,'outsider cannot read queue');
 select public.join_room('QTS7K2','queue guest');
 select is(jsonb_array_length(public.room_queue((select id from pg_temp.queue_room))->'items'),1,'room viewer can read shared queue');
-select throws_ok($q$select public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000003','123456789ab','guest',0)$q$,'42501',null,'default viewer cannot enqueue');
+select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000003','123456789ab','guest',0)->>'applied','true','member can enqueue without shared playback authority');
+select throws_ok($q$select public.remove_room_queue_item((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000002')$q$,'42501',null,'member cannot delete another member waiting item');
+select is(public.remove_room_queue_item((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000003')->>'applied','true','member can remove own waiting item');
 set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}';
 select is(public.advance_room_queue((select id from pg_temp.queue_room),1,true,120)->'state'->'source'->>'ref','lmnopqrstuv','completion advances FIFO atomically');
 select is(public.advance_room_queue((select id from pg_temp.queue_room),1,true,120)->>'applied','false','duplicate/stale completion does not skip a second song');
@@ -31,5 +34,8 @@ select public.set_room_control((select id from pg_temp.queue_room),false);
 set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000002","role":"authenticated","is_anonymous":false}';
 select is(public.enqueue_room_youtube((select id from pg_temp.queue_room),'61000000-0000-4000-8000-000000000005','23456789abc','shared control',0)->>'applied','true','shared-control member can explicitly enqueue');
 select throws_ok($q$select public.advance_room_queue((select id from pg_temp.queue_room),4,true,120)$q$,'42501',null,'shared-control guest cannot coordinate automatic completion');
+set local request.jwt.claims = '{"sub":"60000000-0000-4000-8000-000000000001","role":"authenticated","is_anonymous":false}';
+select is(public.dismiss_room_queue_current((select id from pg_temp.queue_room),4)->'state'->'source'->>'ref','23456789abc','owner can dismiss current item and start next automatically');
+select is(public.dismiss_room_queue_current((select id from pg_temp.queue_room),4)->>'applied','false','stale dismissal cannot remove a newer song');
 select * from finish();
 rollback;

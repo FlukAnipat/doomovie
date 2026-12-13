@@ -42,6 +42,30 @@ describe("direct YouTube queue admission", () => {
     ).toBe(true);
     const item = { id: crypto.randomUUID(), source: state.source, startAt: 0 };
     expect(
+      queueResultSchema.safeParse({
+        applied: true,
+        state,
+        queueRev: 2,
+        current: { id: item.id, addedBy: state.by, addedName: "member" },
+        items: [{ ...item, addedBy: state.by, addedName: "member" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      queueResultSchema.safeParse({
+        applied: true,
+        state,
+        queueRev: -1,
+        items: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      queueResultSchema.safeParse({
+        applied: true,
+        state,
+        items: [{ ...item, addedBy: "forged-user" }],
+      }).success,
+    ).toBe(false);
+    expect(
       queueResultSchema.safeParse({ applied: true, state, items: [item] })
         .success,
     ).toBe(true);

@@ -61,7 +61,7 @@ export async function GET(request: Request) {
     });
     if (gate.error) {
       if (gate.error.code === "42501")
-        return fail("เฉพาะสมาชิกที่มีสิทธิ์ควบคุมห้องเท่านั้นที่ค้นหาได้", 403);
+        return fail("เฉพาะสมาชิกห้องที่เข้าสู่ระบบเท่านั้นที่ค้นหาได้", 403);
       if (["PGRST202", "42883"].includes(gate.error.code))
         return fail(
           "ผู้ดูแลต้องติดตั้ง SQL 005 สำหรับการค้นหาก่อน · การวางลิงก์ยังใช้ได้",

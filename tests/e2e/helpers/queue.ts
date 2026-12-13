@@ -1,57 +1,78 @@
 import type { Route } from "@playwright/test";
 import type { PlaybackState } from "@/lib/player/state";
-import type { QueueItem } from "@/lib/room/queue";
+import type { QueueItem, QueueCurrent } from "@/lib/room/queue";
 export function queueDouble({
   host,
   read,
   write,
+  name = (id) => (id === host ? "source_host" : "source_guest"),
+  publish = () => {},
 }: {
   host: string;
   read: () => PlaybackState;
   write: (state: PlaybackState) => void;
+  name?: (user: string) => string;
+  publish?: (queueRev: number) => void;
 }) {
   let items: QueueItem[] = [];
+  let current: QueueCurrent = null;
+  let queueRev = 0;
   const requests = new Set<string>();
   let finished = false;
-  const response = (applied = true) => ({ applied, state: read(), items });
+  const response = (applied = true) => ({
+    applied,
+    state: read(),
+    items,
+    current,
+    queueRev,
+  });
   function start(
     source: PlaybackState["source"],
     position: number,
     user: string,
     status: "playing" | "paused" = "playing",
   ) {
-    const previous = read();
     write({
-      ...previous,
+      ...read(),
       source,
       position,
       status,
-      rev: previous.rev + 1,
+      rev: read().rev + 1,
       by: user,
       anchorAt: Date.now(),
     });
   }
   return async (route: Route, user: string) => {
-    const name = new URL(route.request().url()).pathname.split("/").at(-1);
+    const method = new URL(route.request().url()).pathname.split("/").at(-1);
     if (
       ![
         "room_queue",
         "enqueue_room_youtube",
         "advance_room_queue",
         "remove_room_queue_item",
-      ].includes(name ?? "")
+        "dismiss_room_queue_current",
+      ].includes(method ?? "")
     )
       return false;
     const body = route.request().postDataJSON();
-    if (name === "room_queue") {
+    if (method === "room_queue") {
       await route.fulfill({ json: response() });
       return true;
     }
-    if (user !== host) {
+    if (
+      method !== "enqueue_room_youtube" &&
+      user !== host &&
+      !(
+        method === "remove_room_queue_item" &&
+        items.some(
+          (item) => item.id === body.p_item_id && item.addedBy === user,
+        )
+      )
+    ) {
       await route.fulfill({ status: 403, json: { code: "42501" } });
       return true;
     }
-    if (name === "enqueue_room_youtube") {
+    if (method === "enqueue_room_youtube") {
       if (requests.has(body.p_request_id)) {
         await route.fulfill({ json: response(false) });
         return true;
@@ -62,26 +83,45 @@ export function queueDouble({
         ref: body.p_video_id,
         ...(body.p_title ? { title: body.p_title } : {}),
       };
+      const added = {
+        id: body.p_request_id,
+        addedBy: user,
+        addedName: name(user),
+      };
       if (!read().source || finished) {
+        current = added;
         start(source, body.p_start_at, user);
         finished = false;
-      } else
-        items.push({ id: body.p_request_id, source, startAt: body.p_start_at });
-    } else if (name === "advance_room_queue") {
+      } else items.push({ ...added, source, startAt: body.p_start_at });
+    } else if (
+      method === "advance_room_queue" ||
+      method === "dismiss_room_queue_current"
+    ) {
       if (body.p_expected_rev !== read().rev) {
         await route.fulfill({ json: response(false) });
         return true;
       }
       const next = items.shift();
       if (next) {
+        current = {
+          id: next.id,
+          addedBy: next.addedBy ?? null,
+          addedName: next.addedName ?? null,
+        };
         start(next.source, next.startAt, user);
+        finished = false;
+      } else if (method === "dismiss_room_queue_current") {
+        current = null;
+        start(null, 0, user, "paused");
         finished = false;
       } else if (body.p_finished) {
         start(read().source, body.p_position, user, "paused");
         finished = true;
       }
     } else items = items.filter((item) => item.id !== body.p_item_id);
+    queueRev++;
     await route.fulfill({ json: response() });
+    publish(queueRev);
     return true;
   };
 }

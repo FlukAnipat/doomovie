@@ -2,13 +2,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
-import { queueRpc, queueSelection, type QueueItem } from "@/lib/room/queue";
+import {
+  queueRpc,
+  queueSelection,
+  type QueueItem,
+  type QueueCurrent,
+  type queueResultSchema,
+} from "@/lib/room/queue";
+import type { z } from "zod";
+import { subscribeQueueInvalidation } from "@/lib/room/queue-updates";
 import type { PlaybackState } from "@/lib/player/state";
 
 export function useRoomQueue({
   roomId,
   connected,
   canControl,
+  canQueue,
   host,
   playback,
   ended,
@@ -18,6 +27,7 @@ export function useRoomQueue({
   roomId: string;
   connected: boolean;
   canControl: boolean;
+  canQueue: boolean;
   host: boolean;
   playback: PlaybackState | null;
   ended: boolean;
@@ -25,6 +35,8 @@ export function useRoomQueue({
   acceptState: (state: unknown) => void;
 }) {
   const [items, setItems] = useState<QueueItem[]>([]);
+  const [current, setCurrent] = useState<QueueCurrent>(null);
+  const [currentRef, setCurrentRef] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -33,13 +45,31 @@ export function useRoomQueue({
   const version = useRef(0);
   const endedRevision = useRef(-1);
   const retry = useRef<{ key: string; id: string } | null>(null);
+  const latestQueueRev = useRef(-1);
+  const refreshRef = useRef<(() => void) | null>(null);
+  const apply = useCallback(
+    (result: z.infer<typeof queueResultSchema>) => {
+      acceptState(result.state);
+      if (result.queueRev < latestQueueRev.current) return;
+      latestQueueRev.current = result.queueRev;
+      setItems(result.items);
+      setCurrent(result.current);
+      setCurrentRef(result.state.source?.ref ?? null);
+    },
+    [acceptState],
+  );
   const client = () => getBrowserClient() as unknown as SupabaseClient;
   useEffect(() => {
     const stop = new AbortController();
     lifecycle.current = stop;
     let reading = false;
+    let dirty = false;
     async function refresh() {
-      if (reading || mutation.current || stop.signal.aborted) return;
+      if (stop.signal.aborted) return;
+      if (reading || mutation.current) {
+        dirty = true;
+        return;
+      }
       reading = true;
       const current = ++version.current;
       try {
@@ -50,26 +80,37 @@ export function useRoomQueue({
           AbortSignal.any([stop.signal, AbortSignal.timeout(10_000)]),
         );
         if (!stop.signal.aborted && current === version.current) {
-          setItems(result.items);
-          acceptState(result.state);
+          apply(result);
         }
       } catch {
         /* Optional queue setup must not break current playback. Mutation errors are visible. */
       } finally {
         reading = false;
+        if (dirty && !stop.signal.aborted) {
+          dirty = false;
+          void refresh();
+        }
       }
     }
+    refreshRef.current = () => {
+      void refresh();
+    };
+    const unsubscribe = subscribeQueueInvalidation(roomId, () => {
+      if (connected) void refresh();
+    });
     if (connected) void refresh();
     const timer = connected
       ? setInterval(() => {
           void refresh();
-        }, 5000)
+        }, 15000)
       : undefined;
     return () => {
       stop.abort();
       clearInterval(timer);
+      unsubscribe();
+      refreshRef.current = null;
     };
-  }, [roomId, connected, acceptState]);
+  }, [roomId, connected, apply]);
   const run = useCallback(
     async (
       name: Parameters<typeof queueRpc>[1],
@@ -79,7 +120,9 @@ export function useRoomQueue({
       const stop = lifecycle.current;
       if (
         !connected ||
-        !canControl ||
+        !(name === "enqueue_room_youtube" || name === "remove_room_queue_item"
+          ? canQueue
+          : canControl) ||
         !stop ||
         stop.signal.aborted ||
         mutation.current
@@ -99,8 +142,7 @@ export function useRoomQueue({
         );
         if (stop.signal.aborted) return false;
         version.current++;
-        setItems(result.items);
-        acceptState(result.state);
+        apply(result);
         setNotice(
           result.applied
             ? name === "advance_room_queue" &&
@@ -117,10 +159,13 @@ export function useRoomQueue({
         return false;
       } finally {
         mutation.current = false;
-        if (!stop.signal.aborted) setBusy(false);
+        if (!stop.signal.aborted) {
+          setBusy(false);
+          refreshRef.current?.();
+        }
       }
     },
-    [acceptState, canControl, connected, roomId],
+    [apply, canControl, canQueue, connected, roomId],
   );
   const next = useCallback(
     (finished = false) => {
@@ -176,6 +221,7 @@ export function useRoomQueue({
   }
   return {
     items,
+    current: currentRef === playback?.source?.ref ? current : null,
     busy,
     error,
     notice,
@@ -183,5 +229,13 @@ export function useRoomQueue({
     next: () => next(),
     remove: (id: string) =>
       run("remove_room_queue_item", { p_item_id: id }, "ลบออกจากคิวแล้ว"),
+    dismiss: () =>
+      playback
+        ? run(
+            "dismiss_room_queue_current",
+            { p_expected_rev: playback.rev },
+            "นำเพลงปัจจุบันออกแล้ว",
+          )
+        : Promise.resolve(false),
   };
 }

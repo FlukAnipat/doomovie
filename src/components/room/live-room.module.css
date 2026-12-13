@@ -103,7 +103,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 .compactPlayer {
   display: grid;
@@ -165,6 +165,10 @@
 }
 .trackSync {
   color: var(--primary);
+}
+.trackOverview > span.trackSync {
+  font-size: 11px;
+  line-height: 1.4;
 }
 .trackButtons {
   display: flex;
@@ -365,6 +369,11 @@
   border-radius: 12px;
   background: linear-gradient(150deg, var(--card), var(--background));
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.sourceBrowser > nav {
+  flex-shrink: 0;
 }
 
 .watchArea,
@@ -705,6 +714,7 @@
   min-width: 0;
   display: grid;
   gap: 14px;
+  grid-template-rows: auto minmax(200px, 1fr);
 }
 .nowPlaying {
   display: flex;
@@ -735,6 +745,7 @@
   padding-block: 5px;
 }
 .queuePanel {
+  position: relative;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -827,6 +838,23 @@
 .queuePanel footer {
   color: var(--muted-foreground);
   font-size: 10px;
+}
+.queueAdder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.queueCurrent .queueAdder {
+  display: flex;
+  color: #b1ddd1;
+  margin-top: 3px;
+  font-size: 10px;
+}
+.queueCurrent > button {
+  flex-shrink: 0;
+  color: #d5e5eb;
 }
 .queuePanel footer {
   padding: 10px 14px;
@@ -1336,4 +1364,195 @@
 }
 .youtubeRoomControls .playbackTime {
   font-size: 12px;
+}
+
+/* Tall desktop: the video, queue, browser and chat each get a bounded area.
+   The native iframe stays visible while searching or typing in chat. */
+@media (min-width: 1100px) and (min-height: 900px) {
+  .page:has(.transportDock) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .page:has(.transportDock) .header {
+    flex-shrink: 0;
+  }
+  .page:has(.transportDock) .main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .page:has(.transportDock) .heading,
+  .page:has(.transportDock) .connectionBar {
+    flex-shrink: 0;
+  }
+  .page:has(.transportDock) .layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr) minmax(150px, 0.3fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+  .page:has(.transportDock) .watchArea {
+    min-height: 0;
+  }
+  .page:has(.transportDock) .workspace {
+    height: 100%;
+    min-height: 0;
+  }
+  .page:has(.transportDock) .compactPlayer {
+    grid-template-columns: minmax(200px, 356px) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .page:has(.transportDock) .trackOverview {
+    gap: 6px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .page:has(.transportDock) .trackOverview h2 {
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-line-clamp: 2;
+  }
+  .page:has(.transportDock) .youtubeDisclosure {
+    padding: 5px 10px;
+    font-size: 9px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .page:has(.transportDock) .youtubeDisclosure > p {
+    font-size: 9px;
+  }
+  .page:has(.transportDock) .playerColumn {
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .page:has(.transportDock) .queuePanel {
+    min-height: 0;
+  }
+  .page:has(.transportDock) .queuePanel header {
+    padding: 4px 10px;
+  }
+  .page:has(.transportDock) .queuePanel > p {
+    padding: 4px 8px;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .page:has(.transportDock) .queueNotice[data-compact="true"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .page:has(.transportDock) .queueCurrent {
+    padding: 6px 10px;
+  }
+  .page:has(.transportDock) .queuePanel ol {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .page:has(.transportDock) .queueEmpty {
+    min-height: 40px;
+    flex: 1;
+    padding: 8px;
+  }
+  .page:has(.transportDock) .queueEmpty svg {
+    display: none;
+  }
+  .page:has(.transportDock) .queuePanel footer {
+    padding: 5px 10px;
+  }
+  .page:has(.transportDock) .sourceBrowser {
+    min-height: 0;
+    height: 100%;
+  }
+  .page:has(.transportDock) .chat {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .page:has(.transportDock) .chatHeading {
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+  .page:has(.transportDock) .chatLog {
+    height: auto;
+    min-height: 30px;
+    flex: 1;
+    padding: 8px 14px;
+  }
+  .page:has(.transportDock) .chatEmpty {
+    gap: 2px;
+  }
+  .page:has(.transportDock) .chatEmpty svg {
+    display: none;
+  }
+  .page:has(.transportDock) .chatEmpty p {
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .page:has(.transportDock) .chatEmpty > span {
+    font-size: 9px;
+    line-height: 1.4;
+  }
+  .page:has(.transportDock) .chatForm {
+    padding: 7px 12px 4px;
+  }
+  .page:has(.transportDock) .chatForm > p:not([role="alert"]),
+  .page:has(.transportDock) .chatDisclaimer {
+    display: none;
+  }
+  .page:has(.transportDock) .chatDisclaimer {
+    font-size: 9px;
+    padding: 0 12px 5px;
+  }
+  .page:has(.transportDock) .sidebar {
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .page:has(.transportDock) .sidebar .members {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+  }
+  .page:has(.transportDock) .membersHeading,
+  .page:has(.transportDock) .sidebarFooter,
+  .page:has(.transportDock) .snapshot {
+    flex-shrink: 0;
+  }
+  .page:has(.transportDock) .membersHeading {
+    padding: 10px 12px 4px;
+  }
+  .page:has(.transportDock) .snapshot {
+    margin: 0 12px 7px;
+    font-size: 9px;
+  }
+  .page:has(.transportDock) .member {
+    padding: 6px 4px;
+  }
+  .page:has(.transportDock) .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .page:has(.transportDock) .inviteHint,
+  .page:has(.transportDock) .sidebarFooter > p {
+    display: none;
+  }
+  .page:has(.transportDock) .sidebarFooter {
+    padding: 6px 10px;
+  }
 }

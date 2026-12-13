@@ -415,6 +415,15 @@ export function useRoomPlayer(
   }, []);
   const setLocalAudio = useCallback((volume: number, muted: boolean) => {
     runtime.current?.adapter.youtube.setLocalAudio(volume, muted);
+    if (
+      context.current.connected &&
+      access.current.youtubeConsent &&
+      !access.current.chatOnly &&
+      !access.current.suspended &&
+      runtime.current?.engine.canonical()?.status === "playing"
+    ) {
+      runtime.current.adapter.youtube.resumeAfterGesture();
+    }
     if (Number.isFinite(volume))
       setAudio({ volume: Math.max(0, Math.min(100, volume)), muted });
   }, []);
