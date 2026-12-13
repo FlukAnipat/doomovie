@@ -225,6 +225,92 @@ test("member attribution, private realtime updates, owner cross removal and auto
       path: test.info().outputPath("balanced-realtime-room.png"),
       fullPage: false,
     });
+    await page.getByRole("button", { name: "เต็มจอตัวเล่น", exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const frame = document.querySelector("iframe")!;
+          return (
+            document.fullscreenElement !== null &&
+            frame.getBoundingClientRect().height >= innerHeight - 2
+          );
+        }),
+      )
+      .toBe(true);
+    await page.evaluate(() => document.exitFullscreen());
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+      { width: 667, height: 375 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+      { width: 1366, height: 768 },
+      { width: 1440, height: 900 },
+      { width: 1920, height: 1080 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => {
+        const scroll = document.querySelector(
+          '[data-testid="live-room-scroll"]',
+        )! as HTMLElement;
+        const dock = document.querySelector('[aria-label="แถบควบคุมทั้งห้อง"]')!;
+        const dockRect = dock.getBoundingClientRect();
+        const cards = [
+          '[aria-label="คิววิดีโอของห้อง"]',
+          '[aria-label="หน้า YouTube"]',
+          '[aria-label="ข้อความในห้อง"]',
+          "aside",
+        ].map((selector) => {
+          const rect = document
+            .querySelector(selector)!
+            .getBoundingClientRect();
+          return { left: rect.left, right: rect.right, width: rect.width };
+        });
+        return {
+          width: scroll.getBoundingClientRect().width,
+          fits:
+            document.documentElement.scrollWidth <= innerWidth &&
+            scroll.scrollWidth <= scroll.clientWidth,
+          reserved: scroll.getBoundingClientRect().bottom <= dockRect.top,
+          cards,
+          buttons: [...dock.querySelectorAll("button")].map((button) => {
+            const rect = button.getBoundingClientRect();
+            return {
+              left: rect.left,
+              right: rect.right,
+              bottom: rect.bottom,
+              width: rect.width,
+              height: rect.height,
+            };
+          }),
+          inputSize: getComputedStyle(
+            document.querySelector("input[placeholder]")!,
+          ).fontSize,
+        };
+      });
+      expect(layout.fits, JSON.stringify(viewport)).toBe(true);
+      expect(layout.reserved).toBe(true);
+      expect(layout.width).toBeGreaterThan(viewport.width * 0.9);
+      for (const card of layout.cards) {
+        expect(card.left).toBeGreaterThanOrEqual(0);
+        expect(card.right).toBeLessThanOrEqual(viewport.width);
+        expect(card.width).toBeGreaterThan(200);
+      }
+      for (const button of layout.buttons) {
+        expect(button.left).toBeGreaterThanOrEqual(0);
+        expect(button.right).toBeLessThanOrEqual(viewport.width);
+        expect(button.bottom).toBeLessThanOrEqual(viewport.height);
+        if (viewport.width <= 600) {
+          expect(button.width).toBeGreaterThanOrEqual(44);
+          expect(button.height).toBeGreaterThanOrEqual(44);
+        }
+      }
+      if (viewport.width <= 600) expect(layout.inputSize).toBe("16px");
+      await page.screenshot({
+        path: test.info().outputPath(`responsive-${viewport.width}.png`),
+        fullPage: false,
+      });
+    }
   } finally {
     await context.close();
   }

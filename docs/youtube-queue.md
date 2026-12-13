@@ -26,7 +26,8 @@ SQL. Older queue items have unknown attribution and are labeled honestly.
   event triggers an authorized queue snapshot read, never trusts broadcast
   content as queue state. Queue revisions reject older snapshots.
   A 15-second read is only a recovery fallback; mutations update locally at once.
-- Desktop screens at least 1100×900 use bounded workspace/chat rows and separate
+- Desktop screens at least 1200×900 use full-height player/queue and browser
+  columns, with chat/members in a dedicated right rail and separate
   list scroll areas. The iframe stays visible while chatting; the queue fills
   its column instead of leaving an unmatched gap. Small screens retain safe
   scrolling, and new tracks bring the existing player into view.
@@ -52,6 +53,27 @@ Desktop/mobile screenshots are reviewed. Tests use local SDK/API/database double
 real Supabase SQL/pgTAP execution and provider playback are not claimed. The
 rollback-only database fixtures are updated for 007. No hosted SQL or deployment
 is performed by the coding agent.
+
+## Responsive room layout
+
+- The room uses up to 1840px, with fluid side gutters instead of the site's
+  narrower landing-page container. Desktop player/browser panels keep separate
+  columns; below 1024px they stack. Chat/members stack below 768px.
+- Smaller laptops use page scrolling rather than squeezing the player, metadata
+  and queue into a short fixed-height grid. Tall desktop screens retain bounded
+  panels with independent queue, search-result and chat scrolling. The
+  conversation rail no longer takes height away from the queue.
+- Mobile dock buttons have 44px touch targets, with safe-area bottom padding and
+  matching reserved content space. Text fields use 16px on narrow screens to
+  avoid focus zoom. Long titles truncate or wrap without widening the page.
+- This layout does not change YouTube visibility/background playback rules,
+  shared playback permissions, queue storage or Realtime behavior.
+- Verification uses Chromium viewport sizes from 320px to 1920px, including
+  phone landscape, tablets, short laptops and tall desktops. Regression checks
+  cover page/card overflow, dock clearance, 44px dock/result actions, search-card
+  title/action separation, single-line navigation labels and reaching the final
+  leave button on a small phone. Screenshots use local provider/database doubles,
+  not live YouTube media. Physical devices and Safari are not yet verified.
 
 The user explicitly requested removing YouTube approval checkboxes, manual URL
 checking and playable-preview admission. Real room YouTube selections now go

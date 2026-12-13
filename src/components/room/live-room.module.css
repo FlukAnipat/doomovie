@@ -1,4 +1,4 @@
-.page {
+.page:global(.page-container) {
   position: relative;
   --background: #101827;
   --card: #172237;
@@ -8,11 +8,14 @@
   --primary: #21dcac;
   --primary-foreground: #07251f;
   --ring: #21dcac;
-  width: min(1600px, calc(100% - 32px));
+  --dock-height: 96px;
+  width: min(1840px, calc(100% - 48px));
   padding-bottom: 40px;
 }
 .page:has(.transportDock) {
-  height: calc(100dvh - 100px);
+  height: calc(
+    100dvh - var(--dock-height) - env(safe-area-inset-bottom) - 12px
+  );
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
@@ -25,7 +28,7 @@
   overflow: hidden;
 }
 
-.header {
+.page .header {
   height: 52px;
   border-bottom: 1px solid var(--border);
 }
@@ -56,7 +59,7 @@
 
 .eyebrow {
   color: var(--primary);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 1px;
   margin-bottom: 6px;
@@ -92,7 +95,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.38fr);
   align-items: start;
   gap: 16px;
 }
@@ -101,7 +104,7 @@
 }
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(380px, 0.8fr);
   gap: 16px;
   align-items: stretch;
 }
@@ -109,7 +112,7 @@
   display: grid;
   grid-template-columns: minmax(200px, 1.35fr) minmax(0, 0.9fr);
   gap: 14px;
-  padding: 10px;
+  padding: 14px;
   align-items: start;
 }
 .compactPlayer .stage {
@@ -150,7 +153,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--primary);
 }
 .trackState {
@@ -160,7 +163,7 @@
   color: #b9d7fa;
 }
 .trackOverview > p {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.7;
 }
 .trackSync {
@@ -176,9 +179,9 @@
   gap: 5px;
 }
 .trackButtons button {
-  font-size: 10px;
-  min-height: 32px;
-  padding-inline: 7px;
+  font-size: 12px;
+  min-height: 40px;
+  padding-inline: 10px;
   border-radius: 30px;
 }
 .queueCurrent {
@@ -219,11 +222,13 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 88px;
+  height: calc(var(--dock-height) + env(safe-area-inset-bottom));
   display: flex;
   align-items: stretch;
   gap: 8px;
-  padding: 4px 10px 8px;
+  padding: 8px max(16px, env(safe-area-inset-right))
+    calc(10px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   border-top: 1px solid #33445e;
   background: #0f192b;
   box-shadow: 0 -8px 24px rgb(0 0 0 / 18%);
@@ -364,6 +369,7 @@
   color: #f1fffb;
 }
 .sourceBrowser {
+  container-type: inline-size;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1174,13 +1180,13 @@
   margin: 0;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1199px) {
   .compactPlayer {
-    grid-template-columns: minmax(200px, 1fr) minmax(0, 0.75fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .workspace {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr);
     gap: 12px;
   }
   .layout {
@@ -1189,15 +1195,18 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1023px) {
+  .page:global(.page-container) {
+    width: calc(100% - 32px);
+  }
   .compactPlayer {
-    grid-template-columns: minmax(200px, 1.3fr) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 1.3fr) minmax(0, 1fr);
   }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
   .layout {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 0.6fr);
   }
 
   .stage {
@@ -1205,13 +1214,13 @@
   }
 
   .main {
-    padding-top: 24px;
+    padding-top: 16px;
   }
 
   .heading {
     align-items: flex-start;
     flex-wrap: wrap;
-    gap: 18px;
+    gap: 12px;
   }
 
   .notice {
@@ -1223,7 +1232,26 @@
     padding-inline: 16px;
   }
 }
+@media (max-width: 767px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compactPlayer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 600px) {
+  .page:global(.page-container) {
+    --dock-height: 112px;
+    width: calc(100% - 24px);
+  }
+  .heading > div {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .page input:not([type="range"]):not([type="checkbox"]) {
+    font-size: 16px;
+  }
   .compactPlayer {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1241,9 +1269,9 @@
     min-height: 240px;
   }
   .transportDock {
-    height: 86px;
-    gap: 2px;
-    padding-inline: 4px;
+    gap: 4px;
+    padding-inline: max(8px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
   }
   .dockSide {
     flex-direction: column;
@@ -1251,14 +1279,18 @@
     gap: 0;
   }
   .dockSide button {
-    width: 32px;
-    height: 32px;
-    min-height: 32px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
   .dockMain {
-    grid-template-columns: minmax(0, 1fr) 42px 24px;
-    gap: 8px;
-    padding-inline: 14px;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .dockMain::before {
+    clip-path: none;
+    border-radius: 12px;
   }
   .dockTrack img {
     width: 36px;
@@ -1268,14 +1300,14 @@
     gap: 6px;
   }
   .dockTrack p {
-    font-size: 10px;
+    font-size: 12px;
   }
   .dockTrack span {
-    font-size: 9px;
+    font-size: 11px;
   }
   .dockPlay {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
   .dockActions {
     position: static;
@@ -1283,17 +1315,31 @@
     gap: 0;
   }
   .dockActions button {
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
   }
   .dockActions button svg {
-    width: 13px;
-    height: 13px;
+    width: 18px;
+    height: 18px;
   }
   .dockVolume,
   .dockProvider {
     display: none;
+  }
+}
+@media (max-width: 400px) {
+  .dockTrack img {
+    display: none;
+  }
+  .queuePanel li,
+  .queueCurrent {
+    gap: 6px;
+  }
+  .queueCurrent img,
+  .queuePanel li > img {
+    width: 48px;
+    height: 32px;
   }
 }
 .youtubeFrame {
@@ -1366,9 +1412,9 @@
   font-size: 12px;
 }
 
-/* Tall desktop: the video, queue, browser and chat each get a bounded area.
+/* Tall desktop: a full-height workspace with a dedicated conversation rail.
    The native iframe stays visible while searching or typing in chat. */
-@media (min-width: 1100px) and (min-height: 900px) {
+@media (min-width: 1200px) and (min-height: 900px) {
   .page:has(.transportDock) {
     display: flex;
     flex-direction: column;
@@ -1390,20 +1436,29 @@
   .page:has(.transportDock) .layout {
     flex: 1;
     min-height: 0;
-    grid-template-rows: minmax(0, 1fr) minmax(150px, 0.3fr);
+    grid-template-columns:
+      minmax(0, 1.35fr) minmax(0, 1fr)
+      minmax(280px, 0.8fr);
+    grid-template-rows: minmax(240px, 1fr) minmax(220px, 0.8fr);
     gap: 12px;
     align-items: stretch;
   }
   .page:has(.transportDock) .watchArea {
-    min-height: 0;
+    display: contents;
   }
   .page:has(.transportDock) .workspace {
-    height: 100%;
-    min-height: 0;
+    display: contents;
   }
   .page:has(.transportDock) .compactPlayer {
-    grid-template-columns: minmax(200px, 356px) minmax(0, 1fr);
+    grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1fr);
     gap: 12px;
+  }
+  .page:has(.transportDock) .youtubeFrame {
+    height: 200px;
+    aspect-ratio: auto;
+  }
+  .page:has(.transportDock) .videoStage:fullscreen .youtubeFrame {
+    height: 100%;
   }
   .page:has(.transportDock) .trackOverview {
     gap: 6px;
@@ -1411,22 +1466,24 @@
     overflow-y: auto;
   }
   .page:has(.transportDock) .trackOverview h2 {
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.5;
     -webkit-line-clamp: 2;
   }
   .page:has(.transportDock) .youtubeDisclosure {
     padding: 5px 10px;
-    font-size: 9px;
+    font-size: 11px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0 10px;
   }
   .page:has(.transportDock) .youtubeDisclosure > p {
-    font-size: 9px;
+    font-size: 11px;
   }
   .page:has(.transportDock) .playerColumn {
+    grid-column: 1;
+    grid-row: 1 / -1;
     min-height: 0;
     grid-template-rows: auto minmax(0, 1fr);
     gap: 10px;
@@ -1474,10 +1531,14 @@
     padding: 5px 10px;
   }
   .page:has(.transportDock) .sourceBrowser {
+    grid-column: 2;
+    grid-row: 1 / -1;
     min-height: 0;
     height: 100%;
   }
   .page:has(.transportDock) .chat {
+    grid-column: 3;
+    grid-row: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -1518,6 +1579,8 @@
     padding: 0 12px 5px;
   }
   .page:has(.transportDock) .sidebar {
+    grid-column: 3;
+    grid-row: 2;
     min-height: 0;
     height: 100%;
     overflow-y: auto;
@@ -1554,5 +1617,13 @@
   }
   .page:has(.transportDock) .sidebarFooter {
     padding: 6px 10px;
+  }
+}
+@media (min-width: 1200px) and (max-width: 1399px) and (min-height: 900px) {
+  .page:has(.transportDock) .compactPlayer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page:has(.transportDock) .trackOverview {
+    max-height: 140px;
   }
 }

@@ -178,6 +178,68 @@ async function fixture(page: Page, guest = false, configured = true) {
   return { counts, room };
 }
 
+test("room search cards and navigation adapt to their panel width without clipped actions", async ({
+  page,
+}) => {
+  await fixture(page);
+  const source = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await expect(source.getByRole("heading").first()).toBeVisible();
+  for (const width of [320, 390, 768, 1024, 1200, 1366, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await source.scrollIntoViewIfNeeded();
+    const geometry = await source.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const rows = [...element.querySelectorAll("li")].map((row) => {
+        const bounds = row.getBoundingClientRect();
+        const button = row.querySelector("button")!.getBoundingClientRect();
+        const title = row.querySelector("h4")!.getBoundingClientRect();
+        return {
+          fits:
+            button.left >= bounds.left &&
+            button.right <= bounds.right &&
+            title.left >= bounds.left &&
+            title.right <= bounds.right,
+          noOverlap: title.right <= button.left || title.bottom <= button.top,
+          buttonHeight: button.height,
+        };
+      });
+      return { left: rect.left, right: rect.right, rows };
+    });
+    expect(geometry.left).toBeGreaterThanOrEqual(0);
+    expect(geometry.right).toBeLessThanOrEqual(width);
+    expect(geometry.rows).toHaveLength(4);
+    for (const row of geometry.rows) {
+      expect(row.fits, `result at ${width}px`).toBe(true);
+      expect(row.noOverlap).toBe(true);
+      expect(row.buttonHeight).toBeGreaterThanOrEqual(44);
+    }
+    const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
+    const labelsFit = await nav.locator("a > span").evaluateAll((labels) =>
+      labels.every((label) => {
+        const style = getComputedStyle(label);
+        return (
+          style.whiteSpace === "nowrap" &&
+          label.getBoundingClientRect().height < 30
+        );
+      }),
+    );
+    expect(labelsFit).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`search-cards-${width}.png`),
+      fullPage: false,
+    });
+  }
+  const leave = page.getByRole("button", { name: "ออกจากห้อง", exact: true });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await leave.scrollIntoViewIfNeeded();
+  const leaveBounds = await leave.boundingBox();
+  const dockBounds = await page
+    .getByRole("region", { name: "แถบควบคุมทั้งห้อง", exact: true })
+    .boundingBox();
+  expect(leaveBounds!.y).toBeGreaterThanOrEqual(0);
+  expect(leaveBounds!.y + leaveBounds!.height).toBeLessThan(dockBounds!.y);
+});
+
 test("provider routes preserve the player/chat/membership; charts and queue admission need no checkboxes or preview", async ({
   page,
 }) => {

@@ -15,7 +15,7 @@
   gap: 6px;
   padding: 8px 5px;
   border-bottom: 2px solid transparent;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted-foreground);
 }
 .navigation a:hover {
@@ -26,6 +26,12 @@
   background: linear-gradient(rgb(33 220 172 / 15%), transparent);
   border-color: var(--primary);
   color: var(--primary);
+}
+.navigation a > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .navigation small {
   font-size: 8px;
@@ -187,7 +193,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
-@media (min-width: 1100px) and (min-height: 900px) {
+@media (min-width: 1200px) and (min-height: 900px) {
   .panel {
     display: flex;
     flex-direction: column;
@@ -247,7 +253,7 @@
 }
 .result {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: clamp(88px, 7vw, 128px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -287,7 +293,7 @@
 }
 .videoInfo h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -301,7 +307,7 @@
 }
 .videoInfo p {
   color: var(--primary);
-  font-size: 10px;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -313,11 +319,12 @@
 }
 .choose {
   border-radius: 30px;
-  font-size: 10px;
-  padding-inline: 9px;
+  font-size: 12px;
+  min-height: 44px;
+  padding-inline: 12px;
   gap: 4px;
 }
-@media (max-width: 1100px) and (min-width: 801px) {
+@media (max-width: 1199px) and (min-width: 1024px) {
   .result {
     grid-template-columns: 80px minmax(0, 1fr);
   }
@@ -334,10 +341,13 @@
   }
 }
 @media (max-width: 600px) {
+  .panel {
+    padding: 12px;
+  }
   .navigation a {
     flex-wrap: wrap;
     gap: 4px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .navigation small {
     display: none;
@@ -351,5 +361,41 @@
   }
   .results {
     max-height: 460px;
+  }
+  .inputRow {
+    flex-wrap: wrap;
+  }
+  .inputRow input {
+    flex-basis: 180px;
+  }
+  .inputRow button {
+    min-height: 44px;
+  }
+}
+/* Respond to the card width, not just the device width: the desktop browser
+   column can be narrower than a tablet's full-width browser. */
+@container (max-width: 500px) {
+  .navigation a {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    min-height: 68px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .navigation a > span {
+    max-width: 100%;
+  }
+  .navigation small {
+    display: none;
+  }
+  .result {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .thumbnail {
+    grid-row: 1 / 3;
+  }
+  .choose {
+    grid-column: 2;
+    justify-self: start;
   }
 }
