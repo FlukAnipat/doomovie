@@ -1,5 +1,33 @@
 # One-click YouTube room queue
 
+## Visible separate room window from the lobby
+
+The existing **สร้างห้อง** and **เข้าร่วมห้อง** gestures open an ordinary room
+window on desktop, with no new button. Creation reserves a blank window
+synchronously before the Auth/API awaits, then navigates it to the validated
+same-origin room route. Failures close the reserved window. The popup's opener
+is removed immediately; no credentials, room tokens or third-party URLs are
+passed through it. The normal Supabase session and room authorization still apply.
+
+The lobby stays open and displays a status notice. If a popup is blocked, fails
+to navigate, or is closed while creation is pending, navigation falls back to
+the original tab. Small-screen/touch devices use the original tab without
+attempting a popup. Direct room/invite routes are unchanged.
+
+The browser controls window placement and may override requested dimensions.
+Users must arrange the room beside their work window and keep the player
+visible; the site cannot snap other windows or force itself always on top.
+Switching tabs in the work window must not create more popups or another player.
+This is **not** hidden/background YouTube playback: minimizing or covering the
+room, locking the screen and OS sleep retain their existing restrictions.
+Browser autoplay restrictions still apply.
+
+Verification: typecheck, lint, build, 323 unit tests and 74 Chromium E2E tests
+pass. Window tests cover authenticated entry, playback while using another work
+tab, asynchronous reservation, creation failure/closure cleanup, blocked-popup
+fallback and mobile same-tab entry. Provider/database calls use local doubles;
+live autoplay and OS window-management behavior are not claimed.
+
 ## Immediate visible-player autoplay recovery
 
 The official widget can return to `UNSTARTED` after denying sound autoplay,

@@ -1,4 +1,9 @@
-import { expect, type Page, type WebSocketRoute } from "@playwright/test";
+import {
+  expect,
+  type Page,
+  type BrowserContext,
+  type WebSocketRoute,
+} from "@playwright/test";
 
 /** Pinned SDK uses JSON control frames and kind-3 binary JSON broadcast pushes. */
 function decodeFrame(raw: string | Buffer): unknown {
@@ -21,7 +26,7 @@ function decodeFrame(raw: string | Buffer): unknown {
 }
 
 /** Never connects to the hosted WebSocket service. */
-export async function mockRoomSocket(page: Page) {
+export async function mockRoomSocket(page: Page | BrowserContext) {
   const joined: string[] = [];
   const privateTopics: boolean[] = [];
   let chatSocket: WebSocketRoute | undefined;

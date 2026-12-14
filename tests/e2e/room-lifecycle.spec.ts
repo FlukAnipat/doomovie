@@ -20,6 +20,10 @@ test("LAN origin passes the real API origin gate without calling Supabase", asyn
 test("creates and reloads a real-route room using mocked Supabase, then leaves", async ({
   page,
 }) => {
+  // Exercise the popup-blocked fallback here; dedicated tests cover room windows.
+  await page.addInitScript(() => {
+    window.open = () => null;
+  });
   const userId = "00000000-0000-4000-8000-000000000001";
   const socket = await mockRoomSocket(page);
   const now = new Date().toISOString();
