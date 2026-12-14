@@ -7,6 +7,9 @@ export async function mockAccountSession(
   username?: string,
   anonymous = false,
 ) {
+  // Page-level fixture routes take precedence. Anything they do not explicitly
+  // handle must fail locally, never reach a hosted database with a test token.
+  await page.context().route("**/rest/v1/**", (route) => route.abort());
   let loggedIn = false;
   const user = {
     id,

@@ -232,7 +232,7 @@ describe("official YouTube Data API search boundary", () => {
     mocks.key.mockReturnValue(null);
     const response = await GET(request());
     expect(response.status).toBe(503);
-    expect(await response.text()).toContain("YOUTUBE_API_KEY");
+    expect(await response.text()).toContain("การค้นหายังไม่พร้อม");
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });

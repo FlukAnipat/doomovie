@@ -25,19 +25,19 @@ const menus = [
     value: "url",
     label: "ลิงก์อื่น ๆ",
     icon: Link2,
-    help: "วางลิงก์ไฟล์วิดีโอหรือ HLS ระบบตรวจชนิดให้เอง ไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ",
+    help: "วางลิงก์ไฟล์วิดีโอ ระบบตรวจให้เอง ไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ",
   },
   {
     value: "youtube",
     label: "YouTube",
     icon: SquarePlay,
-    help: "ใช้ลิงก์ watch, youtu.be, embed หรือ shorts · เล่นผ่านตัวเล่นทางการของ YouTube",
+    help: "วางลิงก์วิดีโอจาก YouTube เพื่อเล่นพร้อมกันในห้อง",
   },
   {
     value: "external",
     label: "Netflix",
     icon: LockKeyhole,
-    help: "แต่ละคนใช้บัญชีของตัวเอง · เปิดเว็บต้นทาง ไม่ฝังหรือควบคุม Netflix · เพิ่มใน Step 7c",
+    help: "บริการนี้ยังไม่เปิดให้ใช้ · การรับชมต้องใช้บัญชี Netflix ของแต่ละคน",
   },
   {
     value: "upload",
@@ -48,7 +48,7 @@ const menus = [
 ] as const;
 const labels: Record<ClassifiedLink["kind"], string> = {
   youtube: "YouTube",
-  hls: "HLS",
+  hls: "วิดีโอสตรีม",
   html5: "ไฟล์วิดีโอ",
   external: "Netflix",
   unknown_media: "ลิงก์ไม่ระบุชนิดไฟล์",
@@ -132,7 +132,7 @@ function SourcePicker({
     }
     if (link.kind === "youtube") {
       setInfo(
-        `ตรวจพบ YouTube${link.startAt === undefined ? "" : ` · เริ่มที่ ${link.startAt} วินาที`} · ${demo ? "ตัวอย่าง UI เท่านั้น" : "กดเล่นตัวอย่างก่อนโหลดเข้าห้อง"}`,
+        `ตรวจพบ YouTube${link.startAt === undefined ? "" : ` · เริ่มที่ ${link.startAt} วินาที`} · ${demo ? "โหมดตัวอย่างเท่านั้น" : "กดเล่นตัวอย่างก่อนโหลดเข้าห้อง"}`,
       );
       if (demo)
         setResult({
@@ -152,8 +152,8 @@ function SourcePicker({
     if (link.kind === "external") {
       setInfo(
         demo
-          ? "ตัวอย่าง UI เท่านั้น ไม่เปิด Netflix จริง"
-          : "ตรวจพบ Netflix · รอเปิดใช้งานใน Step 7c",
+          ? "โหมดตัวอย่างเท่านั้น ไม่เปิด Netflix จริง"
+          : "Netflix ยังไม่เปิดให้ใช้ในขณะนี้",
       );
       if (demo)
         setResult({
@@ -163,9 +163,7 @@ function SourcePicker({
       return;
     }
     if (link.kind === "hls") {
-      setInfo(
-        "ตรวจพบ HLS · รอ adapter ใน Step 7d ยังไม่เรียก playlist หรือโหลดสตรีม",
-      );
+      setInfo("วิดีโอรูปแบบนี้ยังไม่รองรับ กรุณาใช้ลิงก์ YouTube หรือไฟล์ MP4/WebM");
       return;
     }
     let ref: string;
@@ -177,7 +175,7 @@ function SourcePicker({
     }
     if (demo) {
       if (link.kind === "unknown_media") {
-        setInfo("ต้องตรวจ metadata ในห้องจริง · ห้องจำลองไม่ติดต่อเว็บต้นทาง");
+        setInfo("ต้องทดสอบการเล่นในห้องจริง · ห้องจำลองไม่ติดต่อผู้ให้บริการ");
         return;
       }
       setResult({
@@ -197,7 +195,7 @@ function SourcePicker({
         return;
       }
       setResult({
-        label: "ไฟล์วิดีโอ · ตรวจ metadata ผ่านแล้ว",
+        label: "ไฟล์วิดีโอ · ตรวจไฟล์ผ่านแล้ว",
         source: { provider: "html5", ref: media.url },
       });
       setInfo(
@@ -354,7 +352,7 @@ function SourcePicker({
         <p className="small muted">
           {demo
             ? "ห้องจำลอง: ไม่ probe ไม่ส่งลิงก์ไปต้นทาง"
-            : "การตรวจลิงก์ติดต่อโฮสต์จากเบราว์เซอร์ของคุณโดยตรง ผู้ให้บริการอาจเห็น IP · ไม่ scrape หรือ proxy"}
+            : "การตรวจลิงก์จะติดต่อผู้ให้บริการโดยตรง ซึ่งอาจได้รับข้อมูลเครือข่ายของคุณ ระบบไม่ดึงวิดีโอที่ซ่อนอยู่จากหน้าเว็บอื่น"}
         </p>
         {!demo &&
           menu !== "upload" &&

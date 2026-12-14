@@ -66,10 +66,10 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
           ) {
             setSetupReason(
               value.reason === "server_config"
-                ? "ยังไม่ได้ตั้งค่า server secret ที่ถูกต้องบนเครื่องนี้"
+                ? "บริการเข้าสู่ระบบยังไม่พร้อม กรุณาลองใหม่ภายหลัง"
                 : value.reason === "account_sql"
-                  ? "ยังไม่พบ SQL ระบบบัญชีใหม่ใน Supabase"
-                  : "เชื่อมต่อระบบบัญชีไม่ได้ กรุณาลองใหม่หรือตรวจการตั้งค่า",
+                  ? "บริการสมัครสมาชิกยังไม่พร้อม กรุณาลองใหม่ภายหลัง"
+                  : "เชื่อมต่อระบบบัญชีไม่ได้ กรุณาลองใหม่ภายหลัง",
             );
           }
         }
@@ -151,7 +151,8 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
       const auth = getBrowserClient().auth;
       if (mode === "login") {
         const current = await auth.getSession();
-        if (current.error) throw new Error("อ่าน session เดิมไม่สำเร็จ กรุณาลองใหม่");
+        if (current.error)
+          throw new Error("ตรวจสอบการเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
         if (
           current.data.session?.user.is_anonymous === true &&
           !replaceAccepted
@@ -177,9 +178,9 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
               : "เข้าสู่ระบบไม่สำเร็จ",
           );
         const tokens = tokenPairSchema.safeParse(value);
-        if (!tokens.success) throw new Error("ข้อมูล session ไม่ถูกต้อง กรุณาลองใหม่");
+        if (!tokens.success) throw new Error("เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
         const result = await auth.setSession(tokens.data);
-        if (result.error) throw new Error("บันทึก session ไม่สำเร็จ กรุณาลองใหม่");
+        if (result.error) throw new Error("เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
         const verified = await auth.getUser();
         if (verified.error || verified.data.user?.is_anonymous !== false)
           throw new Error("ยืนยันบัญชีไม่สำเร็จ กรุณาลองใหม่");
@@ -196,9 +197,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
         if (result.error) throw new Error("ตั้งรหัสผ่านไม่สำเร็จ กรุณาลองใหม่");
         const refreshed = await auth.refreshSession();
         if (refreshed.error)
-          throw new Error(
-            "ตั้งรหัสผ่านแล้ว แต่ต่ออายุ session ไม่สำเร็จ กรุณาเข้าสู่ระบบใหม่",
-          );
+          throw new Error("ตั้งรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่เพื่อใช้งานต่อ");
         router.replace(next);
       } else {
         const fields = registrationSchema.parse({
@@ -226,7 +225,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
           );
           if (result.error)
             throw new Error(
-              "ผูกบัญชีไม่สำเร็จ ชื่อผู้ใช้อาจถูกใช้แล้ว หรือผู้ดูแลยังไม่ได้เปิด Manual linking",
+              "ผูกบัญชีไม่สำเร็จ ชื่อผู้ใช้อาจถูกใช้แล้ว หรือบริการนี้ยังไม่พร้อม กรุณาติดต่อผู้ดูแล",
             );
           setNotice(
             "ส่งคำขอยืนยันอีเมลแล้ว เปิดลิงก์ในอีเมล แล้วตั้งรหัสผ่านอีกครั้งเพื่อเก็บสิทธิ์ห้องเดิมไว้ ไม่ต้องออกจากบัญชีเดิม",
@@ -327,8 +326,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
           )}
           {insecureLan && (
             <p className={styles.setupNotice}>
-              LAN นี้ใช้ HTTP ไม่เข้ารหัส · ใช้เฉพาะบัญชีและรหัสผ่านทดสอบ บริการจริงต้องใช้
-              HTTPS
+              การเชื่อมต่อนี้ไม่เข้ารหัส ใช้เฉพาะบัญชีทดสอบ และอย่าใช้รหัสผ่านที่ใช้กับบริการจริง
             </p>
           )}
           {anonymous && (

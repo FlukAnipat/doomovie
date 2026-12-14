@@ -149,6 +149,17 @@ export async function mockRoomSocket(page: Page | BrowserContext) {
         ]),
       );
     },
+    invalidateRoom(payload: unknown) {
+      stateSocket?.send(
+        JSON.stringify([
+          stateJoin,
+          null,
+          stateTopic,
+          "broadcast",
+          { event: "room_changed", payload },
+        ]),
+      );
+    },
     invalidateQueue(payload: unknown) {
       stateSocket?.send(
         JSON.stringify([

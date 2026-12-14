@@ -52,9 +52,13 @@ export function parsePublicEnv(input: unknown): PublicEnv {
 
 export function getPublicEnv(): PublicEnv {
   // Next.js only inlines NEXT_PUBLIC_* values accessed with literal property names.
-  return parsePublicEnv({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  });
+  try {
+    return parsePublicEnv({
+      NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    });
+  } catch {
+    throw new Error("บริการยังไม่พร้อม กรุณาลองใหม่ภายหลัง");
+  }
 }

@@ -130,11 +130,11 @@ describe("OMDb metadata-only server boundary", () => {
     mock.key.mockReturnValueOnce(null);
     const config = await GET(request());
     expect(config.status).toBe(503);
-    expect(await config.text()).toContain("OMDB_API_KEY");
+    expect(await config.text()).toContain("ข้อมูลหนังยังไม่พร้อมให้บริการ");
     mock.rpc.mockResolvedValue({ error: { code: "PGRST202" } });
     const migration = await GET(request());
     expect(migration.status).toBe(503);
-    expect(await migration.text()).toContain("009");
+    expect(await migration.text()).toContain("ข้อมูลหนังยังไม่พร้อมให้บริการ");
     expect(mock.fetch).not.toHaveBeenCalled();
   });
   it("loads full detail by ID and allows absent rating sources and missing fields", async () => {

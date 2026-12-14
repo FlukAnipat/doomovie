@@ -115,7 +115,7 @@ export class RoomRealtimeController {
       this.update({
         status: "expired",
         presence: [],
-        error: "สิทธิ์สมาชิกหมดอายุ กรุณาเข้าห้องใหม่",
+        error: "ห้องนี้ปิดแล้ว หรือคุณไม่ได้อยู่ในห้องนี้ กดโลโก้เพื่อกลับหน้าหลัก",
       });
       return;
     }
@@ -247,7 +247,7 @@ export class RoomRealtimeController {
       this.chatReady = status === "SUBSCRIBED";
       if (!this.chatReady) {
         this.tracked = false;
-        this.fail(new ConnectionStageError(`ช่องแชท ${status} · กำลังเชื่อมต่อใหม่`));
+        this.fail(new ConnectionStageError("แชทขาดการเชื่อมต่อ กำลังเชื่อมต่อใหม่"));
         return;
       }
       void this.trackPresence();
@@ -261,9 +261,7 @@ export class RoomRealtimeController {
         this.connected();
         this.scheduleRefresh();
       } else
-        this.fail(
-          new ConnectionStageError(`ช่องสถานะ ${status} · กำลังเชื่อมต่อใหม่`),
-        );
+        this.fail(new ConnectionStageError("ห้องขาดการเชื่อมต่อ กำลังเชื่อมต่อใหม่"));
     });
   }
   private async trackPresence() {

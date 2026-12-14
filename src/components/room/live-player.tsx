@@ -170,7 +170,7 @@ export function LivePlayer({
     limited: player.sync.message || "กำลังรอความพร้อมของวิดีโอ",
     offline: "รอเชื่อมต่อห้อง",
     "chat-only": "โหมดแชทอย่างเดียว",
-    "clock-pending": "กำลังเทียบเวลาเซิร์ฟเวอร์…",
+    "clock-pending": "กำลังตั้งเวลาให้ตรงกับห้อง…",
     "awaiting-gesture": "แตะเพื่ออนุญาตให้เล่น",
     error: "ซิงก์ไม่สำเร็จ",
   }[player.sync.status];

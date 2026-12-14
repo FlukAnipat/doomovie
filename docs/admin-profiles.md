@@ -13,6 +13,41 @@ insert into private.app_admins(user_id) values ('ACCOUNT-UUID-HERE');
 delete from private.app_admins where user_id = 'ACCOUNT-UUID-HERE';
 ```
 
+### Username-only operator-created account
+
+The operator can create a new username/password account without asking for a
+personal email. `scripts/create-admin-account.mjs` uses the official Auth Admin
+API and a unique reserved `@accounts.doomovie.invalid` identifier internally,
+pre-confirms it and never sends email. Normal users still use the ordinary
+registration form. There is no email password recovery for this account.
+
+Set `ADMIN_ACCOUNT_PASSWORD` temporarily in your terminal environment (not in
+source control or public `NEXT_PUBLIC_*` variables), then run:
+
+```powershell
+node --env-file=.env.local scripts/create-admin-account.mjs --username admin
+Remove-Item Env:\ADMIN_ACCOUNT_PASSWORD
+```
+
+The command refuses existing usernames and never resets anyone's password.
+It prints the new account's one-time private role grant for the trusted SQL
+Editor. Until that grant is applied, the account can log in but is **not** an
+administrator. Creating a user through Auth does not confer database privileges.
+No password is baked into the app, and no self-promotion endpoint is added.
+Use a strong temporary password and replace any password shared in chat.
+
+For the specifically intended `admin` username, the trusted project owner can
+grant it without copying an account UUID:
+
+```sql
+insert into private.app_admins(user_id)
+select id from public.account_profiles where username = 'admin'
+on conflict (user_id) do nothing;
+```
+
+Review that this is the account you intend to authorize; this is a manual
+operator action, never part of app startup, registration or a public endpoint.
+
 The role is never taken from editable user metadata, local storage or a posted
 profile field. Every settings read/write checks the private database role table.
 The `/admin` shell has no sensitive data; non-admins cannot retrieve its settings
@@ -60,18 +95,19 @@ Further server-authoritative reward accounting is a separate increment.
 Security regression SQL: `supabase/tests/database/admin_profiles_security.test.sql`.
 If `/admin` returns permission denied, the logged-in account has no active row
 in `private.app_admins`; installing migration 010 does **not** promote any user.
-The denied page shows a grant SQL snippet for the verified account UUID, for the
-trusted project owner to review/run manually. It never executes that SQL.
-Missing RPC/schema errors instead show migration setup guidance. No raw
+The denied page uses a plain-language message asking the user to contact an
+administrator. Grant SQL, account UUIDs and migration instructions are not
+displayed in the app; the trusted project owner uses this document instead.
+Missing RPC/schema errors also show a friendly unavailable message. No raw
 provider errors or credentials are displayed. Hosted role/deployment state
 cannot be inferred from a screenshot or repaired by a frontend change.
 Hosted SQL, pgTAP, real storage upload and live admin grant/revoke still require
 verification after manual installation. Browser tests use local API doubles.
 
-Local verification: typecheck, lint, production build, **355 unit tests** (26
-files) and **92 desktop/mobile Chromium E2E tests** pass. New browser tests cover
+Local verification: typecheck, lint, production build, **361 unit tests** (28
+files) and **98 desktop/mobile Chromium E2E tests** pass. New browser tests cover
 image re-encoding/upload handoff, profile edits, locked uploads, direct admin
-denial, missing SQL setup guidance, settings saves and stale-revision recovery.
+denial, safe unavailable messages, settings saves and stale-revision recovery.
 Dropdown tests cover disabled features, verified-role navigation, keyboard
 opening/Escape/focus return and bounds at 320px. Names are tested as plain white
 in the header/editor; long names truncate without horizontal overflow. Profile/Admin screenshots

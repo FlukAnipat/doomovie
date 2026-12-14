@@ -7,6 +7,9 @@ export const roomCodeSchema = z
   .toUpperCase()
   .regex(/^[A-HJ-NP-Z2-9]{6,8}$/);
 export const createRoomSchema = z.object({ nickname: nicknameSchema }).strict();
+export function roomDisplayName(room: { code: string; title?: string }) {
+  return room.title?.trim() || `ห้อง ${room.code}`;
+}
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export function generateRoomCode(): string {

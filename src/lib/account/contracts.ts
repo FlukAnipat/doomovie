@@ -9,7 +9,7 @@ export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .max(254)
+  .max(254, "อีเมลยาวเกินไป")
   .pipe(z.email("อีเมลไม่ถูกต้อง"));
 export const passwordSchema = z
   .string()
@@ -32,22 +32,21 @@ export const loginSchema = z
       .string()
       .trim()
       .toLowerCase()
-      .max(254)
+      .max(254, "ชื่อผู้ใช้หรืออีเมลยาวเกินไป")
       .refine(
         (value) =>
           emailSchema.safeParse(value).success ||
           usernameSchema.safeParse(value).success,
         "กรอก Username หรืออีเมลให้ถูกต้อง",
       ),
-    password: z.string().min(1, "กรุณากรอกรหัสผ่าน").max(128),
+    password: z.string().min(1, "กรุณากรอกรหัสผ่าน").max(128, "รหัสผ่านยาวเกินไป"),
   })
   .strict();
 export const tokenPairSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
 });
-export const accountSetupMessage =
-  "ระบบบัญชียังไม่พร้อม ผู้ดูแลต้องตั้งค่า SUPABASE_SECRET_KEY และรัน SQL บัญชีใหม่ก่อน (ดู docs/accounts.md)";
+export const accountSetupMessage = "ระบบบัญชียังไม่พร้อม กรุณาลองใหม่ภายหลัง";
 export const credentialMessage =
   "Username / อีเมล หรือรหัสผ่านไม่ถูกต้อง หรือยังไม่ได้ยืนยันอีเมล";
 

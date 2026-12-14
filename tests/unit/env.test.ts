@@ -79,6 +79,6 @@ describe("public environment", () => {
   it("does not fall back to defaults when an environment value is absent", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", undefined);
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", undefined);
-    expect(() => getPublicEnv()).toThrow("ตั้งค่า environment");
+    expect(() => getPublicEnv()).toThrow("บริการยังไม่พร้อม กรุณาลองใหม่ภายหลัง");
   });
 });

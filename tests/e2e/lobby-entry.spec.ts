@@ -132,9 +132,12 @@ test("failed creation stays in the same lobby and allows retry without opening t
     );
   });
   await page.getByRole("button", { name: "สร้างห้อง", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText(
-    "สร้างห้องไม่สำเร็จ",
-  );
+  await expect(
+    page
+      .locator("main")
+      .getByRole("alert")
+      .filter({ hasText: "สร้างห้องไม่สำเร็จ" }),
+  ).toContainText("สร้างห้องไม่สำเร็จ");
   await expect(page).toHaveURL(/\/lobby$/);
   expect(page.context().pages()).toHaveLength(1);
   await page.getByRole("button", { name: "สร้างห้อง", exact: true }).click();

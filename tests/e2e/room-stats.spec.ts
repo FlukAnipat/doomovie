@@ -52,7 +52,7 @@ test("unavailable creation history stays honest and does not block room entry", 
     "member_one",
   );
   const stat = page.getByRole("status", { name: "สถิติการสร้างห้อง" });
-  await expect(stat).toContainText("SQL 011");
+  await expect(stat).toContainText("ยังดูสถิติไม่ได้");
   await expect(stat).not.toContainText("0 ห้อง");
   await expect(stat).not.toContainText("private database error");
   await expect(

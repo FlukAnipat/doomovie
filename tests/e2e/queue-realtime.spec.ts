@@ -15,6 +15,7 @@ test("member attribution, private realtime updates, owner cross removal and auto
   const roomId = "00000000-0000-4000-8000-000000000003";
   const now = new Date().toISOString();
   const room = {
+    title: "ห้องฟังเพลงของเรา",
     id: roomId,
     code: "ABCDEFG2",
     channel_id: "00000000-0000-4000-8000-000000000004",
@@ -34,6 +35,7 @@ test("member attribution, private realtime updates, owner cross removal and auto
   };
   const sockets: Awaited<ReturnType<typeof mockRoomSocket>>[] = [];
   let playbackWrites = 0;
+  let deleted = false;
   const queue = queueDouble({
     host,
     read: () => room.state,
@@ -70,7 +72,11 @@ test("member attribution, private realtime updates, owner cross removal and auto
       if (await queue(route, user)) return;
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith("/rooms") || path.endsWith("/join_room"))
-        return route.fulfill({ json: room });
+        return route.fulfill(
+          deleted
+            ? { status: 406, json: { code: "PGRST116" } }
+            : { json: room },
+        );
       if (path.endsWith("/room_members"))
         return route.fulfill({
           json: [host, guest].map((id) => ({
@@ -446,6 +452,61 @@ test("member attribution, private realtime updates, owner cross removal and auto
     await expect(
       page.getByRole("status", { name: "สถิติการสร้างห้อง" }),
     ).toContainText("3 ห้อง");
+    await page.route("**/rest/v1/rpc/my_owned_rooms", (route) =>
+      route.fulfill({
+        json: {
+          items: deleted
+            ? []
+            : [
+                {
+                  id: roomId,
+                  code: room.code,
+                  title: room.title,
+                  hostOnlyControl: true,
+                  createdAt: now,
+                  revision: 0,
+                },
+              ],
+          total: deleted ? 0 : 1,
+          page: 1,
+        },
+      }),
+    );
+    await page
+      .getByRole("region", { name: "ห้องของฉัน", exact: true })
+      .getByRole("button", { name: "โหลดใหม่", exact: true })
+      .click();
+    await page
+      .getByRole("region", { name: "ห้องของฉัน", exact: true })
+      .getByRole("link", { name: "เข้าห้อง", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/room\/ABCDEFG2$/);
+    await expect(
+      page.getByRole("heading", { name: room.title, exact: true }),
+    ).toBeVisible();
+    await add(page, "56789abcdef");
+    await expect(friend.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await page.route("**/rest/v1/rpc/delete_owned_room", (route) => {
+      deleted = true;
+      sockets.forEach((socket) => socket.invalidateRoom({ roomId }));
+      return route.fulfill({ json: true });
+    });
+    await page
+      .getByRole("link", { name: "doomovie กลับหน้าแรก", exact: true })
+      .click();
+    const owned = page.getByRole("region", { name: "ห้องของฉัน", exact: true });
+    await owned
+      .getByRole("button", { name: `ลบห้อง ${room.title}`, exact: true })
+      .click();
+    await page.getByRole("button", { name: "ยืนยันลบห้อง", exact: true }).click();
+    await expect(owned).toContainText("ยังไม่มีห้องของคุณ");
+    await expect(friend.locator("iframe")).toHaveCount(0);
+    await expect(
+      friend.getByRole("status").filter({ hasText: "ห้องไม่พร้อมใช้งาน" }),
+    ).toBeVisible();
   } finally {
     await context.close();
   }

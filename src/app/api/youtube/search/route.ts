@@ -49,13 +49,9 @@ export async function GET(request: Request) {
     const client = youtubeRoomClient(token);
     const verified = await client.auth.getUser(token);
     if (verified.error || verified.data.user?.is_anonymous !== false)
-      return fail("session หมดอายุ กรุณาเข้าสู่ระบบใหม่", 401);
+      return fail("การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่", 401);
     const key = youtubeKey();
-    if (!key)
-      return fail(
-        "ผู้ดูแลยังไม่ได้ตั้ง YOUTUBE_API_KEY · ใช้วางลิงก์ YouTube ได้ตามปกติ",
-        503,
-      );
+    if (!key) return fail("การค้นหายังไม่พร้อม ใช้วางลิงก์ YouTube ได้ตามปกติ", 503);
     const gate = await client.rpc("allow_youtube_room_search", {
       p_room_id: parsed.data.roomId,
     });
@@ -63,10 +59,7 @@ export async function GET(request: Request) {
       if (gate.error.code === "42501")
         return fail("เฉพาะสมาชิกห้องที่เข้าสู่ระบบเท่านั้นที่ค้นหาได้", 403);
       if (["PGRST202", "42883"].includes(gate.error.code))
-        return fail(
-          "ผู้ดูแลต้องติดตั้ง SQL 005 สำหรับการค้นหาก่อน · การวางลิงก์ยังใช้ได้",
-          503,
-        );
+        return fail("การค้นหายังไม่พร้อม ใช้วางลิงก์ YouTube ได้ตามปกติ", 503);
       return fail("ตรวจสิทธิ์ค้นหาไม่สำเร็จ กรุณาลองใหม่", 503);
     }
     if (gate.data === "rate") return fail("ค้นหาบ่อยเกินไป กรุณารอสักครู่", 429, 60);
@@ -139,10 +132,7 @@ export async function GET(request: Request) {
         return fail("โควตา YouTube ของผู้ให้บริการเต็มแล้ว · ใช้วางลิงก์แทนได้", 503);
       if (response.status === 429)
         return fail("YouTube จำกัดการค้นหาชั่วคราว กรุณารอสักครู่", 429, 60);
-      return fail(
-        "ค้นหา YouTube ไม่สำเร็จ ผู้ดูแลควรตรวจ API key และการเปิด YouTube Data API v3",
-        502,
-      );
+      return fail("ค้นหา YouTube ไม่สำเร็จ กรุณาลองใหม่ภายหลัง หรือใช้วางลิงก์แทน", 502);
     }
     if (popular) {
       const result = upstreamPopular.safeParse(body);

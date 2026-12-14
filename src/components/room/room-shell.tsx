@@ -267,7 +267,7 @@ export function RoomShell({
                       )}
                       {source.provider === "youtube"
                         ? "YouTube · ไม่โหลดจริง"
-                        : "วิดีโอตัวอย่าง UI"}
+                        : "วิดีโอในโหมดตัวอย่าง"}
                     </span>
                     <span className="video-quality">16:9</span>
                   </div>
@@ -339,8 +339,8 @@ export function RoomShell({
                 {source?.provider === "external"
                   ? "เปิดบริการแยก · นับถอยหลังแล้วกดเล่นเอง"
                   : hostOnly
-                    ? "เจ้าของห้องควบคุมการเล่น · ตัวอย่าง UI"
-                    : "ทุกคนควบคุมการเล่นได้ · ตัวอย่าง UI"}
+                    ? "เจ้าของห้องควบคุมการเล่น · โหมดตัวอย่าง"
+                    : "ทุกคนควบคุมการเล่นได้ · โหมดตัวอย่าง"}
               </p>
             </div>
             <Button
@@ -434,7 +434,7 @@ export function RoomShell({
             </Button>
           </div>
           <div className="preview-tools">
-            <label htmlFor="preview-state">ทดสอบสถานะ UI</label>
+            <label htmlFor="preview-state">ลองเปลี่ยนสถานะ</label>
             <select
               id="preview-state"
               value={view}

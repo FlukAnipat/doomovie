@@ -16,6 +16,173 @@
   align-items: center;
   gap: 8px;
 }
+.ownedRooms {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid #344159;
+  text-align: left;
+}
+.ownedHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ownedHeading h2 {
+  font-size: 20px;
+  color: #fff;
+  font-weight: 600;
+}
+.ownedHeading p,
+.ownedEmpty {
+  color: #a6b4cb;
+  font-size: 13px;
+}
+.ownedEmpty {
+  padding: 24px;
+  border: 1px dashed #344159;
+  border-radius: 14px;
+}
+.ownedList {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+.ownedList > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  background: #142033;
+  border: 1px solid #344159;
+  border-radius: 14px;
+}
+.ownedRoomInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ownedRoomInfo > div {
+  min-width: 0;
+}
+.ownedRoomInfo h3 {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ownedRoomInfo p {
+  color: #a6b4cb;
+  font-size: 11px;
+  margin-top: 4px;
+}
+.ownedIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  background: #22324b;
+  border-radius: 10px;
+  color: #cbd5e1;
+}
+.ownedActions,
+.ownedPagination,
+.dialogActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ownedActions {
+  flex-shrink: 0;
+}
+.ownedActions button:last-child {
+  color: #f7b5b5;
+}
+.enterRoom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #50617d;
+  border-radius: 9px;
+  color: #fff;
+  font-size: 13px;
+}
+.enterRoom:hover {
+  background: #26364d;
+}
+.ownedPagination {
+  margin-top: 16px;
+  justify-content: flex-end;
+  font-size: 13px;
+}
+.roomDialog:global(.modal) {
+  width: min(100%, 440px);
+}
+.roomEditForm {
+  display: grid;
+  gap: 16px;
+}
+.roomEditForm label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.roomEditForm input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 10px 12px;
+  min-height: 44px;
+  border: 1px solid #50617d;
+  border-radius: 10px;
+  background: #0b1220;
+  color: #fff;
+}
+.roomEditForm .roomToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.roomToggle input {
+  width: 20px;
+  height: 20px;
+}
+.roomEditForm > p {
+  font-size: 13px;
+  color: #a6b4cb;
+}
+.roomEditForm .deleteRoomName {
+  color: #fff;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.dialogActions {
+  justify-content: flex-end;
+}
+.dialogActions .deleteButton {
+  background: #be353f;
+  color: #fff;
+}
+@media (max-width: 600px) {
+  .ownedList > li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .ownedActions {
+    justify-content: flex-end;
+  }
+  .ownedHeading {
+    align-items: flex-start;
+  }
+}
 .roomCreationStat {
   display: flex;
   align-items: center;

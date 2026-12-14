@@ -86,15 +86,14 @@ export function classify(input: string): ClassifiedLink {
   try {
     url = new URL(value);
   } catch {
-    return invalid("กรอก URL ให้ครบ เช่น https://example.com/video.mp4");
+    return invalid("กรอกลิงก์ให้ครบ เช่น https://example.com/video.mp4");
   }
   url.hash = "";
   if (url.protocol !== "https:") return invalid(sourceMessages.https);
   if (url.username || url.password) return invalid("ลิงก์ต้องไม่มีชื่อผู้ใช้หรือรหัสผ่าน");
   if (/[\u0000-\u0020\u007f]/.test(value))
-    return invalid("ลิงก์มีช่องว่างหรืออักขระควบคุม ใช้ URL ที่ถูกต้อง");
-  if (url.href.length > 2048)
-    return invalid("ลิงก์ยาวเกิน 2048 ตัวอักษรหลังแปลง URL");
+    return invalid("ลิงก์มีตัวอักษรที่ใช้ไม่ได้ กรุณาคัดลอกลิงก์ใหม่");
+  if (url.href.length > 2048) return invalid("ลิงก์ยาวเกินไป กรุณาใช้ลิงก์ที่สั้นกว่านี้");
   if (isPrivateHost(url.hostname)) return invalid(sourceMessages.privateHost);
   const path = url.pathname;
   if (
@@ -103,7 +102,7 @@ export function classify(input: string): ClassifiedLink {
     url.hostname === "www.youtu.be" ||
     embedHosts.has(url.hostname)
   ) {
-    if (url.port) return invalid("ลิงก์ YouTube ต้องใช้พอร์ต HTTPS มาตรฐาน");
+    if (url.port) return invalid("ลิงก์ YouTube นี้ใช้ไม่ได้ กรุณาคัดลอกลิงก์ใหม่");
     let id: string | null = null;
     if (url.hostname === "youtu.be" || url.hostname === "www.youtu.be")
       id = /^\/([A-Za-z0-9_-]{11})\/?$/.exec(path)?.[1] ?? null;
@@ -122,11 +121,11 @@ export function classify(input: string): ClassifiedLink {
     if (time === null) return { kind: "youtube", videoId: id };
     const startAt = startTime(time);
     return startAt === null
-      ? invalid("เวลาเริ่ม YouTube ไม่ถูกต้อง ใช้วินาทีหรือรูปแบบ 1h2m3s")
+      ? invalid("เวลาเริ่มวิดีโอไม่ถูกต้อง กรุณาใช้ลิงก์ที่คัดลอกจาก YouTube")
       : { kind: "youtube", videoId: id, startAt };
   }
   if ((EXTERNAL_HOST_ALLOWLIST as readonly string[]).includes(url.hostname)) {
-    if (url.port) return invalid("ลิงก์ Netflix ต้องใช้พอร์ต HTTPS มาตรฐาน");
+    if (url.port) return invalid("ลิงก์ Netflix นี้ใช้ไม่ได้ กรุณาคัดลอกลิงก์ใหม่");
     return { kind: "external", provider: "netflix", url: url.href };
   }
   if (/\.m3u8$/i.test(path)) return { kind: "hls", url: url.href };

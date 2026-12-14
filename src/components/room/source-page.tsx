@@ -232,13 +232,12 @@ function YouTubeSearch() {
         </Button>
         <span>
           <ListMusic size={14} aria-hidden="true" />
-          YouTube Data API
+          ค้นหาผ่าน YouTube
         </span>
       </div>
       {configured === false && (
         <p className={styles.notice} role="status">
-          ยังไม่เปิดค้นหาในเว็บ · ผู้ดูแลต้องตั้ง YOUTUBE_API_KEY ก่อน
-          คุณยังวางลิงก์ด้านล่างได้ตามปกติ
+          การค้นหายังไม่พร้อม คุณยังวางลิงก์ YouTube ด้านล่างได้ตามปกติ
         </p>
       )}
       {configured === null && (
@@ -456,8 +455,8 @@ export function SourcePage({
       </form>
       {!youtube && (
         <p className={styles.notice}>
-          ตรวจชนิดจากลิงก์อัตโนมัติ · รองรับไฟล์ HTML5 ที่ตรวจ metadata ผ่าน · HLS
-          ยังไม่เปิดในรุ่นนี้ ไม่ proxy สตรีมและไม่ดึงวิดีโอที่ซ่อนอยู่ในหน้าเว็บ
+          ระบบตรวจลิงก์วิดีโอให้โดยอัตโนมัติ ใช้ได้เฉพาะไฟล์วิดีโอที่รองรับ
+          ไม่ดึงวิดีโอที่ซ่อนอยู่จากหน้าเว็บอื่น
         </p>
       )}
     </section>

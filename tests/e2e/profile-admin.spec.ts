@@ -43,9 +43,7 @@ test("profile dropdown uses accessible navigation, locks unreleased features and
   await expect(
     page.getByRole("menuitem", { name: /ภารกิจประจำวัน/ }),
   ).toHaveAttribute("aria-disabled", "true");
-  await expect(
-    page.getByRole("menuitem", { name: /ตั้งค่าผู้ดูแลระบบ/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /จัดการแอป/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -68,9 +66,7 @@ test("profile dropdown uses accessible navigation, locks unreleased features and
   }
   role = "admin"; // Local server double: never a client-side permission grant.
   await trigger.click();
-  await page
-    .getByRole("menuitem", { name: "ตั้งค่าผู้ดูแลระบบ", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "จัดการแอป", exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toBeVisible();
 });
@@ -196,7 +192,7 @@ test("profile saves display name, locked upload stays disabled and member admin 
   expect(pickerBounds!.height).toBeGreaterThanOrEqual(44);
   const dialogBounds = await page.getByRole("dialog").boundingBox();
   expect(dialogBounds!.width).toBeLessThanOrEqual(440);
-  await expect(page.getByRole("link", { name: "ตั้งค่าผู้ดูแลระบบ" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "จัดการแอป" })).toHaveCount(0);
   await page.getByLabel("ชื่อแสดงผล", { exact: true }).fill("ชื่อใหม่");
   await page.getByRole("button", { name: "บันทึกโปรไฟล์", exact: true }).click();
   await expect(page.getByText("บันทึกโปรไฟล์แล้ว", { exact: true })).toBeVisible();
@@ -252,10 +248,10 @@ test("profile saves display name, locked upload stays disabled and member admin 
   });
   await page.goto("/admin");
   await expect(page.locator("main").getByRole("alert")).toContainText("ไม่มีสิทธิ์");
-  await expect(page.getByRole("region", { name: "วิธีให้สิทธิ์ผู้ดูแล" })).toContainText(
-    "00000000-0000-4000-8000-000000000001",
+  await expect(page.locator("main")).not.toContainText(
+    /SQL|role|user_metadata|private\.|Supabase|00000000-0000/i,
   );
-  await expect(page.locator("main pre")).toContainText("private.app_admins");
+  await expect(page.locator("main pre")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toHaveCount(
     0,
   );
@@ -263,11 +259,11 @@ test("profile saves display name, locked upload stays disabled and member admin 
     route.fulfill({ status: 404, json: { code: "PGRST202" } }),
   );
   await page.getByRole("button", { name: "ตรวจสิทธิ์อีกครั้ง" }).click();
-  await expect(
-    page.getByRole("region", { name: "ติดตั้งระบบ Admin" }),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "วิธีให้สิทธิ์ผู้ดูแล" })).toHaveCount(
-    0,
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "บริการนี้ยังไม่พร้อม",
+  );
+  await expect(page.locator("main")).not.toContainText(
+    /SQL|role|user_metadata|private\.|Supabase/i,
   );
 });
 

@@ -21,7 +21,7 @@ export function ensureSession(): Promise<Session> {
   pending = (async () => {
     const auth = getBrowserClient().auth;
     const existing = await auth.getSession();
-    if (existing.error) throw new Error("อ่าน session ไม่สำเร็จ กรุณาลองใหม่");
+    if (existing.error) throw new Error("ตรวจสอบการเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่");
     if (!existing.data.session) throw new Error("กรุณาเข้าสู่ระบบด้วยบัญชีสมาชิกก่อน");
     const verified = await auth.getUser();
     if (verified.error || verified.data.user?.is_anonymous !== false)

@@ -14,7 +14,7 @@ export async function readRoomCreationCount() {
   const result = await client.rpc("my_room_creation_count");
   if (result.error) {
     if (["PGRST202", "42883", "42P01"].includes(result.error.code))
-      throw new Error("สถิติยังไม่พร้อม ผู้ดูแลต้องติดตั้ง SQL 011");
+      throw new Error("ยังดูสถิติไม่ได้ในขณะนี้ กรุณาลองใหม่ภายหลัง");
     throw new Error("โหลดจำนวนห้องไม่สำเร็จ กรุณาลองใหม่");
   }
   const parsed = roomCreationCountSchema.safeParse(result.data);

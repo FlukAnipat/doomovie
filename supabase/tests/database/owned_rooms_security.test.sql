@@ -1,0 +1,42 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(21);
+insert into auth.users(id,role,aud,is_anonymous) values
+('c0000000-0000-4000-8000-000000000001','authenticated','authenticated',false),
+('c0000000-0000-4000-8000-000000000002','authenticated','authenticated',false),
+('c0000000-0000-4000-8000-000000000003','authenticated','authenticated',true);
+create temporary table pg_temp.managed_room(id uuid);
+grant select,insert on pg_temp.managed_room to authenticated;
+select ok(not has_function_privilege('anon','public.my_owned_rooms(integer)','EXECUTE'),'anonymous API cannot list rooms');
+select ok(not has_table_privilege('authenticated','public.rooms','DELETE'),'no direct room deletion grant');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"c0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+insert into pg_temp.managed_room select id from public.create_room('MNG7K2','owner');
+select is(public.my_owned_rooms(1)->>'total','1','owner sees existing room');
+select is(public.my_owned_rooms(1)#>>'{items,0,code}','MNG7K2','existing room code available for reentry');
+select is(public.my_room_creation_count(),1::bigint,'history increments once');
+select throws_ok($q$select public.my_owned_rooms(0)$q$,'22023',null,'invalid page denied');
+set local request.jwt.claims='{"sub":"c0000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(public.my_owned_rooms(1)->>'total','0','outsider cannot list another owner rooms');
+select public.join_room('MNG7K2','guest');
+select throws_ok($q$select public.save_owned_room((select id from pg_temp.managed_room),0,'stolen',false)$q$,'42501',null,'member cannot edit owner room');
+select throws_ok($q$select public.delete_owned_room((select id from pg_temp.managed_room),0)$q$,'42501',null,'member cannot delete owner room');
+set local request.jwt.claims='{"sub":"c0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+select ok(public.save_owned_room((select id from pg_temp.managed_room),0,'เพลงของเรา',false),'owner can edit room');
+select is((select title from public.rooms where id=(select id from pg_temp.managed_room)),'เพลงของเรา','title saved');
+select is((select management_rev from public.rooms where id=(select id from pg_temp.managed_room)),1::bigint,'metadata version advances');
+select is((select state->>'rev' from public.rooms where id=(select id from pg_temp.managed_room)),'0','playback revision untouched');
+select throws_ok($q$select public.save_owned_room((select id from pg_temp.managed_room),0,'stale',true)$q$,'40001',null,'stale edit rejected');
+select throws_ok($q$select public.delete_owned_room((select id from pg_temp.managed_room),0)$q$,'40001',null,'stale deletion rejected');
+select ok(public.delete_owned_room((select id from pg_temp.managed_room),1),'confirmed current owner deletion works');
+select is(public.my_owned_rooms(1)->>'total','0','deleted room disappears');
+select is(public.my_room_creation_count(),1::bigint,'deletion preserves lifetime history');
+reset role;
+select is((select count(*) from public.room_members where room_id=(select id from pg_temp.managed_room)),0::bigint,'membership deleted with room');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"c0000000-0000-4000-8000-000000000003","role":"authenticated"}';
+select throws_ok($q$select public.my_owned_rooms(1)$q$,'42501',null,'anonymous identity cannot list');
+select throws_ok($q$select public.delete_owned_room((select id from pg_temp.managed_room),1)$q$,'42501',null,'anonymous identity cannot delete');
+select * from finish();
+rollback;

@@ -71,7 +71,7 @@ test("source tabs, rights confirmation, external allowlist and local countdown",
     page
       .getByRole("dialog")
       .getByRole("tabpanel", { name: "Netflix", exact: true }),
-  ).toContainText("ไม่ฝังหรือควบคุม");
+  ).toContainText("บริการนี้ยังไม่เปิดให้ใช้");
   await page
     .getByLabel("วางลิงก์วิดีโอ", { exact: true })
     .fill("https://netflix.com.evil.test/title/123");
@@ -85,7 +85,7 @@ test("source tabs, rights confirmation, external allowlist and local countdown",
     page.getByRole("button", { name: "โหลดเข้าห้อง", exact: true }),
   ).toBeDisabled();
   await expect(page.getByRole("dialog").getByRole("status")).toContainText(
-    "ต้องตรวจ metadata",
+    "ต้องทดสอบการเล่น",
   );
   await page
     .getByLabel("วางลิงก์วิดีโอ", { exact: true })
@@ -135,20 +135,20 @@ test("all UI states are accessible and recover locally", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "ที่นั่งพร้อมแล้ว เหลือแค่วิดีโอ" }),
   ).toBeVisible();
-  await page.getByLabel("ทดสอบสถานะ UI").selectOption("loading");
+  await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("loading");
   await expect(page.getByTestId("player-frame")).toHaveAttribute(
     "aria-busy",
     "true",
   );
   await expect(page.getByText("กำลังเตรียมห้องและโหลดวิดีโอ…")).toBeVisible();
-  await page.getByLabel("ทดสอบสถานะ UI").selectOption("error");
+  await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("error");
   await expect(page.getByText("โหลดวิดีโอไม่ได้", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "ลองโหลดใหม่", exact: true }).click();
-  await page.getByLabel("ทดสอบสถานะ UI").selectOption("reconnecting");
+  await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("reconnecting");
   await expect(page.getByRole("button", { name: "เล่นตัวอย่าง" })).toBeDisabled();
   await page.getByRole("button", { name: "ลองเชื่อมต่อใหม่" }).click();
   await expect(page.getByRole("button", { name: "เล่นตัวอย่าง" })).toBeEnabled();
-  await page.getByLabel("ทดสอบสถานะ UI").selectOption("offline");
+  await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("offline");
   await expect(page.getByText("ขาดการเชื่อมต่อ กรุณาตรวจอินเทอร์เน็ต")).toBeVisible();
 });
 
@@ -181,7 +181,7 @@ for (const width of [360, 768, 1024, 1440, 1920]) {
       expect(Math.abs(before.width / before.height - 16 / 9)).toBeLessThan(
         0.02,
       );
-    await page.getByLabel("ทดสอบสถานะ UI").selectOption("loading");
+    await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("loading");
     const after = await page.getByTestId("player-frame").boundingBox();
     expect(after?.height).toBe(before?.height);
     expect(after?.y).toBe(before?.y);
@@ -252,7 +252,7 @@ test("dialog traps focus, tabs support keyboard, and theme text meets AA", async
     page.getByRole("button", { name: "เพิ่มวิดีโอ", exact: true }),
   ).toBeFocused();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByLabel("ทดสอบสถานะ UI").selectOption("loading");
+  await page.getByLabel("ลองเปลี่ยนสถานะ").selectOption("loading");
   expect(
     await page
       .locator(".skeleton-circle")

@@ -18,7 +18,11 @@ import { Button } from "@/components/ui/button";
 import { NicknameDialog } from "./nickname-dialog";
 import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
 import type { Tables } from "@/lib/supabase/database.types";
-import { nicknameSchema, roomError } from "@/lib/room/contracts";
+import {
+  nicknameSchema,
+  roomError,
+  roomDisplayName,
+} from "@/lib/room/contracts";
 import { readNickname, saveNickname } from "@/lib/room/nickname";
 import { useRoomRealtime } from "@/hooks/use-room-realtime";
 import { LiveChat } from "./live-chat";
@@ -140,7 +144,7 @@ export function LiveRoom({
     connected: "เชื่อมต่อแล้ว",
     reconnecting: "กำลังเชื่อมต่อใหม่",
     offline: "ออฟไลน์",
-    expired: "กรุณาเข้าห้องใหม่",
+    expired: "ห้องไม่พร้อมใช้งาน",
   }[realtime.status];
   return (
     <div
@@ -154,7 +158,11 @@ export function LiveRoom({
         <Brand href="/lobby" />
         <div className={styles.roomSummary}>
           <h1 className={styles.title}>
-            {room ? `ห้อง ${room.code}` : busy ? "กำลังเข้าห้อง…" : "เข้าห้องดูด้วยกัน"}
+            {room
+              ? roomDisplayName(realtime.snapshot?.room ?? room)
+              : busy
+                ? "กำลังเข้าห้อง…"
+                : "เข้าห้องดูด้วยกัน"}
           </h1>
           <p className={styles.subtitle}>
             {room
@@ -172,7 +180,7 @@ export function LiveRoom({
               {connectionLabel}
             </span>
             <p>
-              Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
+              ออนไลน์ {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
               {onlineMembers.filter((member) => member.canPlay).length} คน
             </p>
             {realtime.status !== "connected" && (
@@ -285,9 +293,7 @@ export function LiveRoom({
                   <span> / {room.max_members}</span>
                 </span>
               </div>
-              <p className={styles.snapshot}>
-                รายชื่อจากฐานข้อมูล · Presence เป็นข้อมูลประกอบ
-              </p>
+              <p className={styles.snapshot}>สมาชิกในห้องและความพร้อมรับชม</p>
               <ul className={styles.members}>
                 {present.map((member) => (
                   <li key={member.user_id} className={styles.member}>

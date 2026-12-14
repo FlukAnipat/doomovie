@@ -47,9 +47,9 @@ export async function GET(request: Request) {
     const client = omdbRoomClient(token);
     const verified = await client.auth.getUser(token);
     if (verified.error || verified.data.user?.is_anonymous !== false)
-      return fail("session หมดอายุ กรุณาเข้าสู่ระบบใหม่", 401);
+      return fail("การเข้าสู่ระบบหมดอายุ กรุณาเข้าสู่ระบบใหม่", 401);
     const key = omdbKey();
-    if (!key) return fail("ผู้ดูแลยังไม่ได้ตั้ง OMDB_API_KEY บนเซิร์ฟเวอร์", 503);
+    if (!key) return fail("ข้อมูลหนังยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง", 503);
     const gate = await client.rpc("allow_omdb_room_search", {
       p_room_id: room.data,
     });
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
       if (gate.error.code === "42501")
         return fail("เฉพาะสมาชิกห้องที่เข้าสู่ระบบเท่านั้น", 403);
       if (["PGRST202", "42883"].includes(gate.error.code))
-        return fail("ผู้ดูแลต้องติดตั้ง SQL 009 สำหรับข้อมูลหนัง", 503);
+        return fail("ข้อมูลหนังยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง", 503);
       return fail("ตรวจสิทธิ์ข้อมูลหนังไม่สำเร็จ", 503);
     }
     if (gate.data === "rate")
@@ -97,7 +97,7 @@ export async function GET(request: Request) {
       if (message === "Request limit reached!")
         return fail("โควตา OMDb เต็มแล้ว กรุณาลองวันถัดไป", 429);
       if (message === "Invalid API key!")
-        return fail("OMDb key ยังไม่พร้อม ผู้ดูแลควรตรวจคีย์และ Activate ในอีเมล", 503);
+        return fail("ข้อมูลหนังยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง", 503);
       if (message === "Too many results.")
         return fail("คำค้นกว้างเกินไป ลองระบุชื่อให้เจาะจงขึ้น", 400);
       return fail("OMDb ไม่สามารถให้ข้อมูลได้ในขณะนี้", 502);

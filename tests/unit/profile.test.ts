@@ -20,7 +20,7 @@ describe("profile contracts", () => {
     } as unknown as ReturnType<typeof getBrowserClient>);
     await expect(profileRpc("admin_settings")).rejects.toMatchObject({
       code: "42501",
-      message: expect.stringContaining("role admin"),
+      message: "คุณไม่มีสิทธิ์เข้าหน้านี้ กรุณาติดต่อผู้ดูแล",
     });
     expect(rpc).toHaveBeenCalledExactlyOnceWith("admin_settings", undefined);
   });
@@ -33,7 +33,7 @@ describe("profile contracts", () => {
     } as unknown as ReturnType<typeof getBrowserClient>);
     await expect(profileRpc("admin_settings")).rejects.toMatchObject({
       code: "PGRST202",
-      message: "ระบบยังไม่พร้อม กรุณาตรวจ SQL 010 หรือลองใหม่",
+      message: "บริการนี้ยังไม่พร้อม กรุณาลองใหม่ภายหลัง",
     });
   });
   it("allows only bounded plain display names", () => {

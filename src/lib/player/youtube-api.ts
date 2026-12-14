@@ -67,9 +67,7 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
       cleanup();
       script.remove();
       reject(
-        new Error(
-          "โหลด YouTube API ไม่สำเร็จ ตรวจสอบเครือข่ายหรือตัวบล็อกเนื้อหาแล้วลองใหม่",
-        ),
+        new Error("โหลด YouTube ไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่"),
       );
     };
     const ready = () => {

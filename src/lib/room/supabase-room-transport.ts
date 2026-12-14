@@ -109,6 +109,11 @@ export function createRoomTransport(
         // Migration 003 already emits authoritative private sync_state events.
         // Do not attach a second CDC subscription: a missing/mismatched Postgres
         // publication can reject this otherwise valid private broadcast channel.
+        channel.on(
+          "broadcast",
+          { event: "room_changed" },
+          handlers.roomChanged,
+        );
       }
       const wire: RoomWire = {
         subscribe(callback) {

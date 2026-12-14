@@ -70,6 +70,11 @@ describe("Supabase room transport", () => {
       { event: "sync_state" },
       expect.any(Function),
     );
+    expect(h.on).toHaveBeenCalledWith(
+      "broadcast",
+      { event: "room_changed" },
+      handlers.roomChanged,
+    );
     await expect(
       state.send({
         version: 1,

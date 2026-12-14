@@ -37,7 +37,7 @@ describe("own room creation statistics", () => {
       rpc,
     } as unknown as ReturnType<typeof getBrowserClient>);
     await expect(readRoomCreationCount()).rejects.toThrow(
-      "สถิติยังไม่พร้อม ผู้ดูแลต้องติดตั้ง SQL 011",
+      "ยังดูสถิติไม่ได้ในขณะนี้ กรุณาลองใหม่ภายหลัง",
     );
   });
 });

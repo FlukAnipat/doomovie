@@ -400,7 +400,7 @@ test("movie menu shows setup errors and empty results without breaking the room"
       queries === 1
         ? {
             status: 503,
-            json: { error: "ผู้ดูแลยังไม่ได้ตั้ง OMDB_API_KEY บนเซิร์ฟเวอร์" },
+            json: { error: "ข้อมูลหนังยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง" },
           }
         : { json: { items: [], total: 0, page: 1 } },
     );
@@ -410,7 +410,9 @@ test("movie menu shows setup errors and empty results without breaking the room"
     .getByRole("link", { name: "ข้อมูลหนัง", exact: true })
     .click();
   const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
-  await expect(movies.getByRole("alert")).toContainText("OMDB_API_KEY");
+  await expect(movies.getByRole("alert")).toContainText(
+    "ข้อมูลหนังยังไม่พร้อมให้บริการ",
+  );
   await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Unknown");
   await movies
     .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
@@ -896,7 +898,7 @@ test("missing queue SQL fails visibly without replacing playback or inventing a 
     page
       .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
       .getByRole("alert"),
-  ).toContainText("SQL 006");
+  ).toContainText("คิวยังไม่พร้อมใช้งาน");
   expect(room.state.rev).toBe(0);
   expect(counts.writes).toBe(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -157,9 +157,7 @@ export function useRoomQueue({
           result.state.source !== null &&
           result.items.length === 0
         ) {
-          setError(
-            "ฐานข้อมูลยังเก็บเพลงที่จบไว้ ผู้ดูแลต้องติดตั้ง SQL 008 หลัง SQL 007 เพื่อให้ห้องกลับเป็นว่าง",
-          );
+          setError("ล้างเพลงที่จบแล้วไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
         }
         setNotice(
           result.applied

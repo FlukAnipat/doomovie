@@ -6,6 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import { Plus, Users, ArrowRight } from "lucide-react";
 import { ProfileButton } from "./profile-button";
 import { RoomCreationStat } from "./room-creation-stat";
+import { OwnedRooms } from "./owned-rooms";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { AccountGate } from "./account-gate";
@@ -131,6 +132,7 @@ function LobbyContent({ user }: { user: User }) {
             </form>
           </section>
         </div>
+        <OwnedRooms key={user.id} />
         {error && (
           <p className="error-text" role="alert">
             {error}

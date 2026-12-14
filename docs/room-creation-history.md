@@ -11,6 +11,11 @@ and checks registered membership in `auth.users`; a different account cannot
 query someone else's count. Client storage, profile fields and room joins never
 increment it.
 
+The separate **ห้องของฉัน** list (migration 012) contains surviving rooms that
+can be reentered/edited/deleted. Its size is deliberately not the lifetime
+creation count; deleting one of these rooms does not reduce the cumulative stat.
+See `docs/owned-rooms.md`.
+
 Review/apply `supabase/migrations/20261214001100_room_creation_history.sql`
 **after 010** on existing projects. Do not rerun `supabase/setup.sql`. The
 private append-only attribution ledger contains only room UUID and creator

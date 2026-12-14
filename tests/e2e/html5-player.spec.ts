@@ -276,7 +276,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   for (const [url, label] of [
     ["https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=1m", "YouTube"],
     ["https://www.netflix.com/title/123", "Netflix"],
-    ["https://media.example.test/movie.m3u8", "HLS"],
+    ["https://media.example.test/movie.m3u8", "ยังไม่รองรับ"],
   ] as const) {
     await link.fill(url);
     await check.click();
@@ -292,7 +292,9 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   await expect(load).toBeDisabled();
   await link.fill("https://media.example.test/watch.html");
   await check.click();
-  await expect(dialog.getByRole("alert")).toContainText("ไม่ดึงวิดีโอจากหน้าเว็บอื่น");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ไม่ดึงวิดีโอที่ซ่อนอยู่จากหน้าเว็บอื่น",
+  );
   await link.fill("https://media.example.test/unavailable.mp4");
   await check.click();
   await expect(dialog.getByRole("alert")).toContainText("เปิดไม่ได้จากต้นทาง");
@@ -303,9 +305,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
   expect(sourceWrites).toBe(0);
   await link.fill("https://media.example.test/asset?media=1#mp4/480p?x=1");
   await check.click();
-  await expect(dialog.getByRole("status")).toContainText(
-    "ตรวจ metadata ผ่านแล้ว",
-  );
+  await expect(dialog.getByRole("status")).toContainText("ตรวจไฟล์ผ่านแล้ว");
   // Editing invalidates previous probe success; no stale reference can be loaded.
   await link.fill("https://media.example.test/asset?media=2#ignored");
   await expect(load).toBeDisabled();
@@ -460,7 +460,7 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
     await expect(viewer.locator("video")).toBeVisible();
     await expect(viewer.locator("video")).toHaveJSProperty("paused", true);
     await expect(viewer.locator("video")).toHaveJSProperty("readyState", 4);
-    await expect(viewer.getByText(/Presence .*พร้อมดู 1 คน/)).toBeVisible();
+    await expect(viewer.getByText(/ออนไลน์ .*พร้อมดู 1 คน/)).toBeVisible();
     await viewer.evaluate(() => window.dispatchEvent(new Event("offline")));
     await expect(viewer.locator("video")).toHaveJSProperty("paused", true);
     await expect(viewer.locator("video")).toHaveJSProperty("readyState", 4);

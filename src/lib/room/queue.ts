@@ -54,8 +54,7 @@ export function queueSelection(url: string, title = "") {
     startAt: result.startAt ?? 0,
   };
 }
-export const queueSetupMessage =
-  "คิวยังไม่พร้อม ผู้ดูแลต้องติดตั้ง SQL 007 หลังจาก SQL 006 (ดู docs/youtube-queue.md)";
+export const queueSetupMessage = "คิวยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง";
 // Isolated RPC boundary for 006/007; generated database types remain untouched.
 export async function queueRpc(
   client: SupabaseClient,

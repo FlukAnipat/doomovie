@@ -58,9 +58,9 @@ test("registration checks confirmation and sends normalized username without con
     .getByLabel("ยืนยันรหัสผ่าน", { exact: true })
     .fill("different-password");
   await page.getByRole("button", { name: "สมัครสมาชิก", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText(
-    "ไม่ตรงกัน",
-  );
+  await expect(
+    page.locator("main").getByRole("alert").filter({ hasText: "ไม่ตรงกัน" }),
+  ).toContainText("ไม่ตรงกัน");
   expect(signups).toBe(0);
   await page.getByLabel("ยืนยันรหัสผ่าน", { exact: true }).fill("test1234");
   await page.getByRole("button", { name: "สมัครสมาชิก", exact: true }).click();
@@ -89,9 +89,9 @@ test("login opens the two-choice lobby and logout returns to login", async ({
     page.getByRole("button", { name: "เข้าร่วมห้อง", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "เข้าร่วมห้อง", exact: true }).click();
-  await expect(page.locator("main").getByRole("alert")).toContainText(
-    "กรอกรหัส",
-  );
+  await expect(
+    page.locator("main").getByRole("alert").filter({ hasText: "กรอกรหัส" }),
+  ).toContainText("กรอกรหัส");
   await page.screenshot({
     path: test.info().outputPath("account-lobby.png"),
     fullPage: true,
@@ -121,7 +121,7 @@ test("missing server setup leaves a real login form and actionable error, never 
   await page.getByLabel("รหัสผ่าน", { exact: true }).fill("test-password-123");
   await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText(
-    "SUPABASE_SECRET_KEY",
+    "ระบบบัญชียังไม่พร้อม",
   );
   expect(logins).toBe(0);
 });

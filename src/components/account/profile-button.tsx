@@ -28,7 +28,9 @@ import styles from "./profile.module.css";
 
 async function readProfile() {
   await ensureSession();
-  const value = profileSchema.parse(await profileRpc("my_profile"));
+  const parsed = profileSchema.safeParse(await profileRpc("my_profile"));
+  if (!parsed.success) throw new Error("โหลดโปรไฟล์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
+  const value = parsed.data;
   let photo = "";
   if (value.avatarPath) {
     const result = await getBrowserClient()
@@ -114,14 +116,14 @@ export function ProfileButton() {
         if (result.error)
           throw new Error("อัปโหลดไม่สำเร็จ ฟังก์ชันอาจถูกล็อก กรุณาโหลดใหม่");
       }
-      setProfile(
-        profileSchema.parse(
-          await profileRpc("save_my_profile", {
-            p_display_name: valid.data,
-            p_avatar_path: path,
-          }),
-        ),
+      const saved = profileSchema.safeParse(
+        await profileRpc("save_my_profile", {
+          p_display_name: valid.data,
+          p_avatar_path: path,
+        }),
       );
+      if (!saved.success) throw new Error("บันทึกโปรไฟล์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
+      setProfile(saved.data);
       await load();
       setMessage("บันทึกโปรไฟล์แล้ว");
     } catch (error) {
@@ -241,7 +243,7 @@ export function ProfileButton() {
                     className={styles.menuItem}
                   >
                     <ShieldCheck aria-hidden="true" />
-                    ตั้งค่าผู้ดูแลระบบ
+                    จัดการแอป
                   </Menu.LinkItem>
                 </>
               )}
@@ -361,7 +363,7 @@ export function ProfileButton() {
               </Button>
               {profile.role === "admin" && (
                 <Link href="/admin" className="text-link">
-                  ตั้งค่าผู้ดูแลระบบ
+                  จัดการแอป
                 </Link>
               )}
               <p className={styles.fileHint}>ระบบรางวัลและร้านค้ายังไม่เปิดใช้งาน</p>
