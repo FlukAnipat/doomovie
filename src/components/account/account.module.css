@@ -11,6 +11,24 @@
   justify-content: space-between;
   gap: 16px;
 }
+.lobbyHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .lobbyHeader :global(.brand) > span:last-child {
+    display: none;
+  }
+  .lobbyHeader .logoutLabel {
+    display: none;
+  }
+  .lobbyHeaderActions > button:first-child {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+}
 .header > a:last-child {
   display: inline-flex;
   flex-shrink: 0;

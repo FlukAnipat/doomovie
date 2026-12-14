@@ -20,6 +20,12 @@ or execute its writes even when calling RPCs directly. Version checks prevent
 concurrent administrators overwriting newer settings.
 
 The rightmost profile button appears in the lobby and persistent room header.
+It uses a compact navy badge with a gold circular avatar, display name, chevron
+and a second statistics line. The name/avatar load on mount and refresh when
+the profile opens or saves. Level and coins show `—`, not invented balances,
+until the reward system exists. Failed/missing SQL keeps a usable fallback
+button; setup errors remain inside the dialog. The room's home link is now
+icon-only, retaining its accessible label and original destination.
 Opening it does not navigate or unmount room playback/chat. Display names do not
 change login usernames or the existing room nickname. Avatar uploads can be
 locked in Admin; storage RLS enforces the lock, not just a disabled input.

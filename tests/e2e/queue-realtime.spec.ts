@@ -133,6 +133,9 @@ test("member attribution, private realtime updates, owner cross removal and auto
       ).toBeVisible();
     }
     expect(playbackWrites).toBe(1); // Muted browser fallback never writes canonical playback.
+    await expect(
+      page.locator("header").getByRole("link", { name: "หน้าแรก", exact: true }),
+    ).toHaveText("");
     const enableAudio = page.getByRole("button", {
       name: "แตะเพื่อเล่นเสียง",
       exact: true,

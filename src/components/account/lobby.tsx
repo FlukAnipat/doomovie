@@ -58,28 +58,31 @@ function LobbyContent({ user }: { user: User }) {
       <a className="skip-link" href="#main-content">
         ข้ามไปเนื้อหา
       </a>
-      <header className={`site-header ${styles.header}`}>
+      <header className={`site-header ${styles.header} ${styles.lobbyHeader}`}>
         <Brand />
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            const { error: failure } = await getBrowserClient().auth.signOut({
-              scope: "local",
-            });
-            if (failure) {
-              setError("ออกจากระบบไม่สำเร็จ กรุณาลองใหม่");
-              setBusy(false);
-            } else router.replace("/login");
-          }}
-        >
-          <LogOut size={16} aria-hidden="true" />
-          ออกจากระบบ
-        </Button>
-        <ProfileButton />
+        <div className={styles.lobbyHeaderActions}>
+          <Button
+            aria-label="ออกจากระบบ"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              const { error: failure } = await getBrowserClient().auth.signOut({
+                scope: "local",
+              });
+              if (failure) {
+                setError("ออกจากระบบไม่สำเร็จ กรุณาลองใหม่");
+                setBusy(false);
+              } else router.replace("/login");
+            }}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span className={styles.logoutLabel}>ออกจากระบบ</span>
+          </Button>
+          <ProfileButton />
+        </div>
       </header>
       <main id="main-content" className={styles.lobby}>
         <span className="eyebrow">ยินดีต้อนรับ {nickname}</span>

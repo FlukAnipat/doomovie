@@ -1278,9 +1278,6 @@
     justify-content: flex-start;
     gap: 2px 10px;
   }
-  .backLabel {
-    display: none;
-  }
   .backLink {
     justify-content: center;
     width: 44px;
@@ -1299,6 +1296,32 @@
   }
 }
 @media (max-width: 600px) {
+  .page .header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 4px;
+  }
+  .headerActions {
+    grid-column: 2;
+  }
+  .roomSummary {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .roomSummary .title {
+    flex-shrink: 0;
+    max-width: 50%;
+  }
+  .roomSummary .subtitle {
+    min-width: 0;
+    margin: 0;
+  }
+  .header .connectionBar {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
   .page:global(.page-container) {
     --dock-height: 112px;
     width: calc(100% - 24px);

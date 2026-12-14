@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
-import { UserRound } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Coins, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { getBrowserClient, ensureSession } from "@/lib/supabase/browser";
@@ -15,6 +15,19 @@ import {
 } from "@/lib/account/profile";
 import styles from "./profile.module.css";
 
+async function readProfile() {
+  await ensureSession();
+  const value = profileSchema.parse(await profileRpc("my_profile"));
+  let photo = "";
+  if (value.avatarPath) {
+    const result = await getBrowserClient()
+      .storage.from("avatars")
+      .createSignedUrl(value.avatarPath, 300);
+    if (!result.error) photo = result.data.signedUrl;
+  }
+  return { value, photo };
+}
+
 export function ProfileButton() {
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -23,27 +36,43 @@ export function ProfileButton() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const request = useRef(0);
+  useEffect(() => {
+    let active = true;
+    const own = ++request.current;
+    void readProfile()
+      .then(({ value, photo }) => {
+        if (!active || own !== request.current) return;
+        setProfile(value);
+        setName(value.displayName);
+        setPhoto(photo);
+      })
+      .catch(() => {
+        // Keep the header usable when SQL 010 is not installed; opening it shows
+        // the existing actionable setup error rather than a global room error.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   async function load() {
+    const own = ++request.current;
     setBusy(true);
     setMessage("");
-    setProfile(null);
-    setPhoto("");
     setFile(null);
     try {
-      await ensureSession();
-      const value = profileSchema.parse(await profileRpc("my_profile"));
+      const { value, photo } = await readProfile();
+      if (own !== request.current) return;
       setProfile(value);
       setName(value.displayName);
-      if (value.avatarPath) {
-        const result = await getBrowserClient()
-          .storage.from("avatars")
-          .createSignedUrl(value.avatarPath, 300);
-        if (!result.error) setPhoto(result.data.signedUrl);
-      }
+      setPhoto(photo);
     } catch (error) {
+      if (own !== request.current) return;
+      setProfile(null);
+      setPhoto("");
       setMessage(error instanceof Error ? error.message : "โหลดโปรไฟล์ไม่สำเร็จ");
     } finally {
-      setBusy(false);
+      if (own === request.current) setBusy(false);
     }
   }
   async function save() {
@@ -88,14 +117,43 @@ export function ProfileButton() {
     <>
       <Button
         variant="ghost"
+        className={styles.profileTrigger}
         aria-label="โปรไฟล์"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => {
           setOpen(true);
           void load();
         }}
       >
-        <UserRound size={20} />
-        <span className={styles.triggerLabel}>โปรไฟล์</span>
+        <span className={styles.triggerAvatar} aria-hidden="true">
+          {photo ? (
+            <Image
+              unoptimized
+              src={photo}
+              alt=""
+              width={30}
+              height={30}
+              onError={() => setPhoto("")}
+            />
+          ) : (
+            <UserRound />
+          )}
+        </span>
+        <span className={styles.triggerInfo}>
+          <strong>{profile?.displayName || "โปรไฟล์"}</strong>
+          <span
+            className={styles.triggerStats}
+            title="ระบบ Level และเหรียญยังไม่เปิดใช้งาน"
+          >
+            <span>Lv —</span>
+            <span aria-hidden="true">·</span>
+            <span className={styles.triggerCoins}>
+              <Coins aria-hidden="true" /> —
+            </span>
+          </span>
+        </span>
+        <ChevronDown className={styles.triggerChevron} aria-hidden="true" />
       </Button>
       <Modal
         open={open}

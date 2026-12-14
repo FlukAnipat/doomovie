@@ -69,6 +69,10 @@ test("profile upload re-encodes an image and only writes its own private avatar 
   await expect(
     page.getByRole("img", { name: "รูปโปรไฟล์", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  await expect(
+    page.getByRole("button", { name: "โปรไฟล์", exact: true }).locator("img"),
+  ).toBeVisible();
   expect(uploads).toBe(1);
 });
 
@@ -111,6 +115,20 @@ test("profile saves display name, locked upload stays disabled and member admin 
   await expect(page.getByText("บันทึกโปรไฟล์แล้ว", { exact: true })).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath("profile.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  const badge = page.getByRole("button", { name: "โปรไฟล์", exact: true });
+  await expect(badge).toContainText("ชื่อใหม่");
+  await expect(badge).toContainText("Lv —");
+  await expect(badge).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({ width: 320, height: 800 });
+  const bounds = await badge.boundingBox();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+  expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({
+    path: test.info().outputPath("profile-badge-320.png"),
     fullPage: true,
   });
   await page.goto("/admin");

@@ -192,7 +192,6 @@ export function LiveRoom({
           {room && <InviteButton code={room.code} onNotice={setNotice} />}
           <Link className={styles.backLink} href="/lobby" aria-label="หน้าแรก">
             <ArrowLeft size={16} aria-hidden="true" />
-            <span className={styles.backLabel}>หน้าแรก</span>
           </Link>
           <ProfileButton />
         </div>
