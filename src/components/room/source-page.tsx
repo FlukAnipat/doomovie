@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Search,
@@ -29,9 +30,12 @@ import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
 
 function YouTubeSearch() {
+  const searchParams = useSearchParams();
+  const requested = youtubeQuery.safeParse(searchParams.get("q"));
+  const initialQuery = requested.success ? requested.data : "";
   const { roomId, canQueue: canLoad, enqueue } = useRoomSource();
   const [configured, setConfigured] = useState<boolean | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [items, setItems] = useState<YouTubeResult[]>([]);
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -142,16 +146,19 @@ function YouTubeSearch() {
         cancelled ||
         !canLoad ||
         configured !== true ||
-        automaticRoom.current === roomId
+        automaticRoom.current === `${roomId}:${initialQuery}`
       )
         return;
-      automaticRoom.current = roomId;
-      void load("popular");
+      automaticRoom.current = `${roomId}:${initialQuery}`;
+      if (initialQuery) {
+        setQuery(initialQuery);
+        void load("search", initialQuery);
+      } else void load("popular");
     });
     return () => {
       cancelled = true;
     };
-  }, [canLoad, configured, load, roomId]);
+  }, [canLoad, configured, initialQuery, load, roomId]);
   function searchWhileTyping(value: string) {
     invalidate();
     setQuery(value);

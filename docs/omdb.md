@@ -2,10 +2,20 @@
 
 `/room/[code]/movies` searches movie/series metadata without replacing the
 persistent player, queue, chat or membership. This is not a playback provider.
-Search is explicit (no initial request or typeahead), returns up to 10 entries
+The initial menu automatically searches **Batman** once per mounted room browser
+to show real example movie cards, not an invented trending list. Preset chips
+search Batman, Interstellar or Harry Potter. Further search is explicit (no
+typeahead), returns up to 10 entries
 per page (1–100), and details use a validated IMDb ID. Data is not translated or
 invented; `N/A` becomes missing data, ratings may be absent, and poster failures
 have a local placeholder. No trending/new-release list is fabricated.
+
+Cards/details provide a **ค้นหา Trailer** link into the room's existing YouTube
+menu with a bounded title/year query. That menu uses the official Data API and
+requires its existing key/permissions. It does not autoplay a trailer or replace
+the current source. The user reviews results and explicitly enqueues a clip.
+Results are not guaranteed to be from an official channel. No new iframe or
+hidden media discovery is involved; OMDb itself does not supply trailers.
 
 ## Manual setup
 
@@ -47,10 +57,11 @@ https://creativecommons.org/licenses/by-nc/4.0/
 
 ## Verification
 
-Typecheck, lint, production build, **349 unit tests (25 files)** and **84
+Typecheck, lint, production build, **343 unit tests (24 files)** and **80
 desktop/mobile Chromium E2E tests** pass. Tests cover member authentication,
 input/ID validation, quota/setup errors, provider error sanitization, N/A/poster
-handling, paging/details, request cancellation, player/chat persistence and card
+handling, automatic example loading, preset queries, trailer search handoff
+without queue mutation, paging/details, request cancellation, player/chat persistence and card
 geometry at 320–1920px. Screenshots were reviewed with local metadata/database
 doubles. No real key was stored or exercised; activation, hosted SQL execution,
 pgTAP (10 rollback assertions), deployment, physical devices and Safari have not

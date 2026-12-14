@@ -96,14 +96,52 @@ function setup() {
       await Promise.resolve();
       options.events.onReady({ target: instances[0]! });
     },
-    visible: () =>
+    visible: (ratio = 1) =>
       intersection(
-        [{ intersectionRatio: 1 } as IntersectionObserverEntry],
+        [{ intersectionRatio: ratio } as IntersectionObserverEntry],
         {} as IntersectionObserver,
       ),
   };
 }
 describe("YouTube official API adapter", () => {
+  it("does not pause an already playing video for a hidden-tab intersection event, but still honors shared pause", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    await h.adapter.play(h.action);
+    Object.assign(document, { visibilityState: "hidden" });
+    h.visible(0);
+    expect(h.instances[0]!.pauseVideo).not.toHaveBeenCalled();
+    expect(h.adapter.snapshot().playing).toBe(true);
+    expect(document.visibilityState).toBe("hidden");
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
+    expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
+    await h.adapter.pause(h.action);
+    expect(h.instances[0]!.pauseVideo).toHaveBeenCalledOnce();
+    expect(h.adapter.snapshot().playing).toBe(false);
+    h.adapter.dispose();
+  });
+  it("still pauses an actually scrolled-offscreen player while the document is visible", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    await h.adapter.play(h.action);
+    h.visible(0);
+    expect(h.instances[0]!.pauseVideo).toHaveBeenCalledOnce();
+    h.adapter.dispose();
+  });
   it("rechecks actual clipping when a React reveal has overtaken the observer, without allowing hidden playback", async () => {
     const h = setup();
     const load = h.adapter.load(

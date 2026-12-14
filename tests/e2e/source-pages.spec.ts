@@ -223,7 +223,10 @@ test("movie information menu searches, pages and shows details without replacing
     .click();
   const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
   await expect(movies).toBeVisible();
-  expect(movieRequests).toBe(0);
+  await expect(
+    movies.getByRole("heading", { name: "Batman", exact: true }),
+  ).toBeVisible();
+  expect(movieRequests).toBe(1);
   await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Batman");
   await movies
     .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
@@ -249,7 +252,7 @@ test("movie information menu searches, pages and shows details without replacing
     "href",
     "https://www.imdb.com/title/tt0096895/",
   );
-  expect(movieRequests).toBe(3);
+  expect(movieRequests).toBe(4);
   expect(
     await frame!.evaluate(
       (element) => element === document.querySelector("iframe"),
@@ -280,15 +283,109 @@ test("movie information menu searches, pages and shows details without replacing
   await expect(
     movies.getByText("พบ 11 เรื่อง · หน้า 2", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
-    .getByRole("link", { name: "YouTube", exact: true })
+  await movies
+    .getByRole("link", { name: "ค้นหา Trailer Batman", exact: true })
     .click();
+  await expect(page).toHaveURL(/\/youtube\?q=Batman/);
+  await expect(page.getByLabel("ค้นหาใน YouTube", { exact: true })).toHaveValue(
+    "Batman 1989 official trailer",
+  );
+  await expect.poll(() => counts.searches).toBe(1);
   expect(
     await frame!.evaluate(
       (element) => element === document.querySelector("iframe"),
     ),
   ).toBe(true);
+  expect(counts.writes).toBe(0);
+});
+
+test("initial movie examples show supplied posters and preset collections with usable trailer actions", async ({
+  page,
+}) => {
+  const { counts } = await fixture(page, false, false);
+  const queries: string[] = [];
+  await page.route("https://m.media-amazon.com/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="#163f4b"/><text x="60" y="90" text-anchor="middle" fill="#a6f5dc" font-size="16">Movie</text></svg>',
+    }),
+  );
+  await page.route("**/api/omdb?**", (route) => {
+    const query = new URL(route.request().url()).searchParams.get("q")!;
+    queries.push(query);
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            id: "tt0096895",
+            title: query === "Interstellar" ? "Interstellar" : "Batman",
+            year: "1989",
+            type: "movie",
+            poster: "https://m.media-amazon.com/images/M/test-poster.jpg",
+          },
+          {
+            id: "tt0372784",
+            title: "Batman Begins",
+            year: "2005",
+            type: "movie",
+            poster: "https://m.media-amazon.com/images/M/test-poster-2.jpg",
+          },
+        ],
+        total: 2,
+        page: 1,
+      },
+    });
+  });
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "ข้อมูลหนัง", exact: true })
+    .click();
+  const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
+  await expect(
+    movies.getByRole("heading", { name: "Batman", exact: true }),
+  ).toBeVisible();
+  expect(queries).toEqual(["Batman"]);
+  await expect(
+    movies.getByRole("img", { name: "โปสเตอร์ Batman", exact: true }),
+  ).toBeVisible();
+  await expect(
+    movies.getByRole("link", { name: "ค้นหา Trailer Batman", exact: true }),
+  ).toHaveAttribute("href", /youtube\?q=Batman/);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await movies.scrollIntoViewIfNeeded();
+    expect(
+      await movies.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    const fits = await movies.locator("li").evaluateAll((rows) =>
+      rows.every((row) => {
+        const bounds = row.getBoundingClientRect();
+        return [...row.querySelectorAll("button,a")].every((action) => {
+          const rect = action.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height >= 44 &&
+            rect.left >= bounds.left &&
+            rect.right <= bounds.right
+          );
+        });
+      }),
+    );
+    expect(fits).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`movie-examples-${width}.png`),
+      fullPage: false,
+    });
+  }
+  await movies
+    .getByRole("button", { name: "Interstellar", exact: true })
+    .click();
+  await expect(
+    movies.getByRole("heading", { name: "Interstellar", exact: true }),
+  ).toBeVisible();
+  expect(queries).toEqual(["Batman", "Interstellar"]);
   expect(counts.writes).toBe(0);
 });
 
@@ -313,11 +410,8 @@ test("movie menu shows setup errors and empty results without breaking the room"
     .getByRole("link", { name: "ข้อมูลหนัง", exact: true })
     .click();
   const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
-  await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Unknown");
-  await movies
-    .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
-    .click();
   await expect(movies.getByRole("alert")).toContainText("OMDB_API_KEY");
+  await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Unknown");
   await movies
     .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
     .click();
@@ -338,7 +432,10 @@ test("leaving the movie menu cancels stale requests without changing playback", 
     release = resolve;
   });
   let started = false;
+  let requests = 0;
   await page.route("**/api/omdb?**", async (route) => {
+    if (++requests === 1)
+      return route.fulfill({ json: { items: [], total: 0, page: 1 } });
     started = true;
     await ready;
     await route
@@ -348,6 +445,9 @@ test("leaving the movie menu cancels stale requests without changing playback", 
   const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
   await nav.getByRole("link", { name: "ข้อมูลหนัง", exact: true }).click();
   const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
+  await expect(
+    movies.getByText("ไม่พบเรื่องที่ค้น ลองเปลี่ยนชื่อหนัง", { exact: true }),
+  ).toBeVisible();
   await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Batman");
   await movies
     .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
@@ -758,6 +858,23 @@ test("pause/start, transient snapshot read failure and reload keep one stable pl
     ).toHaveCount(0);
   }
   expect(counts.writes).toBe(writesBeforeLocalReconnect);
+  // Simulate a lifecycle notification only in the local browser test. Product
+  // code must neither redefine document visibility nor pause because of it.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(1100); // Include a regular sync tick after the event.
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(await page.evaluate(() => document.visibilityState)).toBe("hidden");
+  expect(counts.writes).toBe(writesBeforeLocalReconnect);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
 });
 
 test("missing queue SQL fails visibly without replacing playback or inventing a local queue", async ({

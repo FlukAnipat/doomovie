@@ -133,9 +133,18 @@ test("member attribution, private realtime updates, owner cross removal and auto
       ).toBeVisible();
     }
     expect(playbackWrites).toBe(1); // Muted browser fallback never writes canonical playback.
-    await page
-      .getByRole("button", { name: "เปิดเสียงเฉพาะเครื่อง", exact: true })
-      .click();
+    const enableAudio = page.getByRole("button", {
+      name: "แตะเพื่อเล่นเสียง",
+      exact: true,
+    });
+    const audioBounds = await enableAudio.boundingBox();
+    const iframeBounds = await page.locator("iframe").boundingBox();
+    expect(
+      audioBounds!.x >= iframeBounds!.x + iframeBounds!.width ||
+        audioBounds!.y >= iframeBounds!.y + iframeBounds!.height,
+    ).toBe(true); // Custom UI must not overlay provider controls/branding.
+    await enableAudio.click();
+    await expect(enableAudio).toHaveCount(0);
     await expect(page.locator("iframe")).toHaveAttribute("data-muted", "false");
     await expect(page.locator("iframe")).toHaveAttribute(
       "data-state",

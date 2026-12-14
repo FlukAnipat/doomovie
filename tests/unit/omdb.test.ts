@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/omdb/route";
-import { movieQuery, safePoster } from "@/lib/omdb/contracts";
+import {
+  movieQuery,
+  safePoster,
+  movieTrailerQuery,
+} from "@/lib/omdb/contracts";
 const mock = vi.hoisted(() => ({
   key: vi.fn(),
   client: vi.fn(),
@@ -50,6 +54,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("OMDb metadata-only server boundary", () => {
+  it("builds a bounded trailer query from metadata without claiming any result is official", () => {
+    expect(movieTrailerQuery({ title: "Batman", year: "1989" })).toBe(
+      "Batman 1989 official trailer",
+    );
+    expect(
+      movieTrailerQuery({ title: "A".repeat(500), year: null }).length,
+    ).toBeLessThanOrEqual(100);
+    expect(
+      movieTrailerQuery({ title: "A\nmovie", year: "2024" }),
+    ).not.toContain("\n");
+  });
   it("searches a fixed HTTPS host with only the server key and normalizes N/A", async () => {
     const response = await GET(request());
     expect(response.status).toBe(200);

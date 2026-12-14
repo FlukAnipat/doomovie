@@ -43,6 +43,43 @@
   min-width: 44px;
   min-height: 44px;
 }
+.collections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.collections button {
+  min-height: 36px;
+  padding-inline: 10px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.collections button[aria-pressed="true"] {
+  color: var(--primary);
+  background: rgb(33 220 172 / 10%);
+  border-color: var(--primary);
+}
+.trailer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: 8px;
+  color: var(--primary);
+  font-size: 12px;
+}
+.detail > .trailer {
+  margin-left: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.trailerHint {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
 .content {
   min-height: 0;
   flex: 1;

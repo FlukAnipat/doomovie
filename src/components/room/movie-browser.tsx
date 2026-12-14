@@ -1,12 +1,15 @@
 "use client";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Film,
   Search,
   ArrowLeft,
   ArrowRight,
   LoaderCircle,
+  Clapperboard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ensureSession } from "@/lib/supabase/browser";
@@ -16,6 +19,7 @@ import {
   movieDetail,
   type MovieCard,
   type MovieDetail,
+  movieTrailerQuery,
 } from "@/lib/omdb/contracts";
 import { useRoomSource } from "./room-source-context";
 import styles from "./movie-browser.module.css";
@@ -41,7 +45,8 @@ function Poster({ movie }: { movie: MovieCard }) {
 
 export function MovieBrowser() {
   const { roomId, canQueue: connected } = useRoomSource();
-  const [query, setQuery] = useState("");
+  const roomPath = usePathname().split("/").slice(0, 3).join("/");
+  const [query, setQuery] = useState("Batman");
   const [submitted, setSubmitted] = useState("");
   const [items, setItems] = useState<MovieCard[]>([]);
   const [page, setPage] = useState(1);
@@ -52,71 +57,88 @@ export function MovieBrowser() {
   const [error, setError] = useState("");
   const pending = useRef<AbortController | null>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
+  const initialRoom = useRef<string | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
     if (movie) detailTitle.current?.focus();
   }, [movie]);
-  async function load(input: { q: string; page: number } | { id: string }) {
-    if (!connected) return;
-    pending.current?.abort();
-    const abort = new AbortController();
-    pending.current = abort;
-    setBusy(true);
-    setError("");
-    try {
-      const session = await ensureSession();
-      if (abort.signal.aborted) return;
-      const params = new URLSearchParams({
-        roomId,
-        ...("id" in input
-          ? { id: input.id }
-          : { q: input.q, page: String(input.page) }),
-      });
-      const response = await fetch(`/api/omdb?${params}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        cache: "no-store",
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]),
-      });
-      const body: unknown = await response.json();
-      if (abort.signal.aborted) return;
-      if (!response.ok) {
-        const error =
-          typeof body === "object" &&
-          body &&
-          "error" in body &&
-          typeof body.error === "string"
-            ? body.error
-            : "โหลดข้อมูลหนังไม่สำเร็จ";
-        throw new Error(error);
+  const load = useCallback(
+    async (input: { q: string; page: number } | { id: string }) => {
+      if (!connected) return;
+      pending.current?.abort();
+      const abort = new AbortController();
+      pending.current = abort;
+      setBusy(true);
+      setError("");
+      try {
+        const session = await ensureSession();
+        if (abort.signal.aborted) return;
+        const params = new URLSearchParams({
+          roomId,
+          ...("id" in input
+            ? { id: input.id }
+            : { q: input.q, page: String(input.page) }),
+        });
+        const response = await fetch(`/api/omdb?${params}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: "no-store",
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(12000)]),
+        });
+        const body: unknown = await response.json();
+        if (abort.signal.aborted) return;
+        if (!response.ok) {
+          const error =
+            typeof body === "object" &&
+            body &&
+            "error" in body &&
+            typeof body.error === "string"
+              ? body.error
+              : "โหลดข้อมูลหนังไม่สำเร็จ";
+          throw new Error(error);
+        }
+        if ("id" in input) setMovie(movieDetail.parse(body));
+        else {
+          const result = movieSearchResult.parse(body);
+          setItems(result.items);
+          setTotal(result.total);
+          setPage(result.page);
+          setSubmitted(input.q);
+          setSearched(true);
+          setMovie(null);
+        }
+      } catch (cause) {
+        if (!abort.signal.aborted)
+          setError(
+            cause instanceof Error && !("issues" in cause)
+              ? cause.message
+              : "ข้อมูลหนังไม่ถูกต้อง กรุณาลองใหม่",
+          );
+      } finally {
+        if (!abort.signal.aborted) setBusy(false);
       }
-      if ("id" in input) setMovie(movieDetail.parse(body));
-      else {
-        const result = movieSearchResult.parse(body);
-        setItems(result.items);
-        setTotal(result.total);
-        setPage(result.page);
-        setSubmitted(input.q);
-        setSearched(true);
-        setMovie(null);
-      }
-    } catch (cause) {
-      if (!abort.signal.aborted)
-        setError(
-          cause instanceof Error && !("issues" in cause)
-            ? cause.message
-            : "ข้อมูลหนังไม่ถูกต้อง กรุณาลองใหม่",
-        );
-    } finally {
-      if (!abort.signal.aborted) setBusy(false);
-    }
-  }
+    },
+    [connected, roomId],
+  );
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled || !connected || initialRoom.current === roomId) return;
+      initialRoom.current = roomId;
+      void load({ q: "Batman", page: 1 });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, load, roomId]);
+  const trailerLink = (item: MovieCard) =>
+    `${roomPath}/youtube?${new URLSearchParams({ q: movieTrailerQuery(item) })}`;
   return (
     <section className={styles.panel} aria-label="ข้อมูลหนัง" aria-busy={busy}>
       <div className={styles.heading}>
         <Film size={20} aria-hidden="true" />
         <div>
-          <h2>ค้นหาหนังและซีรีส์</h2>
-          <p>ข้อมูลจาก OMDb · เมนูนี้ไม่ได้ให้บริการเล่นหนัง</p>
+          <h2>เลือกหนัง ดูตัวอย่าง</h2>
+          <p>โปสเตอร์และเรื่องย่อจาก OMDb · ค้นหา Trailer ผ่าน YouTube</p>
         </div>
       </div>
       <form
@@ -151,6 +173,23 @@ export function MovieBrowser() {
           <Search size={18} aria-hidden="true" />
         </Button>
       </form>
+      <div className={styles.collections} aria-label="เลือกชุดหนังตัวอย่าง">
+        {["Batman", "Interstellar", "Harry Potter"].map((title) => (
+          <Button
+            key={title}
+            size="sm"
+            variant="ghost"
+            aria-pressed={submitted === title}
+            disabled={!connected || busy}
+            onClick={() => {
+              setQuery(title);
+              void load({ q: title, page: 1 });
+            }}
+          >
+            {title}
+          </Button>
+        ))}
+      </div>
       {!connected && <p role="status">รอเชื่อมต่อห้องก่อนค้นหาข้อมูลหนัง</p>}
       {error && (
         <p className={styles.error} role="alert">
@@ -192,6 +231,17 @@ export function MovieBrowser() {
                 <strong>IMDb {movie.rating || "ไม่มีคะแนน"}</strong>
               </div>
             </div>
+            <Link
+              className={styles.trailer}
+              href={trailerLink(movie)}
+              scroll={false}
+            >
+              <Clapperboard size={17} aria-hidden="true" /> ค้นหา Trailer บน
+              YouTube
+            </Link>
+            <p className={styles.trailerHint}>
+              เลือกคลิปเองก่อนเข้าคิว · ผลค้นหาอาจไม่ใช่ช่องทางการ · ไม่มีหนังเต็มให้เล่น
+            </p>
             <h4>เรื่องย่อ</h4>
             <p className={styles.plot}>{movie.plot || "ยังไม่มีเรื่องย่อ"}</p>
             <dl>
@@ -232,7 +282,7 @@ export function MovieBrowser() {
               <p className={styles.empty}>
                 ค้นหาชื่อหนังเพื่อดูโปสเตอร์ เรื่องย่อ นักแสดง และคะแนน
                 <br />
-                ชื่อภาษาอังกฤษมักค้นหาได้ตรงกว่า · ไม่มีรายการหนังมาแรงจำลอง
+                เลือกชุดหนังด้านบน หรือค้นหาด้วยชื่อภาษาอังกฤษเพื่อผลที่ตรงขึ้น
               </p>
             )}
             {searched && !items.length && (
@@ -261,6 +311,14 @@ export function MovieBrowser() {
                     >
                       ดูรายละเอียด <ArrowRight size={14} aria-hidden="true" />
                     </Button>
+                    <Link
+                      className={styles.trailer}
+                      href={trailerLink(item)}
+                      scroll={false}
+                      aria-label={`ค้นหา Trailer ${item.title}`}
+                    >
+                      <Clapperboard size={15} aria-hidden="true" /> Trailer
+                    </Link>
                   </div>
                 </li>
               ))}

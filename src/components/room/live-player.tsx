@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Film, Plus, SquarePlay, MonitorPlay } from "lucide-react";
+import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -301,22 +301,13 @@ export function LivePlayer({
                 <div className={styles.trackOverview}>
                   <span className={styles.trackEyebrow}>
                     <SquarePlay size={15} aria-hidden="true" />
-                    YOUTUBE · WATCH TOGETHER
+                    YouTube
                   </span>
                   <h2>
                     {source?.title || (source ? "วิดีโอของห้อง" : "เพลงของค่ำคืนนี้")}
                   </h2>
-                  {queue.current?.addedName && (
-                    <span className={styles.trackSync}>
-                      เพิ่มโดย {queue.current.addedName}
-                      {queue.current.addedBy === self && " · คุณ"}
-                    </span>
-                  )}
                   <h3 className="sr-only">ควบคุม YouTube ทั้งห้อง</h3>
-                  <span className={styles.trackState}>
-                    {canonical?.status === "playing" ? "▶ PLAYING" : "Ⅱ PAUSED"}
-                  </span>
-                  <p className="small muted" role="status">
+                  <p className="sr-only">
                     {canonical?.status === "paused"
                       ? canControl
                         ? "ห้องหยุดอยู่ · กดเล่นจากแถบด้านล่างเพื่อเริ่มพร้อมกัน"
@@ -324,33 +315,32 @@ export function LivePlayer({
                       : "ห้องกำลังเล่น · ระบบเริ่มให้อัตโนมัติ"}
                   </p>
                   <p className={styles.trackSync} role="status">
-                    {statusText}
+                    {!source
+                      ? "เลือกเพลงจากรายการด้านข้าง"
+                      : player.sync.status === "synced"
+                        ? canonical?.status === "playing"
+                          ? "กำลังเล่น"
+                          : "หยุดชั่วคราว"
+                        : statusText}
                   </p>
-                  {player.audio.muted && canonical?.status === "playing" && (
-                    <p className={styles.trackSync} role="status">
-                      เครื่องนี้ปิดเสียงอยู่ · เปิดเสียงจากแถบด้านล่างได้เลย
-                    </p>
-                  )}
                   {isYouTube &&
-                    player.sync.status === "awaiting-gesture" &&
+                    youtubeConsent &&
+                    !player.chatOnly &&
+                    (player.audio.muted ||
+                      player.sync.status === "awaiting-gesture") &&
                     canonical?.status === "playing" && (
-                      <div>
-                        <p className="small muted" role="status">
-                          เบราว์เซอร์ยังบล็อกการเล่นอัตโนมัติ แตะเริ่มในเครื่องนี้หนึ่งครั้ง
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            player.setLocalAudio(
-                              player.audio.volume,
-                              player.audio.muted,
-                            )
-                          }
-                        >
-                          เริ่มเล่นในเครื่องนี้
-                        </Button>
-                      </div>
+                      <Button
+                        className={styles.enableAudio}
+                        disabled={!player.mediaReady}
+                        onClick={() =>
+                          player.setLocalAudio(player.audio.volume || 80, false)
+                        }
+                      >
+                        <Volume2 size={17} aria-hidden="true" />
+                        {player.audio.muted
+                          ? "แตะเพื่อเล่นเสียง"
+                          : "เริ่มเล่นในเครื่องนี้"}
+                      </Button>
                     )}
                   <div className={styles.trackButtons}>
                     <Button
@@ -378,15 +368,13 @@ export function LivePlayer({
             {isYouTube && (
               <div className={styles.youtubeDisclosure}>
                 <details className={styles.playerPolicy}>
-                  <summary>ข้อมูลผู้ให้บริการและความเป็นส่วนตัว</summary>
+                  <summary>ข้อมูลและการใช้งาน</summary>
                   <YouTubeDisclosure />
-                </details>
-                {youtubeConsent && (
                   <p className="small muted">
                     ปุ่มในภาพควบคุมเฉพาะเครื่อง · ปุ่มทั้งห้องอยู่แถบด้านล่าง ·
-                    เล่นเฉพาะเมื่อมองเห็นตัวเล่น
+                    การเล่นเมื่อเปลี่ยนแท็บขึ้นกับเบราว์เซอร์
                   </p>
-                )}
+                </details>
               </div>
             )}
             {localNotice && (

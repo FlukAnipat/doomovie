@@ -297,6 +297,10 @@ export class YouTubeAdapter implements PlayerAdapter {
         this.observer = new IntersectionObserver(
           (entries) => {
             if (generation !== this.generation || this.disposed) return;
+            // Tab occlusion can produce a zero-intersection notification.
+            // Do not turn a browser visibility transition into an app pause.
+            // New play/autoplay attempts remain subject to the visible-player gate.
+            if (document.visibilityState !== "visible") return;
             const wasVisible = this.visible;
             this.visible = Boolean(
               entries[0] &&

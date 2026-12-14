@@ -88,6 +88,11 @@ export const movieDetail = card.extend({
 });
 export type MovieCard = z.infer<typeof card>;
 export type MovieDetail = z.infer<typeof movieDetail>;
+export function movieTrailerQuery(movie: Pick<MovieCard, "title" | "year">) {
+  return movieQuery.parse(
+    `${movie.title.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 65)} ${(movie.year || "").slice(0, 12)} official trailer`,
+  );
+}
 export function movieCard(value: z.infer<typeof base>): MovieCard {
   return {
     id: value.imdbID,

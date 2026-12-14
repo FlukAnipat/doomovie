@@ -1,5 +1,39 @@
 # One-click YouTube room queue
 
+## Tab visibility: no app-issued pause
+
+At the user's request, changing to a hidden tab no longer sends `pauseVideo()`
+from the room's document visibility handler. Hidden-document intersection
+notifications are also ignored rather than interpreted as a scroll-offscreen
+pause. The app does not spoof visibility, create windows or extract/proxy media.
+Whether an already playing official iframe continues is left to the browser,
+YouTube and the operating system; uninterrupted background/lock-screen playback
+is not guaranteed. This supersedes older statements below about an automatic
+pause whenever the document becomes hidden.
+
+New play/autoplay and local gesture recovery still require a genuinely visible
+player. Explicit canonical pause, chat-only/disconnect, leaving the room and
+actual scrolling offscreen in a visible document retain their normal behavior.
+Returning to the tab recalibrates the clock and synchronizes current room state.
+
+## Quiet player card
+
+The metadata card now has a short YouTube label, track title and one status line.
+Repeated author/play-state explanations were removed from the visual summary
+(attribution remains in the queue). Muted/blocked local playback has a clear
+**แตะเพื่อเล่นเสียง** / gesture button beside or below, never on top of the
+iframe. Clicking it affects local audio only. Fullscreen/chat-only actions remain;
+provider/privacy/control explanations are in a closed disclosure. Official
+YouTube overlays, branding and clickable areas remain untouched; no decorative
+layer masks them.
+
+Current verification: typecheck, lint, production build, 343 unit tests and 80
+Chromium E2E tests pass. Tests include a hidden-document notification without an
+app pause, explicit pause authority, visible offscreen behavior and a local audio
+button that does not overlap the iframe. Provider/browser behavior is simulated;
+live uninterrupted background playback and physical-device behavior are not
+claimed. No new SQL is required for these UI/visibility changes.
+
 ## End-of-song and reconnect stability fixes
 
 - For a playing YouTube source, reaching the **projected** duration no longer

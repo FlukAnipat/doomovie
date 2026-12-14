@@ -179,14 +179,6 @@ export function useRoomPlayer(
       if (document.visibilityState === "visible") {
         void sample(true);
         engine.tick();
-      } else if (engine.canonical()?.source?.provider === "youtube") {
-        void youtubeAdapter
-          .pause({
-            token: 0,
-            signal: stop.signal,
-            isCurrent: () => !stop.signal.aborted,
-          })
-          .catch(() => {});
       }
     };
     document.addEventListener("visibilitychange", visible);
