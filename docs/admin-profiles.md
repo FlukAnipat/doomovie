@@ -54,6 +54,15 @@ The `/admin` shell has no sensitive data; non-admins cannot retrieve its setting
 or execute its writes even when calling RPCs directly. Version checks prevent
 concurrent administrators overwriting newer settings.
 
+After successful login, verified administrators go directly to `/admin`,
+including when returning to `/login` with an existing session. Admin status
+comes from the protected `my_profile` RPC, never the username `admin` or
+editable metadata. Administrators intentionally land in their dedicated area
+even with an incoming room return URL. Members keep the original safe room/lobby
+destination. Profile lookup is bounded to eight seconds and setup/network errors
+fall back without blocking ordinary login; every admin action still checks its
+own database permissions. Creating the username alone does not grant this role.
+
 The rightmost profile button appears in the lobby and persistent room header.
 It opens an accessible dropdown first (outside click/Escape close, arrow-key
 navigation and focus return). The menu offers Profile, logout,
@@ -104,11 +113,13 @@ cannot be inferred from a screenshot or repaired by a frontend change.
 Hosted SQL, pgTAP, real storage upload and live admin grant/revoke still require
 verification after manual installation. Browser tests use local API doubles.
 
-Local verification: typecheck, lint, production build, **361 unit tests** (28
-files) and **98 desktop/mobile Chromium E2E tests** pass. New browser tests cover
+Local verification: typecheck, lint, production build, **365 unit tests** (29
+files) and **102 desktop/mobile Chromium E2E tests** pass. New browser tests cover
 image re-encoding/upload handoff, profile edits, locked uploads, direct admin
 denial, safe unavailable messages, settings saves and stale-revision recovery.
 Dropdown tests cover disabled features, verified-role navigation, keyboard
 opening/Escape/focus return and bounds at 320px. Names are tested as plain white
 in the header/editor; long names truncate without horizontal overflow. Profile/Admin screenshots
 were reviewed on desktop and mobile. This does not execute hosted RLS/SQL.
+Login regressions cover direct admin landing, existing-session restoration,
+admin-over-invite landing and a member named `admin` retaining ordinary access.

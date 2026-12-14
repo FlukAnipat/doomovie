@@ -35,9 +35,11 @@ export async function profileRpc(
   name:
     "my_profile" | "save_my_profile" | "admin_settings" | "save_admin_settings",
   args?: Record<string, unknown>,
+  signal?: AbortSignal,
 ) {
   const client = getBrowserClient() as unknown as SupabaseClient;
-  const result = await client.rpc(name, args);
+  const request = client.rpc(name, args);
+  const result = await (signal ? request.abortSignal(signal) : request);
   if (result.error) {
     if (result.error.code === "42501")
       throw new ProfileRpcError(

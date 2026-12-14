@@ -1,6 +1,56 @@
 import { expect, test } from "@playwright/test";
 import { mockAccountSession } from "./helpers/account";
 
+for (const role of ["admin", "member"] as const) {
+  test(`verified ${role} login uses the correct dedicated destination, not the username`, async ({
+    page,
+  }) => {
+    await page.route("**/rest/v1/rpc/my_profile", (route) =>
+      route.fulfill({
+        json: {
+          username: "admin",
+          displayName: "Admin",
+          avatarPath: null,
+          role,
+          avatarUpload: true,
+          announcement: "",
+        },
+      }),
+    );
+    await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+      route.fulfill({
+        json: {
+          revision: 0,
+          avatarUpload: true,
+          announcement: "",
+        },
+      }),
+    );
+    const destination = role === "admin" ? "/admin" : "/lobby";
+    await mockAccountSession(
+      page,
+      "00000000-0000-4000-8000-000000000001",
+      "admin",
+      false,
+      destination,
+    );
+    if (role === "admin") {
+      await expect(
+        page.getByRole("heading", { name: "จัดการแอป", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "สร้างห้อง", exact: true }),
+      ).toHaveCount(0);
+      await page.goto("/login?next=%2Froom%2FABCDEFG2");
+      await expect(page).toHaveURL(/\/admin$/);
+    } else {
+      await expect(
+        page.getByRole("button", { name: "สร้างห้อง", exact: true }),
+      ).toBeVisible();
+    }
+  });
+}
+
 test("real-room invites require login and retain only a safe return destination", async ({
   page,
 }) => {

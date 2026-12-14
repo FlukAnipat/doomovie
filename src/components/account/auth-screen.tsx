@@ -7,6 +7,7 @@ import { ArrowRight, LockKeyhole, Users, Play } from "lucide-react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { resolveLoginDestination } from "@/lib/account/login-destination";
 import {
   accountNext,
   accountSetupMessage,
@@ -84,11 +85,13 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
       });
     void getBrowserClient()
       .auth.getUser()
-      .then(({ data }) => {
+      .then(async ({ data }) => {
         if (!active) return;
         setAnonymous(data.user?.is_anonymous === true);
-        if (data.user?.is_anonymous === false && !complete)
-          router.replace(next);
+        if (data.user?.is_anonymous === false && !complete) {
+          const destination = await resolveLoginDestination(next);
+          if (active) router.replace(destination);
+        }
       })
       .catch(() => {
         if (active) setError("ตรวจสอบบัญชีไม่สำเร็จ กรุณาลองใหม่");
@@ -184,7 +187,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
         const verified = await auth.getUser();
         if (verified.error || verified.data.user?.is_anonymous !== false)
           throw new Error("ยืนยันบัญชีไม่สำเร็จ กรุณาลองใหม่");
-        router.replace(next);
+        router.replace(await resolveLoginDestination(next));
       } else if (complete) {
         const verified = await auth.getUser();
         if (
@@ -198,7 +201,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
         const refreshed = await auth.refreshSession();
         if (refreshed.error)
           throw new Error("ตั้งรหัสผ่านแล้ว กรุณาเข้าสู่ระบบใหม่เพื่อใช้งานต่อ");
-        router.replace(next);
+        router.replace(await resolveLoginDestination(next));
       } else {
         const fields = registrationSchema.parse({
           username,
@@ -213,7 +216,7 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
             "ตรวจบัญชีเดิมไม่สำเร็จ กรุณาลองใหม่ อย่าออกจากบัญชีเดิมหากยังต้องการสิทธิ์ห้องเดิม",
           );
         if (current.data.user?.is_anonymous === false) {
-          router.replace(next);
+          router.replace(await resolveLoginDestination(next));
           return;
         }
         if (current.data.user?.is_anonymous === true) {
@@ -243,7 +246,8 @@ export function AuthScreen({ mode }: { mode: "login" | "register" }) {
             throw new Error(
               "สมัครสมาชิกไม่สำเร็จ ชื่อผู้ใช้อาจถูกใช้แล้ว หรือระบบจำกัดการสมัคร กรุณาตรวจสอบแล้วลองใหม่",
             );
-          if (result.data.session) router.replace(next);
+          if (result.data.session)
+            router.replace(await resolveLoginDestination(next));
           else
             setNotice(
               "หากสมัครอีเมลนี้ได้ ระบบจะส่งลิงก์ยืนยันให้ กรุณาตรวจอีเมลและโฟลเดอร์สแปม แล้วยืนยันก่อนเข้าสู่ระบบ",

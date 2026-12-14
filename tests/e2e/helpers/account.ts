@@ -6,6 +6,7 @@ export async function mockAccountSession(
   id: string,
   username?: string,
   anonymous = false,
+  destination: "/lobby" | "/admin" = "/lobby",
 ) {
   // Page-level fixture routes take precedence. Anything they do not explicitly
   // handle must fail locally, never reach a hosted database with a test token.
@@ -75,5 +76,5 @@ export async function mockAccountSession(
     await expect(page.locator("main").getByRole("alert")).toContainText(
       "ยืนยันบัญชีไม่สำเร็จ",
     );
-  else await expect(page).toHaveURL(/\/lobby$/);
+  else await expect(page).toHaveURL(new RegExp(`${destination}$`));
 }
