@@ -156,3 +156,19 @@ Pasted YouTube playback and an already-playing source are not stopped.
 The new client retains basic announcement/avatar settings when 014 is absent;
 advanced lists/counts/switches remain safely unavailable until installed.
 Reward/shop configuration will be added only with a real rewards backend.
+
+## Administrator access and manual feature policies (015)
+
+Apply `20261214001500_admin_feature_access.sql` after 014. Administrators can
+use the **ใช้งานห้อง** entry to create/join rooms without the ordinary lobby
+redirect. This entry verifies server authorization first; all room permissions,
+five-member limits, quotas and owner-only operations still apply.
+Search/avatar locks apply to members; verified admins retain their own testing
+access. No admin override reads another account's private avatar or bypasses
+private room membership/playback authorization.
+
+The **ภารกิจและร้านค้า** section persists independent lock policies for check-in,
+app time, levels, shop, inventory and leaderboard. Operators can lock/unlock these
+in advance. These services are explicitly marked unimplemented; saving an unlock
+does not open a fake service or mint rewards. Actual reward rules, balances,
+economy configuration and purchases still require the real rewards implementation.

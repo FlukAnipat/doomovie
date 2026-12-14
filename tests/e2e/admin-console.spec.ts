@@ -3,6 +3,56 @@ import { mockAccountSession } from "./helpers/account";
 
 const self = "00000000-0000-4000-8000-000000000001";
 const target = "00000000-0000-4000-8000-000000000002";
+test("admin saves manual feature locks without pretending unimplemented services work and can enter room tools", async ({
+  page,
+}) => {
+  let revision = 0;
+  let locked = true;
+  const features = () =>
+    ["checkin", "app_time", "levels", "shop", "inventory", "leaderboard"].map(
+      (key) => ({
+        key,
+        revision: key === "shop" ? revision : 0,
+        locked: key === "shop" ? locked : true,
+        available: false,
+      }),
+    );
+  await page.route("**/rest/v1/rpc/admin_feature_access", (route) =>
+    route.fulfill({ json: features() }),
+  );
+  await page.route("**/rest/v1/rpc/save_admin_feature_access", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      p_key: "shop",
+      p_revision: revision,
+      p_locked: !locked,
+    });
+    revision++;
+    locked = !locked;
+    return route.fulfill({ json: features() });
+  });
+  await page.route("**/rest/v1/rpc/my_room_stats", (route) =>
+    route.fulfill({ json: { roomsCreated: 0 } }),
+  );
+  await page.route("**/rest/v1/rpc/my_owned_rooms", (route) =>
+    route.fulfill({ json: { items: [], hasMore: false } }),
+  );
+  await consoleFixture(page);
+  await page
+    .getByRole("navigation", { name: "เมนูจัดการเว็บ" })
+    .getByRole("button", { name: /ภารกิจและร้านค้า/ })
+    .click();
+  await page.getByRole("button", { name: "ปลดล็อกร้านค้า", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ตอนนี้ยังไม่เปิดบริการ");
+  await page.getByRole("button", { name: "ล็อกร้านค้า", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ล็อก ร้านค้า");
+  await page.getByRole("button", { name: "ใช้งานห้อง", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/rooms$/);
+  await expect(
+    page.getByRole("button", { name: "สร้างห้อง", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "กลับแผงจัดการเว็บ" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+});
 async function consoleFixture(page: import("@playwright/test").Page) {
   let settings = {
     revision: 0,

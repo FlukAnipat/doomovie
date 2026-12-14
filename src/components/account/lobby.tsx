@@ -17,7 +17,7 @@ import { saveNickname } from "@/lib/room/nickname";
 import { resolveLoginDestination } from "@/lib/account/login-destination";
 import styles from "./account.module.css";
 
-function LobbyContent({ user }: { user: User }) {
+export function LobbyContent({ user }: { user: User }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");

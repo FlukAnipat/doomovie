@@ -3,6 +3,7 @@ vi.mock("@/lib/supabase/browser", () => ({ getBrowserClient: vi.fn() }));
 import { getBrowserClient } from "@/lib/supabase/browser";
 import {
   adminConsoleRpc,
+  featureAccessSchema,
   accountListSchema,
   roomListSchema,
   overviewSchema,
@@ -10,6 +11,18 @@ import {
 } from "@/lib/admin/console";
 
 describe("admin console boundary", () => {
+  it("validates manual feature policies without granting readiness or accepting unknown keys", () => {
+    expect(
+      featureAccessSchema.parse([
+        { key: "shop", locked: false, available: false, revision: 1 },
+      ])[0]?.available,
+    ).toBe(false);
+    expect(
+      featureAccessSchema.safeParse([
+        { key: "superadmin", locked: false, available: true, revision: 1 },
+      ]).success,
+    ).toBe(false);
+  });
   it("supports legacy settings without pretending advanced switches are available", () => {
     expect(
       consoleSettingsSchema.parse({

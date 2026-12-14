@@ -6,6 +6,25 @@ import { roomCodeSchema } from "@/lib/room/contracts";
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const role = z.enum(["admin", "user"]);
+export const featureKeySchema = z.enum([
+  "checkin",
+  "app_time",
+  "levels",
+  "shop",
+  "inventory",
+  "leaderboard",
+]);
+export const featureAccessSchema = z
+  .array(
+    z.object({
+      key: featureKeySchema,
+      locked: z.boolean(),
+      revision: count,
+      available: z.boolean(),
+    }),
+  )
+  .max(6);
+export type FeatureAccess = z.infer<typeof featureAccessSchema>;
 export const consoleSettingsSchema = settingsSchema.extend({
   youtubeSearch: z.boolean().optional(),
   movieSearch: z.boolean().optional(),
@@ -72,6 +91,8 @@ const managementSchema = z
   .strict();
 export async function adminConsoleRpc(
   name:
+    | "admin_feature_access"
+    | "save_admin_feature_access"
     | "admin_overview"
     | "admin_accounts"
     | "admin_rooms"
@@ -80,13 +101,21 @@ export async function adminConsoleRpc(
   args: Record<string, unknown> = {},
 ) {
   const input = (
-    name === "admin_overview"
+    name === "admin_overview" || name === "admin_feature_access"
       ? z.object({}).strict()
-      : name === "admin_set_account_role"
-        ? roleChangeSchema
-        : name === "save_app_management"
-          ? managementSchema
-          : pageSchema
+      : name === "save_admin_feature_access"
+        ? z
+            .object({
+              p_key: featureKeySchema,
+              p_revision: count,
+              p_locked: z.boolean(),
+            })
+            .strict()
+        : name === "admin_set_account_role"
+          ? roleChangeSchema
+          : name === "save_app_management"
+            ? managementSchema
+            : pageSchema
   ).safeParse(args);
   if (!input.success) throw new Error("ตรวจข้อมูลที่กรอกให้ถูกต้องแล้วลองใหม่");
   const client = getBrowserClient() as unknown as SupabaseClient;

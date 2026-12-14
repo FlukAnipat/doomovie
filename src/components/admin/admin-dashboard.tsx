@@ -30,8 +30,10 @@ import {
   type RoomList,
 } from "@/lib/admin/console";
 import styles from "./admin-dashboard.module.css";
+import { FeatureAccessPanel } from "./feature-access-panel";
 
-type Section = "overview" | "accounts" | "rooms" | "settings" | "features";
+type Section =
+  "overview" | "accounts" | "rooms" | "settings" | "features" | "rewards";
 const navigation = [
   ["overview", "ภาพรวม", LayoutDashboard],
   ["accounts", "สมาชิก", Users],
@@ -185,11 +187,19 @@ export function AdminDashboard({ userId }: { userId: string }) {
                   {label}
                 </button>
               ))}
-              <button type="button" disabled>
+              <button
+                type="button"
+                aria-current={section === "rewards" ? "page" : undefined}
+                onClick={() => setSection("rewards")}
+              >
                 <Gift size={18} aria-hidden="true" />
                 <span>
-                  ภารกิจและร้านค้า<small>กำลังเตรียม</small>
+                  ภารกิจและร้านค้า<small>ควบคุมการเปิด–ล็อก</small>
                 </span>
+              </button>
+              <button type="button" onClick={() => router.push("/admin/rooms")}>
+                <DoorOpen size={18} aria-hidden="true" />
+                ใช้งานห้อง
               </button>
             </nav>
             <div className={styles.sidebarNote}>
@@ -302,13 +312,14 @@ export function AdminDashboard({ userId }: { userId: string }) {
                   onChanged={() => void refreshOverview()}
                 />
               )}
+              {section === "rewards" && <FeatureAccessPanel />}
               {(section === "settings" || section === "features") && (
                 <section className={styles.card}>
                   <h2>{title}</h2>
                   <p className={styles.subtle}>
                     {section === "settings"
                       ? "ข้อมูลสำหรับสมาชิก ไม่ใช่ชื่อหรือโปรไฟล์ของผู้ดูแล"
-                      : "หยุดรับการใช้งานใหม่ โดยไม่สั่งหยุดเพลงที่กำลังเล่น"}
+                      : "เปิด–ล็อกสำหรับสมาชิก ผู้ดูแลยังใช้ทดสอบได้ โดยไม่สั่งหยุดเพลงที่กำลังเล่น"}
                   </p>
                   <form
                     className={styles.settingsForm}
@@ -674,6 +685,7 @@ function AdminDirectory({
           <label>
             สิทธิ์บัญชี
             <select
+              aria-label="สิทธิ์บัญชี"
               value={role}
               disabled={saving}
               onChange={(event) =>
