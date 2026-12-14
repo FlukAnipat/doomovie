@@ -250,12 +250,31 @@ test("member attribution, private realtime updates, owner cross removal and auto
       { width: 1920, height: 1080 },
     ]) {
       await page.setViewportSize(viewport);
+      await page.getByTestId("live-room-scroll").evaluate((element) => {
+        element.scrollTop = 0;
+      });
       const layout = await page.evaluate(() => {
         const scroll = document.querySelector(
           '[data-testid="live-room-scroll"]',
         )! as HTMLElement;
         const dock = document.querySelector('[aria-label="แถบควบคุมทั้งห้อง"]')!;
         const dockRect = dock.getBoundingClientRect();
+        const header = document
+          .querySelector("header")!
+          .getBoundingClientRect();
+        const controls = [
+          ...document.querySelector("header")!.querySelectorAll("a, button"),
+        ].map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            width: rect.width,
+            height: rect.height,
+          };
+        });
         const cards = [
           '[aria-label="คิววิดีโอของห้อง"]',
           '[aria-label="หน้า YouTube"]',
@@ -287,11 +306,28 @@ test("member attribution, private realtime updates, owner cross removal and auto
           inputSize: getComputedStyle(
             document.querySelector("input[placeholder]")!,
           ).fontSize,
+          header: { height: header.height, bottom: header.bottom },
+          controls,
+          workspaceTop: document
+            .querySelector('[aria-label="เครื่องเล่นวิดีโอ"]')!
+            .getBoundingClientRect().top,
         };
       });
       expect(layout.fits, JSON.stringify(viewport)).toBe(true);
       expect(layout.reserved).toBe(true);
       expect(layout.width).toBeGreaterThan(viewport.width * 0.9);
+      expect(layout.header.height).toBeLessThanOrEqual(
+        viewport.width > 900 ? 64 : 96,
+      );
+      expect(layout.workspaceTop - layout.header.bottom).toBeLessThanOrEqual(
+        10,
+      );
+      for (const control of layout.controls) {
+        expect(control.left).toBeGreaterThanOrEqual(0);
+        expect(control.right).toBeLessThanOrEqual(viewport.width);
+        expect(control.top).toBeGreaterThanOrEqual(0);
+        expect(control.bottom).toBeLessThanOrEqual(layout.header.bottom);
+      }
       for (const card of layout.cards) {
         expect(card.left).toBeGreaterThanOrEqual(0);
         expect(card.right).toBeLessThanOrEqual(viewport.width);

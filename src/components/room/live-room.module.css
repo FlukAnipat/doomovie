@@ -29,17 +29,45 @@
 }
 
 .page .header {
-  height: 52px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 16px;
+  height: auto;
+  min-height: 56px;
+  padding-block: 6px;
   border-bottom: 1px solid var(--border);
+}
+.header :global(.brand) {
+  font-size: 18px;
+  gap: 7px;
+}
+.header :global(.brand-mark),
+.header :global(.brand-mark img) {
+  width: 28px;
+  height: 28px;
+}
+.roomSummary {
+  min-width: 0;
+}
+.headerActions {
+  grid-column: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.headerActions .inviteButton {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 11px;
 }
 
 .backLink {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 32px;
   color: var(--muted-foreground);
-  font-size: 13px;
+  font-size: 11px;
 }
 
 .backLink:hover {
@@ -47,38 +75,24 @@
 }
 
 .main {
-  padding-top: 10px;
-}
-
-.heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.eyebrow {
-  color: var(--primary);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  margin-bottom: 6px;
-}
-.page .eyebrow {
-  display: none;
+  padding-top: 8px;
 }
 
 .title {
-  font-size: clamp(18px, 2vw, 22px);
-  letter-spacing: -0.6px;
-  overflow-wrap: anywhere;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subtitle {
-  margin-top: 4px;
+  margin-top: 1px;
   color: var(--muted-foreground);
   font-size: 11px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .inviteButton {
@@ -86,8 +100,7 @@
 }
 
 .notice {
-  min-height: 8px;
-  padding-top: 4px;
+  margin: 0 0 6px;
   font-size: 12px;
   color: var(--primary);
   text-align: right;
@@ -702,11 +715,12 @@
 .connectionBar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-bottom: 10px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  margin: 0;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .player {
@@ -1214,25 +1228,43 @@
   }
 
   .main {
-    padding-top: 16px;
-  }
-
-  .heading {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .notice {
-    text-align: left;
-    min-height: 24px;
+    padding-top: 8px;
   }
 
   .stageContent {
     padding-inline: 16px;
   }
 }
+@media (max-width: 900px) {
+  .page .header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+  .headerActions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .header .connectionBar {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 2px 10px;
+  }
+  .backLabel {
+    display: none;
+  }
+  .backLink {
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+  }
+}
 @media (max-width: 767px) {
+  .header :global(.brand) > span:last-child {
+    display: none;
+  }
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1245,9 +1277,25 @@
     --dock-height: 112px;
     width: calc(100% - 24px);
   }
-  .heading > div {
-    flex: 1 1 180px;
-    min-width: 0;
+  .headerActions {
+    gap: 2px;
+  }
+  .headerActions .inviteButton {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .inviteLabel {
+    display: none;
+  }
+  .header .connectionBar {
+    font-size: 10px;
+  }
+  .title {
+    font-size: 14px;
+  }
+  .subtitle {
+    font-size: 10px;
   }
   .page input:not([type="range"]):not([type="checkbox"]) {
     font-size: 16px;
@@ -1429,7 +1477,6 @@
     display: flex;
     flex-direction: column;
   }
-  .page:has(.transportDock) .heading,
   .page:has(.transportDock) .connectionBar {
     flex-shrink: 0;
   }

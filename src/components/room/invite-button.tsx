@@ -32,6 +32,7 @@ export function InviteButton({
     <>
       <Button
         className={styles.inviteButton}
+        aria-label="คัดลอกลิงก์เชิญ"
         onClick={async () => {
           const url = new URL(
             `/room/${encodeURIComponent(code)}`,
@@ -45,7 +46,7 @@ export function InviteButton({
         }}
       >
         {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-        คัดลอกลิงก์เชิญ
+        <span className={styles.inviteLabel}>คัดลอกลิงก์เชิญ</span>
       </Button>
       <Modal
         open={open}

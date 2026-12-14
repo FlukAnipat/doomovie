@@ -152,59 +152,54 @@ export function LiveRoom({
       </a>
       <header className={`site-header ${styles.header}`}>
         <Brand />
-        <Link className={styles.backLink} href="/lobby">
-          <ArrowLeft size={16} aria-hidden="true" />
-          หน้าแรก
-        </Link>
+        <div className={styles.roomSummary}>
+          <h1 className={styles.title}>
+            {room ? `ห้อง ${room.code}` : busy ? "กำลังเข้าห้อง…" : "เข้าห้องดูด้วยกัน"}
+          </h1>
+          <p className={styles.subtitle}>
+            {room
+              ? `คุณคือ ${name} · ${self === room.host_id ? "เจ้าของห้อง" : "สมาชิก"} · สูงสุด ${room.max_members} คน`
+              : "ตั้งชื่อเล่น แล้วมาใช้เวลาดี ๆ ด้วยกัน"}
+          </p>
+        </div>
+        {room && (
+          <div className={styles.connectionBar}>
+            <span
+              className={`${styles.connectionStatus} ${realtime.status === "connected" ? styles.connected : ""}`}
+              role="status"
+            >
+              <span />
+              {connectionLabel}
+            </span>
+            <p>
+              Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
+              {onlineMembers.filter((member) => member.canPlay).length} คน
+            </p>
+            {realtime.status !== "connected" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={realtime.recover}
+              >
+                ลองเชื่อมต่อใหม่
+              </Button>
+            )}
+          </div>
+        )}
+        <div className={styles.headerActions}>
+          {room && <InviteButton code={room.code} onNotice={setNotice} />}
+          <Link className={styles.backLink} href="/lobby" aria-label="หน้าแรก">
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span className={styles.backLabel}>หน้าแรก</span>
+          </Link>
+        </div>
       </header>
       <main id="main-content" className={styles.main} aria-busy={busy}>
-        <div className={styles.heading}>
-          <div>
-            <p className={styles.eyebrow}>พื้นที่ของคุณและเพื่อน</p>
-            <h1 className={styles.title}>
-              {room
-                ? `ห้อง ${room.code}`
-                : busy
-                  ? "กำลังเข้าห้อง…"
-                  : "เข้าห้องดูด้วยกัน"}
-            </h1>
-            <p className={styles.subtitle}>
-              {room
-                ? `คุณคือ ${name} · ${self === room.host_id ? "เจ้าของห้อง" : "สมาชิก"} · สูงสุด ${room.max_members} คน`
-                : "ตั้งชื่อเล่น แล้วมาใช้เวลาดี ๆ ด้วยกัน"}
-            </p>
-          </div>
-          {room && <InviteButton code={room.code} onNotice={setNotice} />}
-        </div>
-        <p className={styles.notice} role="status">
-          {notice}
-        </p>
-        {room && (
-          <>
-            <div className={styles.connectionBar}>
-              <span
-                className={`${styles.connectionStatus} ${realtime.status === "connected" ? styles.connected : ""}`}
-                role="status"
-              >
-                <span />
-                {connectionLabel}
-              </span>
-              <p>
-                Presence {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
-                {onlineMembers.filter((member) => member.canPlay).length} คน
-              </p>
-              {realtime.status !== "connected" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={realtime.recover}
-                >
-                  ลองเชื่อมต่อใหม่
-                </Button>
-              )}
-            </div>
-          </>
+        {notice && (
+          <p className={styles.notice} role="status">
+            {notice}
+          </p>
         )}
         {liveError && (
           <div className={styles.error} role="alert">

@@ -1,5 +1,15 @@
 # One-click YouTube room queue
 
+## Compact room header
+
+The logo, room identity, connection/presence status, invite and lobby link share
+one 56px desktop toolbar instead of three stacked header rows. On narrow windows
+status wraps to a compact second row; phone invite/back actions retain 44px touch
+targets and accessible labels while showing icons. Copy feedback only occupies
+space when there is a real message. The complete room code, username and role
+remain available to assistive technology even when their visual text truncates.
+No playback, account, queue or Realtime permissions change.
+
 ## Visible separate room window from the lobby
 
 The existing **สร้างห้อง** and **เข้าร่วมห้อง** gestures open an ordinary room
