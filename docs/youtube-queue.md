@@ -41,33 +41,18 @@ space when there is a real message. The complete room code, username and role
 remain available to assistive technology even when their visual text truncates.
 No playback, account, queue or Realtime permissions change.
 
-## Visible separate room window from the lobby
+## Same-tab room entry
 
-The existing **สร้างห้อง** and **เข้าร่วมห้อง** gestures open an ordinary room
-window on desktop, with no new button. Creation reserves a blank window
-synchronously before the Auth/API awaits, then navigates it to the validated
-same-origin room route. Failures close the reserved window. The popup's opener
-is removed immediately; no credentials, room tokens or third-party URLs are
-passed through it. The normal Supabase session and room authorization still apply.
+At the user's request, **สร้างห้อง** and **เข้าร่วมห้อง** now navigate in the
+original tab on both desktop and mobile. The separate-window reservation,
+popup fallback and lobby window notice have been removed. While creating a
+room the lobby stays in place until the API succeeds; failures remain retryable
+there. No popup/window-open attempt is made, even before asynchronous creation.
+Direct room/invite routes, account authorization and playback rules are unchanged.
 
-The lobby stays open and displays a status notice. If a popup is blocked, fails
-to navigate, or is closed while creation is pending, navigation falls back to
-the original tab. Small-screen/touch devices use the original tab without
-attempting a popup. Direct room/invite routes are unchanged.
-
-The browser controls window placement and may override requested dimensions.
-Users must arrange the room beside their work window and keep the player
-visible; the site cannot snap other windows or force itself always on top.
-Switching tabs in the work window must not create more popups or another player.
-This is **not** hidden/background YouTube playback: minimizing or covering the
-room, locking the screen and OS sleep retain their existing restrictions.
-Browser autoplay restrictions still apply.
-
-Verification: typecheck, lint, build, 323 unit tests and 74 Chromium E2E tests
-pass. Window tests cover authenticated entry, playback while using another work
-tab, asynchronous reservation, creation failure/closure cleanup, blocked-popup
-fallback and mobile same-tab entry. Provider/database calls use local doubles;
-live autoplay and OS window-management behavior are not claimed.
+Same-tab verification: typecheck, lint, production build, 340 unit tests and 78
+Chromium E2E tests pass. Entry tests make `window.open` throw and verify desktop/
+mobile join, asynchronous creation and failed-creation retry stay in one tab.
 
 ## Immediate visible-player autoplay recovery
 

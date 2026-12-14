@@ -10,7 +10,6 @@ import { AccountGate } from "./account-gate";
 import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
 import { roomCodeSchema } from "@/lib/room/contracts";
 import { saveNickname } from "@/lib/room/nickname";
-import { reserveRoomWindow, type RoomWindow } from "@/lib/room/window";
 import styles from "./account.module.css";
 
 function LobbyContent({ user }: { user: User }) {
@@ -18,12 +17,6 @@ function LobbyContent({ user }: { user: User }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  function enter(code: string, popup: RoomWindow | null) {
-    if (popup?.navigate(code)) {
-      setNotice("เปิดห้องในหน้าต่างแยกแล้ว · วางไว้ข้างหน้าต่างทำงานและให้ตัวเล่นมองเห็น");
-    } else router.push(`/room/${code}`);
-  }
   const nickname =
     typeof user.user_metadata.username === "string"
       ? user.user_metadata.username.slice(0, 20)
@@ -32,8 +25,6 @@ function LobbyContent({ user }: { user: User }) {
     if (busy) return;
     setBusy(true);
     setError("");
-    setNotice("");
-    const popup = reserveRoomWindow();
     try {
       const session = await ensureSession();
       const response = await fetch("/api/rooms", {
@@ -54,9 +45,8 @@ function LobbyContent({ user }: { user: User }) {
       if (!response.ok || !parsed.success)
         throw new Error("สร้างห้องไม่สำเร็จ กรุณาตรวจสอบบัญชีและลองใหม่");
       saveNickname(nickname);
-      enter(parsed.data, popup);
+      router.push(`/room/${parsed.data}`);
     } catch (cause) {
-      popup?.cancel();
       setError(cause instanceof Error ? cause.message : "เชื่อมต่อไม่สำเร็จ");
     } finally {
       setBusy(false);
@@ -95,10 +85,6 @@ function LobbyContent({ user }: { user: User }) {
           คืนนี้ดูด้วยกัน<span className="accent">ไหม?</span>
         </h1>
         <p className="muted">สร้างพื้นที่ของกลุ่มคุณ หรือใส่รหัสห้องจากเพื่อน · สูงสุด 5 คน</p>
-        <p className="small muted">
-          บน PC ห้องจะเปิดเป็นหน้าต่างแยก · วางข้างหน้าต่างทำงานโดยให้ตัวเล่นมองเห็น
-          มือถือหรือเบราว์เซอร์ที่บล็อกหน้าต่างแยกจะเปิดในแท็บนี้แทน
-        </p>
         <div className={styles.lobbyGrid}>
           <section className={styles.card}>
             <span className={styles.cardIcon}>
@@ -130,14 +116,13 @@ function LobbyContent({ user }: { user: User }) {
                 event.preventDefault();
                 if (busy) return;
                 setError("");
-                setNotice("");
                 const result = roomCodeSchema.safeParse(code);
                 if (!result.success) {
                   setError("กรอกรหัส 6–8 ตัว ใช้ A–Z และ 2–9 โดยไม่ใช้ I/O");
                   return;
                 }
                 saveNickname(nickname);
-                enter(result.data, reserveRoomWindow());
+                router.push(`/room/${result.data}`);
               }}
             >
               <label htmlFor="room-code">รหัสห้อง</label>
@@ -164,7 +149,6 @@ function LobbyContent({ user }: { user: User }) {
             {error}
           </p>
         )}
-        {notice && <p role="status">{notice}</p>}
         <p className={styles.switchLink}>
           <Link className="text-link" href="/demo/room/DMV7K2">
             สำรวจห้องจำลอง
