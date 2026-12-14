@@ -259,7 +259,6 @@ export function LiveRoom({
         {room && (
           <div className={styles.layout}>
             <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
-              <ScreenShare roomId={room.id} self={self} host={room.host_id} connected={realtime.status === "connected"} />
               <LivePlayer
                 room={realtime.snapshot?.room ?? room}
                 self={self}
@@ -286,6 +285,12 @@ export function LiveRoom({
               className={styles.sidebar}
               aria-labelledby="live-members-title"
             >
+              <ScreenShare
+                roomId={room.id}
+                self={self}
+                host={room.host_id}
+                connected={realtime.status === "connected"}
+              />
               <div className={styles.membersHeading}>
                 <h2 id="live-members-title">
                   <Users size={19} aria-hidden="true" /> คนในห้อง

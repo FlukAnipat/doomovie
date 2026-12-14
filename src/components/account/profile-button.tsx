@@ -84,7 +84,9 @@ export function ProfileButton() {
   const request = useRef(0);
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => { if (active) void loadRewards(); });
+    void Promise.resolve().then(() => {
+      if (active) void loadRewards();
+    });
     const own = ++request.current;
     void readProfile()
       .then(({ value, photo }) => {
