@@ -104,6 +104,28 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("requests immediate reconciliation for native play/pause, without a room write or blocking ENDED", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    for (const state of [1, 2]) {
+      h.onChange.mockClear();
+      h.instances[0]!.state = state;
+      h.options().events.onStateChange({
+        data: state,
+        target: h.instances[0]!,
+      });
+      expect(h.onChange).toHaveBeenCalledExactlyOnceWith(true);
+    }
+    h.onChange.mockClear();
+    h.options().events.onStateChange({ data: 0, target: h.instances[0]! });
+    expect(h.onChange).toHaveBeenCalledExactlyOnceWith(false);
+    h.adapter.dispose();
+  });
   it("does not pause an already playing video for a hidden-tab intersection event, but still honors shared pause", async () => {
     const h = setup();
     const load = h.adapter.load(
@@ -214,6 +236,7 @@ describe("YouTube official API adapter", () => {
     await load;
     expect(h.options().playerVars).toEqual({
       controls: 0,
+      disablekb: 1,
       autoplay: 0,
       playsinline: 1,
       origin: "https://doomovie.example",
@@ -309,7 +332,7 @@ describe("YouTube official API adapter", () => {
     h.instances[0]!.state = 0;
     h.options().events.onStateChange({ data: 0, target: h.instances[0]! });
     expect(h.adapter.snapshot().ended).toBe(true);
-    expect(h.onChange).toHaveBeenCalledExactlyOnceWith();
+    expect(h.onChange).toHaveBeenCalledExactlyOnceWith(false);
     h.adapter.dispose();
   });
   it("immediately retries muted autoplay when a blocked cued player resets to unstarted", async () => {

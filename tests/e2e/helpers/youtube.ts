@@ -8,7 +8,7 @@ window.YT = { Player: class {
     this.iframe.title = 'YouTube test player';
     this.iframe.srcdoc = '<html><body style="margin:0;background:#111;color:white"><button>Play test video</button></body></html>';
     this.iframe.addEventListener('load', () => {
-      this.iframe.contentDocument.querySelector('button').onclick = () => { this.playVideo(); };
+      this.iframe.contentDocument.querySelector('button').onclick = () => { if(this.state === 1) this.pauseVideo(); else this.playVideo(); };
       options.events.onReady({target:this});
     });
     mount.replaceWith(this.iframe);

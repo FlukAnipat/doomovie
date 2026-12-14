@@ -223,11 +223,14 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
   await page.getByTestId("live-room-scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await page.getByRole("button", { name: "แตะเพื่อเล่นต่อ", exact: true }).click();
   await expect.poll(() => writes).toBeGreaterThan(before);
   await expect.poll(() => room.state.status).toBe("playing");
   await expect(
     viewer.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    viewer.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }),
   ).toBeDisabled();
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",
@@ -240,6 +243,25 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     )
     .toBeGreaterThan(31);
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const beforeNativeToggle = writes;
+  await viewer
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Play test video" })
+    .click();
+  await expect(viewer.locator("iframe")).toHaveAttribute(
+    "data-state",
+    "playing",
+  );
+  expect(writes).toBe(beforeNativeToggle);
+  // The app button lives outside the provider rectangle.
+  const tapButton = await page
+    .getByRole("button", { name: "แตะเพื่อหยุด", exact: true })
+    .boundingBox();
+  const videoBounds = await page.locator("iframe").boundingBox();
+  expect(
+    tapButton!.x >= videoBounds!.x + videoBounds!.width ||
+      tapButton!.y >= videoBounds!.y + videoBounds!.height,
+  ).toBe(true);
   const beforeScroll = writes;
   await page.getByTestId("live-room-scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
@@ -260,7 +282,7 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     .click();
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   expect(writes).toBe(beforeScroll);
-  await page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }).click();
+  await page.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }).click();
   await expect.poll(() => room.state.status).toBe("paused");
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",

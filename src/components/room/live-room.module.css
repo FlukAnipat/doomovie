@@ -161,6 +161,23 @@
   font-weight: 600;
   box-shadow: 0 4px 20px rgb(33 220 172 / 14%);
 }
+.sharedTapControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sharedTapControl > span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.sharedTapButton {
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
 .trackOverview h2 {
   font-size: 16px;
   line-height: 1.6;

@@ -1,5 +1,24 @@
 # One-click YouTube room queue
 
+## Shared tap control
+
+The player card provides **แตะเพื่อหยุด / แตะเพื่อเล่นต่อ** outside the iframe.
+It uses the exact same revision-checked command handler as the bottom dock.
+Default host-only permissions remain; members cannot publish playback changes
+unless the room's existing shared-control policy grants that authority.
+Native YouTube play/pause remains provider-owned and cannot be disabled
+completely by `controls: 0`. The supported `disablekb: 1` disables iframe keyboard
+shortcuts; the app buttons remain keyboard-accessible. Native state events request immediate local
+reconciliation to canonical playback, without sending a room write. ENDED is
+excluded so queue advancement is not interrupted. No overlay, pointer-event
+shield, hidden player or DOM modification inside YouTube is used.
+
+Shared-control verification: typecheck, lint, production build, 344 unit tests
+and 80 Chromium E2E tests pass. Tests check app tap controls synchronize both
+peers, unauthorized members stay disabled, native local toggles do not write
+canonical state, controls sit outside the iframe and completion still advances
+the queue. Provider behavior is simulated, not a live YouTube verification.
+
 ## Tab visibility: no app-issued pause
 
 At the user's request, changing to a hidden tab no longer sends `pauseVideo()`

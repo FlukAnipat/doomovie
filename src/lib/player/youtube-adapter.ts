@@ -228,6 +228,7 @@ export class YouTubeAdapter implements PlayerAdapter {
           playerVars: {
             playsinline: 1,
             controls: 0,
+            disablekb: 1,
             autoplay: 0,
             origin: window.location.origin,
           },
@@ -260,7 +261,11 @@ export class YouTubeAdapter implements PlayerAdapter {
               if (this.transport?.state === event.data) this.transport = null;
               if (event.data === 5 || event.data === 1 || event.data === 2)
                 finish();
-              this.onChange();
+              // Native iframe toggles are local, never room-authority writes.
+              // Reconcile immediately instead of leaving a one-second split
+              // between the widget and the canonical room transport.
+              // ENDED must remain untouched for queue advancement.
+              this.onChange(event.data === 1 || event.data === 2);
             },
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;

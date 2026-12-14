@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
+import {
+  Film,
+  Plus,
+  SquarePlay,
+  MonitorPlay,
+  Volume2,
+  Play,
+  Pause,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -139,6 +147,18 @@ export function LivePlayer({
     !player.chatOnly &&
     player.sync.status !== "loading" &&
     player.mediaReady;
+  function toggleSharedPlayback() {
+    if (!source || !canControl || !ready || player.busy || queue.busy) return;
+    const ended =
+      player.duration > 0 && player.position >= player.duration - 0.05;
+    if (canonical?.status !== "playing" || ended) showYouTube();
+    void player.command(
+      canonical?.status === "playing" && !ended ? "paused" : "playing",
+      ended ? 0 : player.position,
+      undefined,
+      source.ref,
+    );
+  }
   const statusText = {
     idle: "รอเลือกวิดีโอ",
     loading: "กำลังโหลดวิดีโอ…",
@@ -314,6 +334,34 @@ export function LivePlayer({
                         : "ห้องหยุดอยู่ · รอเจ้าของห้องกด “เล่นทั้งห้อง” ปุ่มเล่นบน YouTube ไม่เปลี่ยนสถานะห้อง"
                       : "ห้องกำลังเล่น · ระบบเริ่มให้อัตโนมัติ"}
                   </p>
+                  {isYouTube && (
+                    <div className={styles.sharedTapControl}>
+                      <Button
+                        className={styles.sharedTapButton}
+                        disabled={
+                          !canControl || !ready || player.busy || queue.busy
+                        }
+                        onClick={toggleSharedPlayback}
+                        title={
+                          canControl
+                            ? "ควบคุมการเล่นพร้อมกันทั้งห้อง"
+                            : "เฉพาะเจ้าของห้องหรือผู้มีสิทธิ์ควบคุม"
+                        }
+                      >
+                        {canonical?.status === "playing" ? (
+                          <Pause size={18} aria-hidden="true" />
+                        ) : (
+                          <Play size={18} aria-hidden="true" />
+                        )}
+                        {canonical?.status === "playing"
+                          ? "แตะเพื่อหยุด"
+                          : "แตะเพื่อเล่นต่อ"}
+                      </Button>
+                      <span>
+                        {canControl ? "พร้อมกันทั้งห้อง" : "เจ้าของห้องควบคุม"}
+                      </span>
+                    </div>
+                  )}
                   <p className={styles.trackSync} role="status">
                     {!source
                       ? "เลือกเพลงจากรายการด้านข้าง"
@@ -371,7 +419,8 @@ export function LivePlayer({
                   <summary>ข้อมูลและการใช้งาน</summary>
                   <YouTubeDisclosure />
                   <p className="small muted">
-                    ปุ่มในภาพควบคุมเฉพาะเครื่อง · ปุ่มทั้งห้องอยู่แถบด้านล่าง ·
+                    ใช้ปุ่มแตะเพื่อหยุด/เล่นต่อหรือแถบด้านล่างเพื่อควบคุมทั้งห้อง การคลิกตัวเล่น
+                    YouTube ไม่เปลี่ยนสถานะห้องและจะซิงก์กลับ ·
                     การเล่นเมื่อเปลี่ยนแท็บขึ้นกับเบราว์เซอร์
                   </p>
                 </details>
@@ -481,21 +530,7 @@ export function LivePlayer({
             audio={player.audio}
             connected={youtubeConsent}
             canNext={queue.items.length > 0}
-            onToggle={() => {
-              if (!source) return;
-              const ended =
-                player.duration > 0 &&
-                player.position >= player.duration - 0.05;
-              if (canonical?.status !== "playing" || ended) showYouTube();
-              void player.command(
-                canonical?.status === "playing" && !ended
-                  ? "paused"
-                  : "playing",
-                ended ? 0 : player.position,
-                undefined,
-                source.ref,
-              );
-            }}
+            onToggle={toggleSharedPlayback}
             onSeek={(position) =>
               source
                 ? player.command(

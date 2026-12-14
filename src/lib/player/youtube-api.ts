@@ -22,6 +22,7 @@ export type YouTubeOptions = {
   playerVars: {
     playsinline: number;
     controls: number;
+    disablekb: number;
     autoplay: number;
     origin: string;
   };
