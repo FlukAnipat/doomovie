@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Plus, Users, LogOut, ArrowRight } from "lucide-react";
+import { Plus, Users, ArrowRight } from "lucide-react";
 import { ProfileButton } from "./profile-button";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { AccountGate } from "./account-gate";
-import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
+import { ensureSession } from "@/lib/supabase/browser";
 import { roomCodeSchema } from "@/lib/room/contracts";
 import { saveNickname } from "@/lib/room/nickname";
 import styles from "./account.module.css";
@@ -61,26 +61,6 @@ function LobbyContent({ user }: { user: User }) {
       <header className={`site-header ${styles.header} ${styles.lobbyHeader}`}>
         <Brand />
         <div className={styles.lobbyHeaderActions}>
-          <Button
-            aria-label="ออกจากระบบ"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError("");
-              const { error: failure } = await getBrowserClient().auth.signOut({
-                scope: "local",
-              });
-              if (failure) {
-                setError("ออกจากระบบไม่สำเร็จ กรุณาลองใหม่");
-                setBusy(false);
-              } else router.replace("/login");
-            }}
-          >
-            <LogOut size={16} aria-hidden="true" />
-            <span className={styles.logoutLabel}>ออกจากระบบ</span>
-          </Button>
           <ProfileButton />
         </div>
       </header>

@@ -1,14 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
 import { accountNext } from "@/lib/account/contracts";
+import { getBrowserClient } from "@/lib/supabase/browser";
 vi.mock("@/lib/supabase/browser", () => ({ getBrowserClient: vi.fn() }));
 import {
   displayNameSchema,
   profileSchema,
   settingsSchema,
   prepareAvatar,
+  profileRpc,
 } from "@/lib/account/profile";
 
 describe("profile contracts", () => {
+  it("reports absent admin privileges without granting or retrying writes", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: { code: "42501", message: "private provider detail" },
+    });
+    vi.mocked(getBrowserClient).mockReturnValue({
+      rpc,
+    } as unknown as ReturnType<typeof getBrowserClient>);
+    await expect(profileRpc("admin_settings")).rejects.toMatchObject({
+      code: "42501",
+      message: expect.stringContaining("role admin"),
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("admin_settings", undefined);
+  });
+  it("keeps a safe setup error distinct from role denial", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: { code: "PGRST202", message: "private server configuration" },
+    });
+    vi.mocked(getBrowserClient).mockReturnValue({
+      rpc,
+    } as unknown as ReturnType<typeof getBrowserClient>);
+    await expect(profileRpc("admin_settings")).rejects.toMatchObject({
+      code: "PGRST202",
+      message: "ระบบยังไม่พร้อม กรุณาตรวจ SQL 010 หรือลองใหม่",
+    });
+  });
   it("allows only bounded plain display names", () => {
     expect(displayNameSchema.parse("  ฟังด้วยกัน  ")).toBe("ฟังด้วยกัน");
     for (const value of ["", " ", "x".repeat(41), "hello\nworld", "\u0000"]) {

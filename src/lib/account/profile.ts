@@ -22,6 +22,14 @@ export const displayNameSchema = z
   .max(40)
   .regex(/^[^\u0000-\u001f\u007f]+$/);
 export type Profile = z.infer<typeof profileSchema>;
+export class ProfileRpcError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 // Explicit boundary for migration 010 until hosted generated types are refreshed.
 export async function profileRpc(
   name:
@@ -32,10 +40,18 @@ export async function profileRpc(
   const result = await client.rpc(name, args);
   if (result.error) {
     if (result.error.code === "42501")
-      throw new Error("ไม่มีสิทธิ์ใช้งานส่วนนี้ หรือฟังก์ชันถูกล็อก");
+      throw new ProfileRpcError(
+        "42501",
+        name === "admin_settings" || name === "save_admin_settings"
+          ? "ไม่มีสิทธิ์ผู้ดูแล: บัญชีนี้ยังไม่ได้รับ role admin หรือถูกถอนสิทธิ์แล้ว"
+          : "ไม่มีสิทธิ์ใช้งานส่วนนี้ หรือฟังก์ชันถูกล็อก",
+      );
     if (result.error.code === "40001")
       throw new Error("การตั้งค่าถูกแก้ไขแล้ว กรุณาโหลดใหม่ก่อนบันทึก");
-    throw new Error("ระบบยังไม่พร้อม กรุณาตรวจ SQL 010 หรือลองใหม่");
+    throw new ProfileRpcError(
+      result.error.code || "unknown",
+      "ระบบยังไม่พร้อม กรุณาตรวจ SQL 010 หรือลองใหม่",
+    );
   }
   return result.data as unknown;
 }

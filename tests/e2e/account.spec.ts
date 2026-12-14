@@ -96,7 +96,8 @@ test("login opens the two-choice lobby and logout returns to login", async ({
     path: test.info().outputPath("account-lobby.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "ออกจากระบบ", exact: true }).click();
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await page.getByRole("menuitem", { name: "ออกจากระบบ", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/lobby");
   await expect(page).toHaveURL(/\/login\?next=%2Flobby$/);

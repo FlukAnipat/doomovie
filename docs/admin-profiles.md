@@ -20,13 +20,21 @@ or execute its writes even when calling RPCs directly. Version checks prevent
 concurrent administrators overwriting newer settings.
 
 The rightmost profile button appears in the lobby and persistent room header.
-It uses a compact navy badge with a gold circular avatar, display name, chevron
+It opens an accessible dropdown first (outside click/Escape close, arrow-key
+navigation and focus return). The menu offers Profile, room selection, logout,
+and an Admin link only for a verified admin. Missions, rewards, cosmetics and
+coins remain explicitly disabled placeholders, not links to unrelated games.
+Selecting Profile opens the existing editor. Logout is consolidated into this
+menu instead of duplicating a lobby header action.
+It uses a compact navy badge with a neutral circular avatar, white display name, chevron
 and a second statistics line. The name/avatar load on mount and refresh when
 the profile opens or saves. Level and coins show `—`, not invented balances,
-until the reward system exists. Failed/missing SQL keeps a usable fallback
+until the reward system exists. Default names are white without effects, including
+in the profile dialog. No gold/purchased frame or name color is applied by default.
+Long names truncate in the header with a full-name tooltip. Failed/missing SQL keeps a usable fallback
 button; setup errors remain inside the dialog. The room's home link is now
 icon-only, retaining its accessible label and original destination.
-Opening it does not navigate or unmount room playback/chat. Display names do not
+Opening the menu or profile editor does not navigate or unmount room playback/chat. Display names do not
 change login usernames or the existing room nickname. Avatar uploads can be
 locked in Admin; storage RLS enforces the lock, not just a disabled input.
 Announcements currently appear inside profiles, not globally over the player.
@@ -44,11 +52,21 @@ unavailable. No fake balances or client-issued admin privileges are introduced.
 Further server-authoritative reward accounting is a separate increment.
 
 Security regression SQL: `supabase/tests/database/admin_profiles_security.test.sql`.
+If `/admin` returns permission denied, the logged-in account has no active row
+in `private.app_admins`; installing migration 010 does **not** promote any user.
+The denied page shows a grant SQL snippet for the verified account UUID, for the
+trusted project owner to review/run manually. It never executes that SQL.
+Missing RPC/schema errors instead show migration setup guidance. No raw
+provider errors or credentials are displayed. Hosted role/deployment state
+cannot be inferred from a screenshot or repaired by a frontend change.
 Hosted SQL, pgTAP, real storage upload and live admin grant/revoke still require
 verification after manual installation. Browser tests use local API doubles.
 
-Local verification: typecheck, lint, production build, **350 unit tests** (25
-files) and **86 desktop/mobile Chromium E2E tests** pass. New browser tests cover
+Local verification: typecheck, lint, production build, **352 unit tests** (25
+files) and **88 desktop/mobile Chromium E2E tests** pass. New browser tests cover
 image re-encoding/upload handoff, profile edits, locked uploads, direct admin
-denial, settings saves and stale-revision recovery. Profile/Admin screenshots
+denial, missing SQL setup guidance, settings saves and stale-revision recovery.
+Dropdown tests cover disabled features, verified-role navigation, keyboard
+opening/Escape/focus return and bounds at 320px. Names are tested as plain white
+in the header/editor; long names truncate without horizontal overflow. Profile/Admin screenshots
 were reviewed on desktop and mobile. This does not execute hosted RLS/SQL.

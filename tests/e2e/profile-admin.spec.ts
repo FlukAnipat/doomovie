@@ -1,5 +1,79 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mockAccountSession } from "./helpers/account";
+
+async function openProfile(page: Page) {
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "โปรไฟล์ของฉัน", exact: true })
+    .click();
+}
+
+test("profile dropdown uses accessible navigation, locks unreleased features and exposes admin only after role verification", async ({
+  page,
+}) => {
+  await mockAccountSession(
+    page,
+    "00000000-0000-4000-8000-000000000001",
+    "member_one",
+  );
+  let role = "member";
+  await page.route("**/rest/v1/rpc/my_profile", (route) =>
+    route.fulfill({
+      json: {
+        username: "member_one",
+        displayName: "Fluk",
+        avatarPath: null,
+        role,
+        avatarUpload: true,
+        announcement: "",
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+    route.fulfill({
+      json: { revision: 0, avatarUpload: true, announcement: "" },
+    }),
+  );
+  const trigger = page.getByRole("button", { name: "โปรไฟล์", exact: true });
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "เมนูบัญชี" });
+  await expect(menu).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("menuitem", { name: /ภารกิจประจำวัน/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await expect(
+    page.getByRole("menuitem", { name: /ตั้งค่าผู้ดูแลระบบ/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.press("ArrowDown");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    const bounds = await menu.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(800);
+    await page.screenshot({
+      path: test.info().outputPath(`profile-dropdown-${width}.png`),
+      fullPage: true,
+    });
+    await page.keyboard.press("Escape");
+  }
+  role = "admin"; // Local server double: never a client-side permission grant.
+  await trigger.click();
+  await page
+    .getByRole("menuitem", { name: "ตั้งค่าผู้ดูแลระบบ", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toBeVisible();
+});
 
 test("profile upload re-encodes an image and only writes its own private avatar path", async ({
   page,
@@ -58,7 +132,7 @@ test("profile upload re-encodes an image and only writes its own private avatar 
       body: Buffer.from(png, "base64"),
     }),
   );
-  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await openProfile(page);
   await page.getByLabel("รูปโปรไฟล์", { exact: true }).setInputFiles({
     name: "photo.png",
     mimeType: "image/png",
@@ -106,7 +180,7 @@ test("profile saves display name, locked upload stays disabled and member admin 
   await page.route("**/rest/v1/rpc/admin_settings", (route) =>
     route.fulfill({ status: 403, json: { code: "42501" } }),
   );
-  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await openProfile(page);
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByLabel("รูปโปรไฟล์", { exact: true })).toBeDisabled();
   await expect(page.getByRole("link", { name: "ตั้งค่าผู้ดูแลระบบ" })).toHaveCount(0);
@@ -120,6 +194,11 @@ test("profile saves display name, locked upload stays disabled and member admin 
   await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
   const badge = page.getByRole("button", { name: "โปรไฟล์", exact: true });
   await expect(badge).toContainText("ชื่อใหม่");
+  await expect(badge.locator("strong")).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+  await expect(badge.locator("strong")).toHaveCSS("text-shadow", "none");
   await expect(badge).toContainText("Lv —");
   await expect(badge).toHaveAttribute("aria-expanded", "false");
   await page.setViewportSize({ width: 320, height: 800 });
@@ -131,9 +210,50 @@ test("profile saves display name, locked upload stays disabled and member admin 
     path: test.info().outputPath("profile-badge-320.png"),
     fullPage: true,
   });
+  profile = {
+    ...profile,
+    displayName: "ชื่อผู้ใช้งานที่ยาวสำหรับทดสอบ".repeat(2).slice(0, 40),
+  };
+  await openProfile(page);
+  await expect(page.getByLabel("ชื่อแสดงผล", { exact: true })).toHaveValue(
+    profile.displayName,
+  );
+  await expect(page.getByRole("dialog").locator("strong")).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+  await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  await expect(badge.locator("strong")).toHaveAttribute(
+    "title",
+    profile.displayName,
+  );
+  await expect(badge.locator("strong")).toHaveCSS("text-overflow", "ellipsis");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("profile-badge-long-name-320.png"),
+    fullPage: true,
+  });
   await page.goto("/admin");
   await expect(page.locator("main").getByRole("alert")).toContainText("ไม่มีสิทธิ์");
+  await expect(page.getByRole("region", { name: "วิธีให้สิทธิ์ผู้ดูแล" })).toContainText(
+    "00000000-0000-4000-8000-000000000001",
+  );
+  await expect(page.locator("main pre")).toContainText("private.app_admins");
   await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toHaveCount(
+    0,
+  );
+  await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+    route.fulfill({ status: 404, json: { code: "PGRST202" } }),
+  );
+  await page.getByRole("button", { name: "ตรวจสิทธิ์อีกครั้ง" }).click();
+  await expect(
+    page.getByRole("region", { name: "ติดตั้งระบบ Admin" }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: "วิธีให้สิทธิ์ผู้ดูแล" })).toHaveCount(
     0,
   );
 });

@@ -1,8 +1,20 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { Menu } from "@base-ui/react/menu";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Coins, UserRound } from "lucide-react";
+import {
+  ChevronDown,
+  Coins,
+  UserRound,
+  Trophy,
+  ListChecks,
+  Sparkles,
+  ShieldCheck,
+  LogOut,
+  House,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { getBrowserClient, ensureSession } from "@/lib/supabase/browser";
@@ -29,7 +41,10 @@ async function readProfile() {
 }
 
 export function ProfileButton() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState("");
   const [photo, setPhoto] = useState("");
@@ -113,48 +128,155 @@ export function ProfileButton() {
       setBusy(false);
     }
   }
+  async function logout() {
+    setLogoutError("");
+    try {
+      const result = await getBrowserClient().auth.signOut({ scope: "local" });
+      if (result.error) throw new Error();
+      router.replace("/login");
+    } catch {
+      setLogoutError("ออกจากระบบไม่สำเร็จ กรุณาลองใหม่");
+    }
+  }
   return (
     <>
-      <Button
-        variant="ghost"
-        className={styles.profileTrigger}
-        aria-label="โปรไฟล์"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(true);
-          void load();
+      <Menu.Root
+        open={menuOpen}
+        modal={false}
+        onOpenChange={(value) => {
+          setMenuOpen(value);
+          if (value) void load();
         }}
       >
-        <span className={styles.triggerAvatar} aria-hidden="true">
-          {photo ? (
-            <Image
-              unoptimized
-              src={photo}
-              alt=""
-              width={30}
-              height={30}
-              onError={() => setPhoto("")}
-            />
-          ) : (
-            <UserRound />
-          )}
-        </span>
-        <span className={styles.triggerInfo}>
-          <strong>{profile?.displayName || "โปรไฟล์"}</strong>
-          <span
-            className={styles.triggerStats}
-            title="ระบบ Level และเหรียญยังไม่เปิดใช้งาน"
-          >
-            <span>Lv —</span>
-            <span aria-hidden="true">·</span>
-            <span className={styles.triggerCoins}>
-              <Coins aria-hidden="true" /> —
+        <Menu.Trigger
+          render={<Button variant="ghost" />}
+          className={styles.profileTrigger}
+          aria-label="โปรไฟล์"
+        >
+          <span className={styles.triggerAvatar} aria-hidden="true">
+            {photo ? (
+              <Image
+                unoptimized
+                src={photo}
+                alt=""
+                width={30}
+                height={30}
+                onError={() => setPhoto("")}
+              />
+            ) : (
+              <UserRound />
+            )}
+          </span>
+          <span className={styles.triggerInfo}>
+            <strong title={profile?.displayName}>
+              {profile?.displayName || "โปรไฟล์"}
+            </strong>
+            <span
+              className={styles.triggerStats}
+              title="ระบบ Level และเหรียญยังไม่เปิดใช้งาน"
+            >
+              <span>Lv —</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={styles.triggerCoins}
+                aria-label="เหรียญ: ยังไม่เปิดใช้งาน"
+              >
+                <Coins aria-hidden="true" /> —
+              </span>
             </span>
           </span>
-        </span>
-        <ChevronDown className={styles.triggerChevron} aria-hidden="true" />
-      </Button>
+          <ChevronDown className={styles.triggerChevron} aria-hidden="true" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner
+            align="end"
+            side="bottom"
+            sideOffset={8}
+            collisionPadding={12}
+            className={styles.menuPositioner}
+          >
+            <Menu.Popup className={styles.profileMenu} aria-label="เมนูบัญชี">
+              <div className={styles.menuHeading}>
+                บัญชีของฉัน{" "}
+                <span>{profile?.role === "admin" ? "ผู้ดูแลระบบ" : "สมาชิก"}</span>
+              </div>
+              <Menu.Item
+                className={styles.menuItem}
+                onClick={() => {
+                  setOpen(true);
+                  void load();
+                }}
+              >
+                <UserRound aria-hidden="true" />
+                โปรไฟล์ของฉัน
+              </Menu.Item>
+              <Menu.LinkItem
+                render={<Link href="/lobby" />}
+                className={styles.menuItem}
+              >
+                <House aria-hidden="true" />
+                หน้าเลือกห้อง
+              </Menu.LinkItem>
+              <div className={styles.menuDivider} role="separator" />
+              <Menu.Item disabled className={styles.menuItem}>
+                <ListChecks aria-hidden="true" />
+                <span>ภารกิจประจำวัน</span>
+                <small>ยังไม่เปิด</small>
+              </Menu.Item>
+              <Menu.Item disabled className={styles.menuItem}>
+                <Trophy aria-hidden="true" />
+                <span>ความสำเร็จและรางวัล</span>
+                <small>ยังไม่เปิด</small>
+              </Menu.Item>
+              <Menu.Item disabled className={styles.menuItem}>
+                <Sparkles aria-hidden="true" />
+                <span>ร้านค้าของตกแต่ง</span>
+                <small>ยังไม่เปิด</small>
+              </Menu.Item>
+              <Menu.Item disabled className={styles.menuItem}>
+                <Coins aria-hidden="true" />
+                <span>เหรียญและสถิติ</span>
+                <small>ยังไม่เปิด</small>
+              </Menu.Item>
+              {profile?.role === "admin" && (
+                <>
+                  <div className={styles.menuDivider} role="separator" />
+                  <Menu.LinkItem
+                    render={<Link href="/admin" />}
+                    className={styles.menuItem}
+                  >
+                    <ShieldCheck aria-hidden="true" />
+                    ตั้งค่าผู้ดูแลระบบ
+                  </Menu.LinkItem>
+                </>
+              )}
+              <div className={styles.menuDivider} role="separator" />
+              <Menu.Item
+                className={`${styles.menuItem} ${styles.logoutItem}`}
+                onClick={() => void logout()}
+              >
+                <LogOut aria-hidden="true" />
+                ออกจากระบบ
+              </Menu.Item>
+              {busy && (
+                <p className={styles.menuFeedback} role="status">
+                  กำลังตรวจสอบบัญชี…
+                </p>
+              )}
+              {!busy && !profile && message && (
+                <p className={styles.menuFeedback} role="status">
+                  {message}
+                </p>
+              )}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
+      {logoutError && (
+        <p role="alert" className={styles.menuFeedback}>
+          {logoutError}
+        </p>
+      )}
       <Modal
         open={open}
         onOpenChange={(value) => {

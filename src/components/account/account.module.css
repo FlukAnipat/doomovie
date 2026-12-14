@@ -20,14 +20,6 @@
   .lobbyHeader :global(.brand) > span:last-child {
     display: none;
   }
-  .lobbyHeader .logoutLabel {
-    display: none;
-  }
-  .lobbyHeaderActions > button:first-child {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-  }
 }
 .header > a:last-child {
   display: inline-flex;
