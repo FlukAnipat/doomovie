@@ -45,7 +45,9 @@ for (const role of ["admin", "member"] as const) {
       await expect(page).toHaveURL(/\/admin$/);
       await page.goto("/lobby");
       await expect(page).toHaveURL(/\/admin$/);
-      await expect(page.getByRole("button", { name: "สร้างห้อง", exact: true })).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "สร้างห้อง", exact: true }),
+      ).toHaveCount(0);
     } else {
       await expect(
         page.getByRole("button", { name: "สร้างห้อง", exact: true }),

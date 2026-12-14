@@ -149,7 +149,11 @@ function LobbyContent({ user }: { user: User }) {
   );
 }
 export function Lobby() {
-  return <AccountGate>{(user) => <LobbyDestination key={user.id} user={user} />}</AccountGate>;
+  return (
+    <AccountGate>
+      {(user) => <LobbyDestination key={user.id} user={user} />}
+    </AccountGate>
+  );
 }
 
 function LobbyDestination({ user }: { user: User }) {
@@ -162,8 +166,19 @@ function LobbyDestination({ user }: { user: User }) {
       if (destination === "/admin") router.replace("/admin");
       else setReady(true);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [router]);
   if (ready) return <LobbyContent user={user} />;
-  return <div className="page-container"><header className="site-header"><Brand href="/lobby" /></header><main className={styles.loading} role="status">กำลังเตรียมหน้าของคุณ…</main></div>;
+  return (
+    <div className="page-container">
+      <header className="site-header">
+        <Brand href="/lobby" />
+      </header>
+      <main className={styles.loading} role="status">
+        กำลังเตรียมหน้าของคุณ…
+      </main>
+    </div>
+  );
 }
