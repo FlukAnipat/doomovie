@@ -234,7 +234,7 @@ describe("private room lifecycle", () => {
       text: "stale",
     });
     expect(h.latest().messages).toHaveLength(0);
-    expect(h.latest().status).toBe("connecting");
+    expect(h.latest().status).toBe("reconnecting");
     h.wires[2]!.status!("SUBSCRIBED");
     h.wires[3]!.status!("SUBSCRIBED");
     await Promise.resolve();

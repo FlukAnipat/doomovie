@@ -37,6 +37,7 @@ export interface RoomTransport {
   ) => Promise<RoomWire>;
 }
 export class MembershipExpired extends Error {}
+class ConnectionStageError extends Error {}
 
 /** Owns only this room's two channels; no player logic or global socket teardown. */
 export class RoomRealtimeController {
@@ -122,7 +123,10 @@ export class RoomRealtimeController {
     this.update({
       status: this.online ? "reconnecting" : "offline",
       presence: [],
-      error: "การเชื่อมต่อขัดข้อง กำลังลองใหม่",
+      error:
+        error instanceof ConnectionStageError
+          ? error.message
+          : "การเชื่อมต่อขัดข้อง กำลังลองใหม่",
     });
     if (this.online && !this.retry) {
       this.retry = setTimeout(
@@ -207,7 +211,10 @@ export class RoomRealtimeController {
     const current = () =>
       !this.stopped && this.online && generation === this.generation;
     this.topic = snapshot.room.channel_id;
-    this.update({ status: "connecting", presence: [] });
+    this.update({
+      status: this.view.status === "connecting" ? "connecting" : "reconnecting",
+      presence: [],
+    });
     const handlers: WireHandlers = {
       chat: (payload) => {
         if (current()) this.receive(payload);
@@ -240,7 +247,7 @@ export class RoomRealtimeController {
       this.chatReady = status === "SUBSCRIBED";
       if (!this.chatReady) {
         this.tracked = false;
-        this.fail(new Error());
+        this.fail(new ConnectionStageError(`ช่องแชท ${status} · กำลังเชื่อมต่อใหม่`));
         return;
       }
       void this.trackPresence();
@@ -253,7 +260,10 @@ export class RoomRealtimeController {
       if (this.stateReady) {
         this.connected();
         this.scheduleRefresh();
-      } else this.fail(new Error());
+      } else
+        this.fail(
+          new ConnectionStageError(`ช่องสถานะ ${status} · กำลังเชื่อมต่อใหม่`),
+        );
     });
   }
   private async trackPresence() {

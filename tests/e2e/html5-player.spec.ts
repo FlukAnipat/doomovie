@@ -462,9 +462,8 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
     await expect(viewer.locator("video")).toHaveJSProperty("readyState", 4);
     await expect(viewer.getByText(/Presence .*พร้อมดู 1 คน/)).toBeVisible();
     await viewer.evaluate(() => window.dispatchEvent(new Event("offline")));
-    await expect
-      .poll(() => viewer.locator("video").getAttribute("src"))
-      .toBeNull();
+    await expect(viewer.locator("video")).toHaveJSProperty("paused", true);
+    await expect(viewer.locator("video")).toHaveJSProperty("readyState", 4);
     await viewer.evaluate(() => window.dispatchEvent(new Event("online")));
     await expect(
       viewer.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),

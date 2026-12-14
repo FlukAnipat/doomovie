@@ -239,6 +239,44 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("does not turn an ended source into paused while retaining it for reconnect", async () => {
+    const h = setup();
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    vi.mocked(h.adapter.pause).mockClear();
+    h.setSnapshot(snapshot({ playing: false, ended: true, position: 100 }));
+    h.engine.setConnected(false, true);
+    await h.engine.flush();
+    expect(h.adapter.pause).not.toHaveBeenCalled();
+    expect(h.adapter.unload).not.toHaveBeenCalled();
+    expect(h.adapter.snapshot().ended).toBe(true);
+    h.engine.stop();
+  });
+  it("retains a paused media instance through transient reconnect and resumes against fresh canonical state", async () => {
+    const h = setup();
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    h.engine.setConnected(false, true);
+    await h.engine.flush();
+    expect(h.adapter.pause).toHaveBeenCalled();
+    expect(h.adapter.unload).not.toHaveBeenCalled();
+    expect(h.views.at(-1)!.status).toBe("offline");
+    h.engine.accept(state({ rev: 2, status: "paused", position: 35 }));
+    await h.engine.flush();
+    h.engine.setConnected(true);
+    await h.engine.flush();
+    expect(h.adapter.load).toHaveBeenCalledOnce();
+    expect(h.adapter.seek).toHaveBeenLastCalledWith(35, expect.anything());
+    expect(h.adapter.snapshot().playing).toBe(false);
+    h.engine.setConnected(false, true);
+    await h.engine.flush();
+    h.engine.setConnected(false, false); // Membership expired: never retain media.
+    await h.engine.flush();
+    expect(h.adapter.unload).toHaveBeenCalledOnce();
+    h.engine.stop();
+  });
   it("preserves YouTube ended against a lagging clock until a new playback revision", async () => {
     const h = setup();
     h.adapter.supports = () => true;

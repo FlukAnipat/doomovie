@@ -157,6 +157,45 @@ test("member attribution, private realtime updates, owner cross removal and auto
     expect(playbackWrites).toBe(1);
     await page
       .getByLabel("ข้อความแชท", { exact: true })
+      .fill("draft survives reconnect");
+    const stableFrame = await page.locator("iframe").elementHandle();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      sockets[0]!.failStateChannel();
+      await expect(
+        page.getByRole("status").filter({ hasText: "กำลังเชื่อมต่อใหม่" }),
+      ).toBeVisible();
+      await expect(page.locator("iframe")).toHaveCount(1);
+      await expect(panel(page).locator("time")).toHaveText("2:00");
+      await expect(
+        page.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+      ).toBeVisible();
+      await expect(page.locator("iframe")).toHaveAttribute(
+        "data-state",
+        "playing",
+      );
+      expect(
+        await stableFrame!.evaluate(
+          (element) => element === document.querySelector("iframe"),
+        ),
+      ).toBe(true);
+      expect(
+        await page.evaluate(
+          () =>
+            (window as unknown as { __youtubePlayers: unknown[] })
+              .__youtubePlayers.length,
+        ),
+      ).toBe(1);
+      await expect(page.getByLabel("ข้อความแชท", { exact: true })).toHaveValue(
+        "draft survives reconnect",
+      );
+    }
+    expect(sockets[0]!.joined).toHaveLength(6);
+    expect(playbackWrites).toBe(1);
+    await page
+      .getByLabel("ข้อความแชท", { exact: true })
       .fill("player stays visible beside chat");
     const visibleGeometry = await page.evaluate(() => {
       const video = document.querySelector("iframe")!.getBoundingClientRect();

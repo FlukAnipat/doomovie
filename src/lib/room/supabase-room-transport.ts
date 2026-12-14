@@ -106,16 +106,9 @@ export function createRoomTransport(
           (event: { payload: unknown }) =>
             receiveQueueInvalidation(roomId, event.payload),
         );
-        channel.on(
-          "postgres_changes",
-          {
-            event: "UPDATE",
-            schema: "public",
-            table: "rooms",
-            filter: `id=eq.${roomId}`,
-          },
-          handlers.roomChanged,
-        );
+        // Migration 003 already emits authoritative private sync_state events.
+        // Do not attach a second CDC subscription: a missing/mismatched Postgres
+        // publication can reject this otherwise valid private broadcast channel.
       }
       const wire: RoomWire = {
         subscribe(callback) {

@@ -26,6 +26,7 @@ export class SyncEngine {
   private loaded: PlaybackState["source"] = null;
   private mediaAttached = false;
   private connected = false;
+  private retainDisconnectedMedia = false;
   private canPlay = true;
   private stopped = false;
   private gestureBlocked = false;
@@ -65,9 +66,16 @@ export class SyncEngine {
         }
       : null;
   }
-  setConnected(connected: boolean) {
-    if (this.connected === connected || this.stopped) return;
+  setConnected(connected: boolean, retainMedia = false) {
+    if (
+      (this.connected === connected &&
+        this.retainDisconnectedMedia === retainMedia) ||
+      this.stopped
+    )
+      return;
+    if (connected && !this.connected) this.lastSeek = -Infinity;
     this.connected = connected;
+    this.retainDisconnectedMedia = retainMedia;
     this.invalidate();
     this.tick();
   }
@@ -158,10 +166,18 @@ export class SyncEngine {
     }
   }
   private async apply(action: PlayerAction) {
-    if (!this.connected || !this.canPlay) {
+    if (!this.canPlay) {
       await this.clear(action);
-      if (action.isCurrent())
-        this.report(!this.connected ? "offline" : "chat-only");
+      if (action.isCurrent()) this.report("chat-only");
+      return;
+    }
+    if (!this.connected) {
+      if (this.retainDisconnectedMedia && this.mediaAttached && this.loaded) {
+        // Suspend commands/playback, but keep the existing iframe and metadata.
+        // This mode is never used for expired membership or explicit disconnect.
+        if (!this.adapter.snapshot().ended) await this.adapter.pause(action);
+      } else await this.clear(action);
+      if (action.isCurrent()) this.report("offline");
       return;
     }
     const state = this.state;

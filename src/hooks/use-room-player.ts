@@ -41,11 +41,12 @@ export function useRoomPlayer(
   onRefresh: () => void,
   youtubeConsent: boolean,
   suspended: boolean,
+  recovering = false,
 ) {
   const video = useRef<HTMLVideoElement>(null);
   const youtube = useRef<HTMLDivElement>(null);
   const runtime = useRef<Runtime | null>(null);
-  const context = useRef({ room, self, connected });
+  const context = useRef({ room, self, connected, recovering });
   const [sync, setSync] = useState(initial);
   const [playback, setPlayback] = useState<PlaybackState | null>(null);
   const [chatOnly, setChatOnly] = useState(false);
@@ -63,8 +64,8 @@ export function useRoomPlayer(
   const commandPending = useRef(false);
   const lastCommand = useRef(-Infinity);
   useEffect(() => {
-    context.current = { room, self, connected };
-  }, [room, self, connected]);
+    context.current = { room, self, connected, recovering };
+  }, [room, self, connected, recovering]);
   const roomId = room.id;
 
   useEffect(() => {
@@ -145,7 +146,8 @@ export function useRoomPlayer(
           ? previous
           : nextAudio,
       );
-      const ready = snapshot.ready && !failedMedia && !loading;
+      const ready =
+        snapshot.ready && !failedMedia && !loading && context.current.connected;
       const ended = !!snapshot.ended && ready;
       if (ended && !wasEnded) setEndedRevision(engine.canonical()?.rev ?? null);
       else if (!ended && wasEnded) setEndedRevision(null);
@@ -189,7 +191,7 @@ export function useRoomPlayer(
     const resample = setInterval(() => {
       void sample();
     }, 60_000);
-    engine.setConnected(context.current.connected);
+    engine.setConnected(context.current.connected, context.current.recovering);
     const first = playbackStateSchema.safeParse(context.current.room.state);
     engine.setCanPlay(
       !access.current.chatOnly &&
@@ -227,9 +229,9 @@ export function useRoomPlayer(
   useEffect(() => {
     const instance = runtime.current;
     if (!instance) return;
-    instance.engine.setConnected(connected);
+    instance.engine.setConnected(connected, recovering);
     void instance.calibrate(true);
-  }, [connected]);
+  }, [connected, recovering]);
   useEffect(() => {
     const engine = runtime.current?.engine;
     if (!engine) return;

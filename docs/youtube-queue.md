@@ -1,5 +1,27 @@
 # One-click YouTube room queue
 
+## Stable recovery without iframe teardown
+
+The state channel now subscribes only to migration 003's private `sync_state`
+and migration 007's `sync_queue` broadcasts. The duplicate Postgres CDC
+subscription was removed: server-side publication/filter configuration must not
+reject an otherwise valid private broadcast subscription. Membership and server
+RLS are still checked; no public channel or client state publishing is added.
+Existing heartbeat/presence reads recover room metadata changes.
+
+After a player has loaded, transient connecting/reconnecting/offline states
+pause that **same** media instance and disable shared commands; they no longer
+unload/recreate it or reset displayed duration to zero. Reconnection uses fresh
+canonical state and resets seek cooldown so changes made by another controller
+are applied immediately. An ended source stays ended until its normal queue
+transaction advances it. Initial loads, explicit local disconnect/chat-only,
+source replacement/clearing, expired membership and unmount still tear down
+media normally; this is not a reconnect grace period for revoked access.
+
+Errors identify chat vs state channel and its safe status enum, without exposing
+provider errors, session tokens or channel identifiers. Reconnect stays labeled
+as reconnecting rather than alternating back to initial loading.
+
 ## Shared tap control
 
 The player card provides **แตะเพื่อหยุด / แตะเพื่อเล่นต่อ** outside the iframe.

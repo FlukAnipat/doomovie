@@ -116,6 +116,12 @@ export async function mockRoomSocket(page: Page | BrowserContext) {
   });
   return {
     joined,
+    failStateChannel() {
+      if (!stateSocket) throw new Error("State channel is not subscribed");
+      stateSocket.send(
+        JSON.stringify([stateJoin, null, stateTopic, "phx_error", {}]),
+      );
+    },
     assertPrivate() {
       expect(privateTopics.length).toBeGreaterThanOrEqual(2);
       expect(privateTopics.every(Boolean)).toBe(true);

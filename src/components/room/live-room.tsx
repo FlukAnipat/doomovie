@@ -257,6 +257,9 @@ export function LiveRoom({
                 room={realtime.snapshot?.room ?? room}
                 self={self}
                 connected={realtime.status === "connected"}
+                recovering={["connecting", "reconnecting", "offline"].includes(
+                  realtime.status,
+                )}
                 onReadiness={setPlayerReady}
                 onRefresh={realtime.refresh}
               >

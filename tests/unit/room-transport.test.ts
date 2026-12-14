@@ -62,14 +62,12 @@ describe("Supabase room transport", () => {
       `room:${snapshot.room.channel_id}:state`,
       { config: { private: true } },
     ]);
+    expect(
+      h.on.mock.calls.some(([event]) => String(event) === "postgres_changes"),
+    ).toBe(false);
     expect(h.on).toHaveBeenCalledWith(
-      "postgres_changes",
-      {
-        event: "UPDATE",
-        schema: "public",
-        table: "rooms",
-        filter: `id=eq.${roomId}`,
-      },
+      "broadcast",
+      { event: "sync_state" },
       expect.any(Function),
     );
     await expect(

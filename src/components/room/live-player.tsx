@@ -29,6 +29,7 @@ export function LivePlayer({
   room,
   self,
   connected,
+  recovering = false,
   onReadiness,
   onRefresh,
   children,
@@ -36,6 +37,7 @@ export function LivePlayer({
   room: Room;
   self: string;
   connected: boolean;
+  recovering?: boolean;
   onReadiness: (ready: boolean) => void;
   onRefresh: () => void;
   children?: React.ReactNode;
@@ -69,6 +71,7 @@ export function LivePlayer({
     onRefresh,
     youtubeConsent,
     sourceOpen,
+    recovering,
   );
   const parsed = playbackStateSchema.safeParse(room.state);
   const canonical = player.playback ?? (parsed.success ? parsed.data : null);
