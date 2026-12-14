@@ -20,6 +20,6 @@ select ok(not private.can_upload_avatar('f0000000-0000-4000-8000-000000000002/av
 select is(jsonb_array_length(public.admin_feature_access()),6,'all planned feature policies available to admin');
 select lives_ok($q$select public.save_admin_feature_access('shop',0,false)$q$,'admin controls unlock policy');
 select throws_ok($q$select public.save_admin_feature_access('shop',0,true)$q$,'40001',null,'stale switch rejected');
-select is((select item->>'available' from jsonb_array_elements(public.admin_feature_access()) item where item->>'key'='shop'),'false','unlock never pretends an unimplemented shop exists');
+select is((select item->>'available' from jsonb_array_elements(public.admin_feature_access()) item where item->>'key'='shop'),'true','shop reports implemented availability');
 select * from finish();
 rollback;

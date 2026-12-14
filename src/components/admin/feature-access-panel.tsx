@@ -65,7 +65,9 @@ export function FeatureAccessPanel() {
       setItems(result.data);
       setNotice(
         item.locked
-          ? `บันทึกให้ ${labels[item.key][0]} เปิดเมื่อพัฒนาเสร็จแล้ว ตอนนี้ยังไม่เปิดบริการ`
+          ? item.available
+            ? `เปิด ${labels[item.key][0]} ให้สมาชิกแล้ว`
+            : `บันทึกให้ ${labels[item.key][0]} เปิดเมื่อพัฒนาเสร็จแล้ว ตอนนี้ยังไม่เปิดบริการ`
           : `ล็อก ${labels[item.key][0]} สำหรับสมาชิกแล้ว`,
       );
     } catch (error) {
@@ -91,8 +93,8 @@ export function FeatureAccessPanel() {
         </Button>
       </div>
       <p className={styles.subtle}>
-        คุณกำหนดการเปิด–ล็อกให้สมาชิกได้เอง ส่วนที่ยังไม่พัฒนาจะยังใช้งานไม่ได้ แม้บันทึกเป็นเปิดแล้ว
-        ไม่มีการแจกเหรียญหรือสร้างรายการซื้อจำลอง
+        กำหนดการเปิด–ล็อกให้สมาชิกได้เอง ผู้ดูแลทดสอบระบบที่พร้อมได้
+        ส่วนเวลาใช้งานและอันดับยังไม่เปิดบริการ
       </p>
       {loading && <p role="status">กำลังโหลด…</p>}
       {error && (
@@ -113,7 +115,11 @@ export function FeatureAccessPanel() {
               <small>{labels[item.key][1]}</small>
               <small>
                 {item.available ? "พร้อมใช้งาน" : "ยังไม่พัฒนา"} ·{" "}
-                {item.locked ? "ล็อกสำหรับสมาชิก" : "ตั้งให้เปิดเมื่อพร้อม"}
+                {item.locked
+                  ? "ล็อกสำหรับสมาชิก"
+                  : item.available
+                    ? "เปิดสำหรับสมาชิก"
+                    : "ตั้งให้เปิดเมื่อพร้อม"}
               </small>
             </div>
             <Button

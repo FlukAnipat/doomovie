@@ -25,6 +25,14 @@ import {
   type Profile,
 } from "@/lib/account/profile";
 import styles from "./profile.module.css";
+import {
+  rewardRpc,
+  rewardsSchema,
+  type Rewards,
+  type RewardSection,
+} from "@/lib/account/rewards";
+import { RewardsDialog } from "./rewards-dialog";
+import rewardStyles from "./rewards.module.css";
 
 async function readProfile() {
   await ensureSession();
@@ -55,9 +63,28 @@ export function ProfileButton() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [rewards, setRewards] = useState<Rewards | null>(null);
+  const [rewardSection, setRewardSection] = useState<RewardSection | null>(
+    null,
+  );
+  function cosmeticClass(kind: "color" | "frame" | "effect") {
+    const style = rewards?.items.find(
+      (item) => item.code === rewards.equipped[kind],
+    )?.style;
+    return style ? rewardStyles[style] : "";
+  }
+  async function loadRewards() {
+    try {
+      const result = rewardsSchema.safeParse(await rewardRpc("my_rewards"));
+      setRewards(result.success ? result.data : null);
+    } catch {
+      setRewards(null);
+    }
+  }
   const request = useRef(0);
   useEffect(() => {
     let active = true;
+    void Promise.resolve().then(() => { if (active) void loadRewards(); });
     const own = ++request.current;
     void readProfile()
       .then(({ value, photo }) => {
@@ -75,6 +102,7 @@ export function ProfileButton() {
     };
   }, []);
   async function load() {
+    void loadRewards();
     const own = ++request.current;
     setBusy(true);
     setMessage("");
@@ -157,7 +185,10 @@ export function ProfileButton() {
           className={styles.profileTrigger}
           aria-label="โปรไฟล์"
         >
-          <span className={styles.triggerAvatar} aria-hidden="true">
+          <span
+            className={`${styles.triggerAvatar} ${cosmeticClass("frame")}`}
+            aria-hidden="true"
+          >
             {photo ? (
               <Image
                 unoptimized
@@ -172,20 +203,30 @@ export function ProfileButton() {
             )}
           </span>
           <span className={styles.triggerInfo}>
-            <strong title={profile?.displayName}>
+            <strong
+              title={profile?.displayName}
+              className={`${cosmeticClass("color")} ${cosmeticClass("effect")}`}
+            >
               {profile?.displayName || "โปรไฟล์"}
             </strong>
             <span
               className={styles.triggerStats}
-              title="ระบบ Level และเหรียญยังไม่เปิดใช้งาน"
+              title={
+                rewards
+                  ? "ระดับและเหรียญของคุณ"
+                  : "ระบบ Level และเหรียญยังไม่เปิดใช้งาน"
+              }
             >
-              <span>Lv —</span>
+              <span>Lv {rewards?.level ?? "—"}</span>
               <span aria-hidden="true">·</span>
               <span
                 className={styles.triggerCoins}
-                aria-label="เหรียญ: ยังไม่เปิดใช้งาน"
+                aria-label={
+                  rewards ? `เหรียญ: ${rewards.coins}` : "เหรียญ: ยังไม่เปิดใช้งาน"
+                }
               >
-                <Coins aria-hidden="true" /> —
+                <Coins aria-hidden="true" />{" "}
+                {rewards?.coins.toLocaleString("th-TH") ?? "—"}
               </span>
             </span>
           </span>
@@ -215,25 +256,41 @@ export function ProfileButton() {
                 โปรไฟล์ของฉัน
               </Menu.Item>
               <div className={styles.menuDivider} role="separator" />
-              <Menu.Item disabled className={styles.menuItem}>
+              <Menu.Item
+                disabled={!rewards?.access.daily}
+                className={styles.menuItem}
+                onClick={() => setRewardSection("daily")}
+              >
                 <ListChecks aria-hidden="true" />
                 <span>ภารกิจประจำวัน</span>
-                <small>ยังไม่เปิด</small>
+                {!rewards?.access.daily && <small>ล็อก</small>}
               </Menu.Item>
-              <Menu.Item disabled className={styles.menuItem}>
+              <Menu.Item
+                disabled={!rewards?.access.achievements}
+                className={styles.menuItem}
+                onClick={() => setRewardSection("achievements")}
+              >
                 <Trophy aria-hidden="true" />
                 <span>ความสำเร็จและรางวัล</span>
-                <small>ยังไม่เปิด</small>
+                {!rewards?.access.achievements && <small>ล็อก</small>}
               </Menu.Item>
-              <Menu.Item disabled className={styles.menuItem}>
+              <Menu.Item
+                disabled={!rewards?.access.shop}
+                className={styles.menuItem}
+                onClick={() => setRewardSection("shop")}
+              >
                 <Sparkles aria-hidden="true" />
                 <span>ร้านค้าของตกแต่ง</span>
-                <small>ยังไม่เปิด</small>
+                {!rewards?.access.shop && <small>ล็อก</small>}
               </Menu.Item>
-              <Menu.Item disabled className={styles.menuItem}>
+              <Menu.Item
+                disabled={!rewards?.access.wallet}
+                className={styles.menuItem}
+                onClick={() => setRewardSection("wallet")}
+              >
                 <Coins aria-hidden="true" />
                 <span>เหรียญและสถิติ</span>
-                <small>ยังไม่เปิด</small>
+                {!rewards?.access.wallet && <small>ล็อก</small>}
               </Menu.Item>
               {profile?.role === "admin" && (
                 <>
@@ -366,7 +423,11 @@ export function ProfileButton() {
                   จัดการแอป
                 </Link>
               )}
-              <p className={styles.fileHint}>ระบบรางวัลและร้านค้ายังไม่เปิดใช้งาน</p>
+              {!rewards && (
+                <p className={styles.fileHint}>
+                  ระบบรางวัลและร้านค้ายังไม่พร้อมใช้งาน
+                </p>
+              )}
             </>
           )}
           {message && <p role="status">{message}</p>}
@@ -375,6 +436,15 @@ export function ProfileButton() {
           )}
         </div>
       </Modal>
+      {rewardSection && rewards && (
+        <RewardsDialog
+          key={rewardSection}
+          section={rewardSection}
+          data={rewards}
+          onClose={() => setRewardSection(null)}
+          onUpdate={setRewards}
+        />
+      )}
     </>
   );
 }

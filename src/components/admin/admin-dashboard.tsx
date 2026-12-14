@@ -36,6 +36,7 @@ import {
 } from "@/lib/admin/console";
 import styles from "./admin-dashboard.module.css";
 import { FeatureAccessPanel } from "./feature-access-panel";
+import { RewardConfigPanel } from "./reward-config-panel";
 import { SourceManagementPanel } from "./source-management-panel";
 import type { SourceSection } from "@/lib/source/sections";
 import { sourceSections } from "@/lib/source/sections";
@@ -331,7 +332,12 @@ export function AdminDashboard({ userId }: { userId: string }) {
                   onChanged={() => void refreshOverview()}
                 />
               )}
-              {section === "rewards" && <FeatureAccessPanel />}
+              {section === "rewards" && (
+                <>
+                  <FeatureAccessPanel />
+                  <RewardConfigPanel />
+                </>
+              )}
               {sourceSections.includes(section as SourceSection) && (
                 <SourceManagementPanel
                   key={section}

@@ -29,6 +29,7 @@ import { LiveChat } from "./live-chat";
 import { LivePlayer } from "./live-player";
 import { InviteButton } from "./invite-button";
 import { SourceNavigation } from "./source-navigation";
+import { ScreenShare } from "./screen-share";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({
@@ -258,6 +259,7 @@ export function LiveRoom({
         {room && (
           <div className={styles.layout}>
             <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
+              <ScreenShare roomId={room.id} self={self} host={room.host_id} connected={realtime.status === "connected"} />
               <LivePlayer
                 room={realtime.snapshot?.room ?? room}
                 self={self}

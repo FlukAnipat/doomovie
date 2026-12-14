@@ -246,6 +246,7 @@
   color: #e2e8f0;
 }
 .field textarea,
+.field input,
 .search input,
 .roleForm select {
   width: 100%;

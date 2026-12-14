@@ -1,0 +1,139 @@
+.dialog {
+  width: min(720px, calc(100vw - 24px));
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px;
+  background: #12382f;
+  border: 1px solid #32634f;
+  border-radius: 12px;
+  color: #d5f9e9;
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+.content {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #3b4c66;
+  border-radius: 12px;
+  background: #111d30;
+  min-width: 0;
+}
+.card h3 {
+  font-size: 15px;
+  color: #f8fafc;
+  font-weight: 600;
+}
+.card p,
+.card small {
+  color: #b1c0d5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.card progress {
+  width: 100%;
+  accent-color: #40dbb1;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.preview {
+  padding: 20px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: 20px;
+  text-align: center;
+  color: #fff;
+}
+.mint,
+strong.mint {
+  color: #70edc7;
+  border-color: #56c4a0;
+}
+.sky,
+strong.sky {
+  color: #91d4ff;
+  border-color: #6bbce9;
+}
+.gold,
+strong.gold {
+  color: #ffe39a;
+  border-color: #ceae60;
+}
+.violet,
+strong.violet {
+  color: #dbb6ff;
+  border-color: #aa80d8;
+}
+.glow {
+  text-shadow: 0 0 10px #7be8cc;
+}
+.shine {
+  color: #e3fcf5;
+  text-decoration: underline;
+  text-decoration-color: #7be8cc;
+  text-underline-offset: 5px;
+}
+.error,
+.notice,
+.confirm {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #48745e;
+  background: #17352d;
+  color: #d4fbe6;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.error {
+  border-color: #8c4957;
+  background: #361c29;
+  color: #ffd0da;
+}
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.confirm h3,
+.confirm p {
+  width: 100%;
+}
+.history {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid #34445d;
+  padding-top: 12px;
+  font-size: 12px;
+  color: #ced9e9;
+}
+.history small {
+  display: block;
+  color: #a4b3ca;
+  margin-top: 5px;
+}
+@media (max-width: 480px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .history {
+    flex-direction: column;
+  }
+}

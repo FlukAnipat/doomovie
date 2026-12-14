@@ -3,6 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SquarePlay, LockKeyhole, Link2, Upload, Film } from "lucide-react";
 import { sourceSection } from "@/lib/source/sections";
+import { useEffect, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getBrowserClient } from "@/lib/supabase/browser";
+import { z } from "zod";
 import styles from "./source-pages.module.css";
 const items = [
   { section: "youtube", label: "YouTube", Icon: SquarePlay },
@@ -13,23 +17,73 @@ const items = [
 ] as const;
 export function SourceNavigation({ code }: { code: string }) {
   const active = sourceSection(usePathname());
+  const [access, setAccess] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    const client = getBrowserClient() as unknown as SupabaseClient;
+    async function refresh() {
+      try {
+        const result = await client
+          .rpc("my_source_access")
+          .abortSignal(
+            AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
+          );
+        const parsed = z
+          .object({
+            youtube: z.boolean(),
+            movies: z.boolean(),
+            netflix: z.boolean(),
+            links: z.boolean(),
+            uploads: z.boolean(),
+          })
+          .safeParse(result.data);
+        if (!abort.signal.aborted)
+          setAccess(!result.error && parsed.success ? parsed.data : null);
+      } catch {
+        if (!abort.signal.aborted) setAccess(null);
+      }
+    }
+    void refresh();
+    function onFocus() {
+      void refresh();
+    }
+    window.addEventListener("focus", onFocus);
+    return () => {
+      abort.abort();
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [code]);
   return (
     <nav className={styles.navigation} aria-label="เลือกแหล่งวิดีโอ">
-      {items.map(({ section, label, Icon }) => (
-        <Link
-          key={section}
-          href={`/room/${code}/${section}`}
-          scroll={false}
-          aria-current={active === section ? "page" : undefined}
-          className={active === section ? styles.selected : undefined}
-        >
-          <Icon size={18} aria-hidden="true" />
-          <span>{label}</span>
-          {(section === "netflix" || section === "uploads") && (
-            <small>เร็ว ๆ นี้</small>
-          )}
-        </Link>
-      ))}
+      {items.map(({ section, label, Icon }) =>
+        access?.[section] === false ? (
+          <button
+            key={section}
+            type="button"
+            disabled
+            className={styles.locked}
+            aria-label={`${label} · ล็อก`}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{label}</span>
+            <small>ล็อก</small>
+          </button>
+        ) : (
+          <Link
+            key={section}
+            href={`/room/${code}/${section}`}
+            scroll={false}
+            aria-current={active === section ? "page" : undefined}
+            className={active === section ? styles.selected : undefined}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>{label}</span>
+            {(section === "netflix" || section === "uploads") && (
+              <small>เร็ว ๆ นี้</small>
+            )}
+          </Link>
+        ),
+      )}
     </nav>
   );
 }
