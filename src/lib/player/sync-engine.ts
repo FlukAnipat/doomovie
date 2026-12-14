@@ -38,6 +38,8 @@ export class SyncEngine {
   private pending = false;
   private running: Promise<void> | null = null;
   private lastSeek = -Infinity;
+  private endedRevision: number | null = null;
+  private observedEnded = false;
   constructor(
     private adapter: PlayerAdapter,
     private clock: () => ClockReading | null,
@@ -149,6 +151,8 @@ export class SyncEngine {
   private async clear(action: PlayerAction) {
     if (this.mediaAttached) {
       this.loaded = null;
+      this.observedEnded = false;
+      this.endedRevision = null;
       await this.adapter.unload(action);
       if (action.isCurrent()) this.mediaAttached = false;
     }
@@ -177,6 +181,8 @@ export class SyncEngine {
     if (!sameSource(this.loaded, state.source)) {
       this.report("loading");
       this.loaded = null;
+      this.observedEnded = false;
+      this.endedRevision = null;
       this.mediaAttached = true;
       const load = {
         source: { ...state.source },
@@ -227,6 +233,16 @@ export class SyncEngine {
       return;
     }
     const snapshot = this.adapter.snapshot();
+    if (state.source.provider === "youtube" && state.status === "playing") {
+      if (snapshot.ended && !this.observedEnded) this.endedRevision = state.rev;
+      this.observedEnded = !!snapshot.ended;
+      if (this.endedRevision === state.rev) {
+        // Preserve the provider's terminal event until the queue transaction
+        // changes the revision. Clock drift must not replay or seek it away.
+        this.report("synced");
+        return;
+      }
+    }
     const plan = planSync(
       state,
       snapshot,

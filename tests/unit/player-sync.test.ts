@@ -89,6 +89,47 @@ function setup() {
   };
 }
 describe("canonical playback contract and drift policy", () => {
+  it("lets YouTube emit its actual ended event instead of pausing or seeking at projected duration", () => {
+    const youtube = state({
+      source: { provider: "youtube", ref: "abcdefghijk" },
+    });
+    expect(
+      planSync(
+        youtube,
+        snapshot({ position: 99.3 }),
+        capabilities,
+        1_100_000,
+        Infinity,
+      ).operations,
+    ).toEqual([]);
+    expect(
+      planSync(
+        youtube,
+        snapshot({ position: 100, playing: false, ended: true }),
+        capabilities,
+        1_100_000,
+        Infinity,
+      ).operations,
+    ).toEqual([]);
+    expect(
+      planSync(
+        youtube,
+        snapshot({ position: 99.3, playing: false }),
+        capabilities,
+        1_100_000,
+        Infinity,
+      ).operations,
+    ).toEqual([{ type: "play" }]);
+    expect(
+      planSync(
+        { ...youtube, status: "paused" },
+        snapshot({ position: 99.3 }),
+        capabilities,
+        1_100_000,
+        Infinity,
+      ).operations[0],
+    ).toEqual({ type: "pause" });
+  });
   it("rejects malformed authority and external/empty playing states", () => {
     for (const invalid of [
       state({ rev: -1 }),
@@ -198,6 +239,30 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("preserves YouTube ended against a lagging clock until a new playback revision", async () => {
+    const h = setup();
+    h.adapter.supports = () => true;
+    const youtube = state({
+      source: { provider: "youtube", ref: "abcdefghijk" },
+    });
+    h.engine.setConnected(true);
+    h.engine.accept(youtube);
+    await h.engine.flush();
+    vi.mocked(h.adapter.play).mockClear();
+    vi.mocked(h.adapter.seek).mockClear();
+    h.setSnapshot(snapshot({ position: 100, playing: false, ended: true }));
+    h.engine.tick();
+    await h.engine.flush();
+    h.setSnapshot(snapshot({ position: 100, playing: false, ended: false }));
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.play).not.toHaveBeenCalled();
+    expect(h.adapter.seek).not.toHaveBeenCalled();
+    h.engine.accept({ ...youtube, rev: 2, position: 0 });
+    await h.engine.flush();
+    expect(h.adapter.play).toHaveBeenCalledOnce();
+    h.engine.stop();
+  });
   it("reports invisible media as limited, not synced or gesture-blocked, and resumes after visibility returns", async () => {
     const h = setup();
     const invisible = new Error("เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ");

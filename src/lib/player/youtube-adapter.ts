@@ -71,6 +71,40 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (muted !== undefined) this.localMuted = muted;
     return { volume: this.localVolume, muted: this.localMuted };
   }
+  private isVisible() {
+    if (document.visibilityState !== "visible") return false;
+    // React can reveal/resize the host between observer delivery and play().
+    // Recheck real clipping, not a stale offscreen entry; never spoof visibility.
+    if (typeof this.host.getBoundingClientRect !== "function")
+      return this.visible;
+    const rect = this.host.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    let left = Math.max(0, rect.left);
+    let right = Math.min(window.innerWidth, rect.right);
+    let top = Math.max(0, rect.top);
+    let bottom = Math.min(window.innerHeight, rect.bottom);
+    for (
+      let parent = this.host.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
+      const style = getComputedStyle(parent);
+      const bounds = parent.getBoundingClientRect();
+      if (/auto|scroll|hidden|clip/.test(style.overflowX)) {
+        left = Math.max(left, bounds.left);
+        right = Math.min(right, bounds.right);
+      }
+      if (/auto|scroll|hidden|clip/.test(style.overflowY)) {
+        top = Math.max(top, bounds.top);
+        bottom = Math.min(bottom, bounds.bottom);
+      }
+    }
+    return (
+      (Math.max(0, right - left) * Math.max(0, bottom - top)) /
+        (rect.width * rect.height) >
+      0.5
+    );
+  }
   setLocalAudio(volume: number, muted: boolean) {
     if (!Number.isFinite(volume)) return;
     this.localVolume = Math.max(0, Math.min(100, volume));
@@ -82,13 +116,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   /** Called only by an actual local UI gesture, never a shared room write. */
   resumeAfterGesture() {
-    if (
-      !this.apiReady ||
-      !this.player ||
-      !this.visible ||
-      document.visibilityState !== "visible"
-    )
-      return;
+    if (!this.apiReady || !this.player || !this.isVisible()) return;
     this.autoplayBlocked = false;
     this.gestureRecovered = true;
     this.transport = null;
@@ -199,7 +227,7 @@ export class YouTubeAdapter implements PlayerAdapter {
           height: "100%",
           playerVars: {
             playsinline: 1,
-            controls: 1,
+            controls: 0,
             autoplay: 0,
             origin: window.location.origin,
           },
@@ -248,8 +276,7 @@ export class YouTubeAdapter implements PlayerAdapter {
               // Try once, only for a visible player; never silently unmute later.
               if (
                 !this.mutedAutoplayAttempted &&
-                this.visible &&
-                document.visibilityState === "visible" &&
+                this.isVisible() &&
                 this.player?.mute &&
                 !this.audioSnapshot().muted
               ) {
@@ -276,6 +303,8 @@ export class YouTubeAdapter implements PlayerAdapter {
               entries[0].intersectionRatio > 0.5 &&
               document.visibilityState === "visible",
             );
+            if (typeof this.host.getBoundingClientRect === "function")
+              this.visible = this.isVisible();
             if (
               !this.visible &&
               this.apiReady &&
@@ -303,7 +332,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.autoplayBlocked)
       throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
     if (!this.apiReady) return;
-    if (!this.visible || document.visibilityState !== "visible") {
+    if (!this.isVisible()) {
       const error = new Error(
         "เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น",
       );

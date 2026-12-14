@@ -102,6 +102,62 @@ afterEach(() => {
 });
 
 describe("private room lifecycle", () => {
+  it("coalesces rapid readiness changes and retries a transient presence timeout without tearing down playback channels", async () => {
+    const h = harness();
+    await h.connect();
+    let release!: (result: string) => void;
+    h.wires[0]!.track.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    h.controller.setCanPlay(true);
+    h.controller.setCanPlay(false);
+    h.controller.setCanPlay(true);
+    expect(h.wires[0]!.track).toHaveBeenCalledTimes(2);
+    release("timed out");
+    await vi.advanceTimersByTimeAsync(600);
+    expect(h.wires[0]!.track).toHaveBeenCalledTimes(3);
+    expect(h.wires[0]!.track).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canPlay: true }),
+    );
+    expect(h.latest().status).toBe("connected");
+    expect(h.wires.every((wire) => wire.close.mock.calls.length === 0)).toBe(
+      true,
+    );
+    h.controller.stop();
+  });
+  it("retains subscribed channels during a transient snapshot failure but expires real lost membership", async () => {
+    const h = harness();
+    await h.connect();
+    h.transport.read.mockRejectedValueOnce(new Error("HTTP 503"));
+    await h.controller.refresh();
+    expect(h.latest().status).toBe("connected");
+    expect(h.latest().error).toContain("โหลดสถานะห้อง");
+    expect(h.wires).toHaveLength(2);
+    expect(h.wires.every((wire) => wire.close.mock.calls.length === 0)).toBe(
+      true,
+    );
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(h.latest().error).toBe("");
+    h.transport.read.mockRejectedValueOnce(new MembershipExpired());
+    await h.controller.refresh();
+    expect(h.latest().status).toBe("expired");
+    h.controller.stop();
+  });
+  it("reports a persistent presence failure after bounded retries and cancels retries on stop", async () => {
+    const h = harness();
+    await h.connect();
+    h.wires[0]!.track.mockResolvedValue("timed out");
+    h.controller.setCanPlay(true);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(h.latest().status).toBe("reconnecting");
+    expect(h.wires[0]!.track).toHaveBeenCalledTimes(4);
+    h.controller.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.wires).toHaveLength(2);
+  });
   it("tracks readiness only on changes and persists it through membership heartbeat", async () => {
     const h = harness();
     await h.connect();

@@ -89,6 +89,7 @@ function setup() {
     loader,
     onChange,
     iframe,
+    host,
     options: () => options,
     ready: async () => {
       await Promise.resolve();
@@ -103,6 +104,45 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("rechecks actual clipping when a React reveal has overtaken the observer, without allowing hidden playback", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    Object.assign(window, { innerWidth: 1000, innerHeight: 700 });
+    h.host.getBoundingClientRect = () =>
+      ({
+        left: 10,
+        right: 410,
+        top: 10,
+        bottom: 210,
+        width: 400,
+        height: 200,
+      }) as DOMRect;
+    await h.adapter.play(h.action);
+    expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
+    Object.assign(document, { visibilityState: "hidden" });
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
+    Object.assign(document, { visibilityState: "visible" });
+    h.host.getBoundingClientRect = () =>
+      ({
+        left: 10,
+        right: 410,
+        top: 650,
+        bottom: 850,
+        width: 400,
+        height: 200,
+      }) as DOMRect;
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
+    h.adapter.dispose();
+  });
   it("applies bounded local volume/mute before readiness without issuing playback commands", async () => {
     const h = setup();
     h.adapter.setLocalAudio(150, true);
@@ -135,7 +175,7 @@ describe("YouTube official API adapter", () => {
     await h.ready();
     await load;
     expect(h.options().playerVars).toEqual({
-      controls: 1,
+      controls: 0,
       autoplay: 0,
       playsinline: 1,
       origin: "https://doomovie.example",

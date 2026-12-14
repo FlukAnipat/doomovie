@@ -68,6 +68,10 @@ export class RoomRealtimeController {
   private inboundCount = 0;
   private tabId = createMessageId();
   private canPlay = false;
+  private tracking = false;
+  private trackDirty = false;
+  private trackAttempts = 0;
+  private trackRetry: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private transport: RoomTransport,
@@ -151,9 +155,26 @@ export class RoomRealtimeController {
           !this.state
         )
           await this.replaceChannels(snapshot);
-        else this.syncPresence(false);
+        else {
+          this.syncPresence(false);
+          this.connected();
+        }
       } catch (error) {
-        this.fail(error);
+        if (
+          !(error instanceof MembershipExpired) &&
+          this.chatReady &&
+          this.stateReady &&
+          this.tracked &&
+          this.online
+        ) {
+          // A failed HTTP snapshot read does not mean the private sockets died.
+          this.update({ error: "โหลดสถานะห้องไม่สำเร็จ กำลังลองใหม่" });
+          if (!this.refreshTimer)
+            this.refreshTimer = setTimeout(() => {
+              this.refreshTimer = undefined;
+              void this.refresh();
+            }, 2000);
+        } else this.fail(error);
       }
     })().finally(() => {
       this.refreshing = null;
@@ -169,6 +190,10 @@ export class RoomRealtimeController {
   }
   private disconnect() {
     this.generation++;
+    clearTimeout(this.trackRetry);
+    this.trackRetry = undefined;
+    this.tracking = this.trackDirty = false;
+    this.trackAttempts = 0;
     this.chatReady = this.stateReady = this.tracked = false;
     const channels = [this.chat, this.state];
     this.chat = this.state = null;
@@ -210,7 +235,6 @@ export class RoomRealtimeController {
       return;
     }
     this.state = stateWire;
-    const chat = this.chat;
     this.chat.subscribe((status) => {
       if (!current()) return;
       this.chatReady = status === "SUBSCRIBED";
@@ -219,21 +243,7 @@ export class RoomRealtimeController {
         this.fail(new Error());
         return;
       }
-      void chat
-        .track({ userId: this.self, tabId: this.tabId, canPlay: this.canPlay })
-        .then((result) => {
-          if (!current()) return;
-          if (result !== "ok") {
-            this.fail(new Error());
-            return;
-          }
-          this.tracked = true;
-          this.syncPresence(true);
-          this.connected();
-        })
-        .catch((error: unknown) => {
-          if (current()) this.fail(error);
-        });
+      void this.trackPresence();
       this.scheduleRefresh();
     });
     if (!current()) return;
@@ -245,6 +255,43 @@ export class RoomRealtimeController {
         this.scheduleRefresh();
       } else this.fail(new Error());
     });
+  }
+  private async trackPresence() {
+    if (this.stopped || !this.chatReady || !this.chat) return;
+    if (this.tracking || this.trackRetry) {
+      this.trackDirty = true;
+      return;
+    }
+    const generation = this.generation;
+    const current = () => !this.stopped && generation === this.generation;
+    this.tracking = true;
+    this.trackDirty = false;
+    try {
+      const result = await this.chat.track({
+        userId: this.self,
+        tabId: this.tabId,
+        canPlay: this.canPlay,
+      });
+      if (!current()) return;
+      if (result !== "ok") throw new Error("Presence acknowledgement failed");
+      this.trackAttempts = 0;
+      this.tracked = true;
+      this.syncPresence(true);
+      this.connected();
+    } catch (error) {
+      if (!current()) return;
+      if (++this.trackAttempts >= 3) this.fail(error);
+      else
+        this.trackRetry = setTimeout(() => {
+          this.trackRetry = undefined;
+          if (current()) void this.trackPresence();
+        }, this.trackAttempts * 500);
+    } finally {
+      if (current()) {
+        this.tracking = false;
+        if (this.trackDirty && !this.trackRetry) void this.trackPresence();
+      }
+    }
   }
   private syncPresence(refreshRoster: boolean) {
     if (!this.chat || !this.chatReady || !this.view.snapshot) return;
@@ -295,21 +342,7 @@ export class RoomRealtimeController {
   setCanPlay(canPlay: boolean) {
     if (this.stopped || this.canPlay === canPlay) return;
     this.canPlay = canPlay;
-    const generation = this.generation;
-    if (this.chatReady && this.chat)
-      void this.chat
-        .track({ userId: this.self, tabId: this.tabId, canPlay })
-        .then((result) => {
-          if (
-            !this.stopped &&
-            generation === this.generation &&
-            result !== "ok"
-          )
-            this.fail(new Error());
-        })
-        .catch((error: unknown) => {
-          if (generation === this.generation) this.fail(error);
-        });
+    void this.trackPresence();
     // Persist on the next heartbeat; Presence only tracks actual readiness changes.
   }
   private receive(payload: unknown) {

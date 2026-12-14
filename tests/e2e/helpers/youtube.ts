@@ -3,7 +3,7 @@ export const apiDouble = `
 window.YT = { Player: class {
   constructor(mount, options) {
     this.options = options; this.state = -1; this.position = 0; this.started = 0; this.timer = null;
-    this.volume = 80; this.muted = false;
+    this.volume = 80; this.muted = false; this.endTimer = null;
     this.iframe = document.createElement('iframe');
     this.iframe.title = 'YouTube test player';
     this.iframe.srcdoc = '<html><body style="margin:0;background:#111;color:white"><button>Play test video</button></body></html>';
@@ -26,13 +26,17 @@ window.YT = { Player: class {
     this.timer = setTimeout(() => {
       this.timer = null; this.state = 1; this.iframe.dataset.state = 'playing';
       this.started = performance.now(); this.options.events.onStateChange({data:1,target:this});
+      if(window.__youtubeNaturalEndMs) {
+        clearTimeout(this.endTimer);
+        this.endTimer = setTimeout(() => { if(this.state === 1) this.finish(); }, window.__youtubeNaturalEndMs);
+      }
     }, 180);
   }
-  pauseVideo() { clearTimeout(this.timer); this.timer = null; if(this.state === 1) this.position = this.getCurrentTime(); this.state = 2; this.iframe.dataset.state = 'paused'; this.options.events.onStateChange({data:2,target:this}); }
+  pauseVideo() { clearTimeout(this.timer); clearTimeout(this.endTimer); this.timer = null; if(this.state === 1) this.position = this.getCurrentTime(); this.state = 2; this.iframe.dataset.state = 'paused'; this.options.events.onStateChange({data:2,target:this}); }
   seekTo(position) { this.position = position; this.started = performance.now(); }
   getPlayerState() { return this.state; }
   getCurrentTime() { const current = this.position + (this.state === 1 ? (performance.now()-this.started)/1000 : 0); this.iframe.dataset.position = String(current); return current; }
-  getDuration() { return 120; }
+  getDuration() { return window.__youtubeNaturalEndMs ? 1 : 120; }
   getPlaybackRate() { return 1; }
   getIframe() { return this.iframe; }
   setVolume(volume) { this.volume = volume; this.iframe.dataset.volume = String(volume); }
@@ -40,8 +44,8 @@ window.YT = { Player: class {
   mute() { this.muted = true; this.iframe.dataset.muted = 'true'; }
   unMute() { this.muted = false; this.iframe.dataset.muted = 'false'; }
   isMuted() { return this.muted; }
-  finish() { clearTimeout(this.timer); this.timer = null; this.position = 120; this.state = 0; this.options.events.onStateChange({data:0,target:this}); }
-  destroy() { clearTimeout(this.timer); this.timer = null; this.iframe.remove(); }
+  finish() { clearTimeout(this.timer); clearTimeout(this.endTimer); this.timer = null; this.position = this.getDuration(); this.state = 0; this.options.events.onStateChange({data:0,target:this}); }
+  destroy() { clearTimeout(this.timer); clearTimeout(this.endTimer); this.timer = null; this.iframe.remove(); }
 }};
 window.onYouTubeIframeAPIReady();
 `;

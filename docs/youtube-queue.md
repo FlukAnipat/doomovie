@@ -1,5 +1,36 @@
 # One-click YouTube room queue
 
+## End-of-song and reconnect stability fixes
+
+- For a playing YouTube source, reaching the **projected** duration no longer
+  issues pause/seek-to-end. Those operations can suppress YouTube's actual ended
+  event. The official player finishes naturally; the host then advances/clears
+  through the existing authorized revision-checked RPC. No wall-clock completion
+  or member-wide automatic completion is added.
+- An observed ended revision remains terminal for synchronization, so a lagging
+  room clock cannot restart it before the queue transaction completes. Failed
+  completion requests retry at most three times using the same expected revision.
+  If older SQL returns a paused finished source, an explicit SQL 008 setup error
+  is shown instead of silently claiming the room is empty.
+- The official iframe uses `controls: 0`; shared/local controls remain in the app
+  dock. Video, provider branding, links and provider-managed overlays remain
+  visible and unobstructed. This is not a title-only or audio-only player.
+- Visibility checks remeasure actual viewport/scroll-container clipping when
+  playing, avoiding stale observer entries after a React reveal. Hidden tabs and
+  genuinely offscreen players still cannot start.
+- Presence readiness updates serialize/coalesce and retry transient failures
+  before reconnecting. An HTTP snapshot read failure on otherwise subscribed
+  private channels reports a read error and retries without destroying those
+  channels or the player. Real socket/membership failures retain normal recovery.
+
+Verification uses local provider/database doubles: 329 unit tests and 78
+desktop/mobile Chromium E2E tests, including natural completion after the room
+clock reaches duration, a failed completion RPC, repeated pause/start, reload,
+local disconnect/reconnect and a transient snapshot read. Typecheck, lint and
+production build pass. Hosted Supabase failures and actual YouTube playback have
+not been inspected; installing SQL 008 and deploying the updated app remain
+manual steps. Automatic advancement still requires the active host player.
+
 ## Compact room header
 
 The logo, room identity, connection/presence status, invite and lobby link share

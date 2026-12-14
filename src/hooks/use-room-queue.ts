@@ -44,6 +44,9 @@ export function useRoomQueue({
   const mutation = useRef(false);
   const version = useRef(0);
   const endedRevision = useRef(-1);
+  const completionAttempts = useRef({ rev: -1, count: 0 });
+  const completionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [completionRetry, setCompletionRetry] = useState(0);
   const retry = useRef<{ key: string; id: string } | null>(null);
   const latestQueueRev = useRef(-1);
   const refreshRef = useRef<(() => void) | null>(null);
@@ -106,6 +109,9 @@ export function useRoomQueue({
       : undefined;
     return () => {
       stop.abort();
+      if (completionTimer.current) clearTimeout(completionTimer.current);
+      completionTimer.current = null;
+      endedRevision.current = -1;
       clearInterval(timer);
       unsubscribe();
       refreshRef.current = null;
@@ -143,6 +149,18 @@ export function useRoomQueue({
         if (stop.signal.aborted) return false;
         version.current++;
         apply(result);
+        if (
+          name === "advance_room_queue" &&
+          args.p_finished &&
+          result.applied &&
+          result.state.status === "paused" &&
+          result.state.source !== null &&
+          result.items.length === 0
+        ) {
+          setError(
+            "ฐานข้อมูลยังเก็บเพลงที่จบไว้ ผู้ดูแลต้องติดตั้ง SQL 008 หลัง SQL 007 เพื่อให้ห้องกลับเป็นว่าง",
+          );
+        }
         setNotice(
           result.applied
             ? name === "advance_room_queue" &&
@@ -188,13 +206,30 @@ export function useRoomQueue({
       !host ||
       !connected ||
       playback?.status !== "playing" ||
+      playback.source?.provider !== "youtube" ||
       endedRevision.current === playback.rev ||
       mutation.current
     )
       return;
+    if (completionAttempts.current.rev !== playback.rev)
+      completionAttempts.current = { rev: playback.rev, count: 0 };
+    if (completionAttempts.current.count >= 3) return;
+    completionAttempts.current.count++;
     endedRevision.current = playback.rev;
-    void Promise.resolve().then(() => next(true));
-  }, [busy, connected, ended, host, next, playback]);
+    const rev = playback.rev;
+    const stop = lifecycle.current;
+    void Promise.resolve().then(async () => {
+      const ok = await next(true);
+      if (ok || stop?.signal.aborted || completionAttempts.current.count >= 3)
+        return;
+      completionTimer.current = setTimeout(() => {
+        completionTimer.current = null;
+        if (stop?.signal.aborted || endedRevision.current !== rev) return;
+        endedRevision.current = -1;
+        setCompletionRetry((value) => value + 1);
+      }, completionAttempts.current.count * 1500);
+    });
+  }, [busy, completionRetry, connected, ended, host, next, playback]);
   async function enqueue(url: string, title = "") {
     try {
       const selected = queueSelection(url, title);

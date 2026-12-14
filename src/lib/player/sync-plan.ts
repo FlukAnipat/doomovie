@@ -39,6 +39,17 @@ export function planSync(
     Number.isFinite(player.duration) &&
     player.duration > 0 &&
     target >= player.duration;
+  // YouTube completion belongs to its actual ENDED event, not the room clock.
+  // Pausing/seeking to duration here can suppress that event and strand the queue.
+  if (
+    state.source?.provider === "youtube" &&
+    state.status === "playing" &&
+    atEnd
+  ) {
+    if (!player.playing && !player.ended && player.position < player.duration!)
+      operations.push({ type: "play" });
+    return { operations, drift, blocked: false };
+  }
   const playing = state.status === "playing" && !atEnd;
   if (!playing && player.playing) {
     if (capabilities.pause) operations.push({ type: "pause" });

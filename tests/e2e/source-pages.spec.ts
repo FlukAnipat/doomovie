@@ -432,6 +432,149 @@ test("FIFO queue advances once on real player end and empties the room after its
   });
 });
 
+test("natural YouTube completion survives the room clock reaching duration and retries a failed final transaction", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (
+      window as unknown as { __youtubeNaturalEndMs: number }
+    ).__youtubeNaturalEndMs = 2800;
+  });
+  const { room, counts } = await fixture(page, false, false);
+  let completions = 0;
+  await page.route("**/rest/v1/rpc/advance_room_queue", async (route) => {
+    if (route.request().postDataJSON().p_finished) {
+      completions++;
+      if (completions === 1)
+        return route.fulfill({ status: 503, json: { code: "503" } });
+    }
+    return route.fallback();
+  });
+  const source = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await source
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await source.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  // No finish() injection: the provider double only emits ENDED if it is allowed
+  // to keep playing past the projected room end. A premature pause cancels it.
+  await expect.poll(() => room.state.source, { timeout: 12000 }).toBeNull();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(
+    queue.getByRole("button", { name: "นำเพลงปัจจุบันออก" }),
+  ).toHaveCount(0);
+  expect(completions).toBe(2);
+  expect(room.state.position).toBe(0);
+  expect(room.state.status).toBe("paused");
+  expect(counts.writes).toBe(2);
+});
+
+test("pause/start, transient snapshot read failure and reload keep one stable player without false socket reconnection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const { counts } = await fixture(page, false, false);
+  const frame = await page.locator("iframe").elementHandle();
+  let failedRead = false;
+  await page.route("**/rest/v1/rooms?**", async (route) => {
+    if (!failedRead) {
+      failedRead = true;
+      return route.fulfill({ status: 503, json: { code: "503" } });
+    }
+    return route.fallback();
+  });
+  const statuses: string[] = [];
+  await page.exposeFunction("recordConnection", (text: string) =>
+    statuses.push(text),
+  );
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const text =
+        document.querySelector("header [role=status]")?.textContent ?? "";
+      void (
+        window as unknown as {
+          recordConnection: (text: string) => Promise<void>;
+        }
+      ).recordConnection(text);
+    });
+    observer.observe(document.querySelector("header")!, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // Shared transport commands intentionally enforce a 500ms write limit.
+    await page.waitForTimeout(550);
+    await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+    await expect(page.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await page.waitForTimeout(550);
+    await page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }).click();
+    await expect(page.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "paused",
+    );
+  }
+  expect(
+    await frame!.evaluate(
+      (element) => element === document.querySelector("iframe"),
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __youtubePlayers: unknown[] }).__youtubePlayers
+          .length,
+    ),
+  ).toBe(1);
+  expect(statuses.every((status) => status.includes("เชื่อมต่อแล้ว"))).toBe(true);
+  expect(counts.scripts).toBe(1);
+  await page.reload();
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
+  await expect(page.locator("iframe")).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __youtubePlayers: unknown[] }).__youtubePlayers
+          .length,
+    ),
+  ).toBe(1);
+  await expect(
+    page.getByText("การเชื่อมต่อขัดข้อง กำลังลองใหม่", { exact: true }),
+  ).toHaveCount(0);
+  const writesBeforeLocalReconnect = counts.writes;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page
+      .getByRole("button", { name: "หยุดเชื่อมต่อ YouTube", exact: true })
+      .click();
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await expect(
+      page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "เชื่อมต่อ YouTube อีกครั้ง", exact: true })
+      .click();
+    await expect(page.locator("iframe")).toHaveCount(1);
+    await expect(page.locator("iframe")).toHaveAttribute(
+      "data-state",
+      "playing",
+    );
+    await expect(
+      page.getByText("การเชื่อมต่อขัดข้อง กำลังลองใหม่", { exact: true }),
+    ).toHaveCount(0);
+  }
+  expect(counts.writes).toBe(writesBeforeLocalReconnect);
+});
+
 test("missing queue SQL fails visibly without replacing playback or inventing a local queue", async ({
   page,
 }) => {
