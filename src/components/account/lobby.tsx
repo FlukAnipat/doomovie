@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Plus, Users, ArrowRight } from "lucide-react";
 import { ProfileButton } from "./profile-button";
@@ -13,6 +13,7 @@ import { AccountGate } from "./account-gate";
 import { ensureSession } from "@/lib/supabase/browser";
 import { roomCodeSchema } from "@/lib/room/contracts";
 import { saveNickname } from "@/lib/room/nickname";
+import { resolveLoginDestination } from "@/lib/account/login-destination";
 import styles from "./account.module.css";
 
 function LobbyContent({ user }: { user: User }) {
@@ -148,5 +149,21 @@ function LobbyContent({ user }: { user: User }) {
   );
 }
 export function Lobby() {
-  return <AccountGate>{(user) => <LobbyContent user={user} />}</AccountGate>;
+  return <AccountGate>{(user) => <LobbyDestination key={user.id} user={user} />}</AccountGate>;
+}
+
+function LobbyDestination({ user }: { user: User }) {
+  const router = useRouter();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void resolveLoginDestination("/lobby").then((destination) => {
+      if (!active) return;
+      if (destination === "/admin") router.replace("/admin");
+      else setReady(true);
+    });
+    return () => { active = false; };
+  }, [router]);
+  if (ready) return <LobbyContent user={user} />;
+  return <div className="page-container"><header className="site-header"><Brand href="/lobby" /></header><main className={styles.loading} role="status">กำลังเตรียมหน้าของคุณ…</main></div>;
 }

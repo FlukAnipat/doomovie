@@ -62,6 +62,9 @@ even with an incoming room return URL. Members keep the original safe room/lobby
 destination. Profile lookup is bounded to eight seconds and setup/network errors
 fall back without blocking ordinary login; every admin action still checks its
 own database permissions. Creating the username alone does not grant this role.
+The lobby also checks before mounting its room controls, so a persisted admin
+session or direct `/lobby` navigation returns to `/admin` without briefly
+showing room-creation cards.
 
 The rightmost profile button appears in the lobby and persistent room header.
 It opens an accessible dropdown first (outside click/Escape close, arrow-key
