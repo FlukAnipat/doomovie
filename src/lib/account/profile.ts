@@ -2,11 +2,17 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
+// Accept the old normal-user label during rollout, normalize it to `user`.
+// Only the protected database `admin` value grants administrative access.
+export const accountRoleSchema = z.preprocess(
+  (value) => (value === "member" ? "user" : value),
+  z.enum(["admin", "user"]),
+);
 export const profileSchema = z.object({
   username: z.string(),
   displayName: z.string().min(1).max(40),
   avatarPath: z.string().nullable(),
-  role: z.enum(["admin", "member"]),
+  role: accountRoleSchema,
   avatarUpload: z.boolean(),
   announcement: z.string().max(200),
 });

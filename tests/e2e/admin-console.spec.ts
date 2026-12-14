@@ -1,0 +1,196 @@
+import { expect, test } from "@playwright/test";
+import { mockAccountSession } from "./helpers/account";
+
+const self = "00000000-0000-4000-8000-000000000001";
+const target = "00000000-0000-4000-8000-000000000002";
+async function consoleFixture(page: import("@playwright/test").Page) {
+  let settings = {
+    revision: 0,
+    avatarUpload: true,
+    announcement: "",
+    youtubeSearch: true,
+    movieSearch: true,
+  };
+  await page.route("**/rest/v1/rpc/my_profile", (route) =>
+    route.fulfill({
+      json: {
+        username: "admin",
+        displayName: "Personal display name",
+        avatarPath: null,
+        role: "admin",
+        avatarUpload: true,
+        announcement: "",
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+    route.fulfill({ json: settings }),
+  );
+  await page.route("**/rest/v1/rpc/admin_overview", (route) =>
+    route.fulfill({
+      json: {
+        accounts: 35,
+        rooms: 12,
+        online: 2,
+        admins: 1,
+        updatedAt: new Date().toISOString(),
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/save_app_management", (route) => {
+    const input = route.request().postDataJSON();
+    expect(input.p_revision).toBe(settings.revision);
+    settings = {
+      revision: settings.revision + 1,
+      avatarUpload: input.p_avatar_upload,
+      announcement: input.p_announcement,
+      youtubeSearch: input.p_youtube_search,
+      movieSearch: input.p_movie_search,
+    };
+    return route.fulfill({ json: settings });
+  });
+  await mockAccountSession(page, self, "admin", false, "/admin");
+}
+
+test("dedicated console has real overview, no personal-name editor, responsive sections and feature settings", async ({
+  page,
+}) => {
+  await consoleFixture(page);
+  await expect(
+    page.getByRole("heading", { name: "จัดการแอป", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("35", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Personal display name", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("ชื่อแสดงผล", { exact: true })).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "เมนูจัดการเว็บ" });
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`admin-overview-${width}.png`),
+      fullPage: true,
+    });
+  }
+  await nav.getByRole("button", { name: "ตั้งค่าเว็บ", exact: true }).click();
+  await page
+    .getByLabel("ประกาศถึงสมาชิก", { exact: true })
+    .fill("ยินดีต้อนรับสมาชิกทุกคน");
+  await page.getByRole("button", { name: "บันทึกการตั้งค่า", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "บันทึกแล้ว",
+  );
+  await nav.getByRole("button", { name: "ฟังก์ชัน", exact: true }).click();
+  await page
+    .getByRole("checkbox", { name: "ค้นหาเพลงผ่าน YouTube", exact: true })
+    .uncheck();
+  await page
+    .getByRole("checkbox", { name: "ข้อมูลภาพยนตร์", exact: true })
+    .uncheck();
+  await page.getByRole("button", { name: "บันทึกการตั้งค่า", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "ค้นหาเพลงผ่าน YouTube", exact: true }),
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole("checkbox", { name: "ข้อมูลภาพยนตร์", exact: true }),
+  ).not.toBeChecked();
+  await expect(page.getByRole("main")).not.toContainText(
+    /SQL|user_metadata|RPC|SUPABASE_SECRET_KEY/,
+  );
+  await page.screenshot({
+    path: test.info().outputPath("admin-features-320.png"),
+    fullPage: true,
+  });
+});
+
+test("console searches members and confirms role changes without editing its own privilege or exposing private data", async ({
+  page,
+}) => {
+  let targetRole = "user";
+  let writes = 0;
+  await page.route("**/rest/v1/rpc/admin_accounts", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: self,
+            username: "admin",
+            role: "admin",
+            createdAt: new Date().toISOString(),
+            rooms: 0,
+          },
+          {
+            id: target,
+            username: "member_one",
+            role: targetRole,
+            createdAt: new Date().toISOString(),
+            rooms: 2,
+          },
+        ],
+        total: 2,
+        page: 1,
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_set_account_role", (route) => {
+    writes++;
+    expect(route.request().postDataJSON()).toEqual({
+      p_user_id: target,
+      p_expected_role: "user",
+      p_role: "admin",
+    });
+    targetRole = "admin";
+    return route.fulfill({ json: true });
+  });
+  await page.route("**/rest/v1/rpc/admin_rooms", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: target,
+            code: "ABCDEFG2",
+            title: "ห้องของสมาชิก",
+            owner: "member_one",
+            members: 2,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        total: 1,
+        page: 1,
+      },
+    }),
+  );
+  await consoleFixture(page);
+  const nav = page.getByRole("navigation", { name: "เมนูจัดการเว็บ" });
+  await nav.getByRole("button", { name: "สมาชิก", exact: true }).click();
+  const memberRow = page
+    .getByRole("listitem")
+    .filter({ hasText: "@member_one" });
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: "@admin" })
+      .getByRole("button", { name: "เปลี่ยนสิทธิ์" }),
+  ).toBeDisabled();
+  await memberRow.getByRole("button", { name: "เปลี่ยนสิทธิ์" }).click();
+  await page.getByLabel("สิทธิ์บัญชี", { exact: true }).selectOption("admin");
+  await page.getByRole("button", { name: "ยืนยันเปลี่ยนสิทธิ์" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(memberRow).toContainText("ผู้ดูแล");
+  expect(writes).toBe(1);
+  await nav.getByRole("button", { name: "ห้อง", exact: true }).click();
+  await expect(page.getByRole("region", { name: "รายการห้อง" })).toContainText(
+    "ห้องของสมาชิก",
+  );
+  await expect(page.getByRole("region", { name: "รายการห้อง" })).toContainText(
+    "2/5 คน",
+  );
+  await expect(page.getByRole("main")).not.toContainText(
+    /email|password|private|00000000-0000/i,
+  );
+});

@@ -60,6 +60,8 @@ export async function GET(request: Request) {
         return fail("ข้อมูลหนังยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง", 503);
       return fail("ตรวจสิทธิ์ข้อมูลหนังไม่สำเร็จ", 503);
     }
+    if (gate.data === "disabled")
+      return fail("ผู้ดูแลปิดข้อมูลหนังชั่วคราว กรุณาลองใหม่ภายหลัง", 503);
     if (gate.data === "rate")
       return fail("เรียกข้อมูลหนังบ่อยเกินไป กรุณารอหนึ่งนาที", 429);
     if (gate.data === "budget") return fail("โควตาข้อมูลหนังของแอปวันนี้เต็มแล้ว", 429);

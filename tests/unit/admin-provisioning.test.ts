@@ -50,7 +50,9 @@ describe("operator-only username admin provisioning", () => {
       );
       expect(creations).toBe(1);
       expect(output.stdout).toContain("Administrator access is pending");
-      expect(output.stdout).toContain("private.app_admins");
+      expect(output.stdout).toContain(
+        "update public.account_profiles set role = 'admin'",
+      );
       expect(output.stdout + output.stderr).not.toContain(password);
       expect(output.stdout + output.stderr).not.toContain(
         "accounts.doomovie.invalid",

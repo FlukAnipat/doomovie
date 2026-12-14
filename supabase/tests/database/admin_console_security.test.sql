@@ -1,0 +1,35 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(18);
+insert into auth.users(id,role,aud,is_anonymous,raw_user_meta_data) values
+('e0000000-0000-4000-8000-000000000001','authenticated','authenticated',false,'{"username":"console_admin"}'),
+('e0000000-0000-4000-8000-000000000002','authenticated','authenticated',false,'{"username":"console_user"}');
+update public.account_profiles set role='admin' where username='console_admin';
+create temporary table pg_temp.console_room(id uuid);
+grant select,insert on pg_temp.console_room to authenticated;
+select ok(not has_function_privilege('anon','public.admin_overview()','EXECUTE'),'anonymous API cannot read overview');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"e0000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select throws_ok($q$select public.admin_overview()$q$,'42501',null,'user denied overview');
+select throws_ok($q$select public.admin_accounts('',1)$q$,'42501',null,'user denied member list');
+select throws_ok($q$select public.admin_rooms('',1)$q$,'42501',null,'user denied room list');
+select throws_ok($q$select public.admin_set_account_role(auth.uid(),'user','admin')$q$,'42501',null,'user cannot promote self through console');
+set local request.jwt.claims='{"sub":"e0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+insert into pg_temp.console_room select id from public.create_room('CNS7K2','console owner');
+select ok((public.admin_overview()->>'accounts')::bigint>=2,'admin receives real totals');
+select is(public.admin_accounts('console_',1)->>'total','2','member search is bounded and useful');
+select ok(not (public.admin_accounts('console_',1)#>'{items,0}' ? 'email'),'emails are not exposed');
+select ok(not (public.admin_rooms('CNS7K2',1)#>'{items,0}' ? 'state'),'room playback data is not exposed');
+select throws_ok($q$select public.admin_set_account_role(auth.uid(),'admin','user')$q$,'22023',null,'self-demotion is blocked');
+select ok(public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','user','admin'),'admin can grant another account');
+select throws_ok($q$select public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','user','admin')$q$,'40001',null,'stale role change denied');
+select ok(public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','admin','user'),'admin can revoke another account');
+select is(public.save_app_management(0,true,'notice',false,false)->>'youtubeSearch','false','search switches persist');
+select is(public.allow_youtube_room_search((select id from pg_temp.console_room)),'disabled','YouTube switch enforced by server');
+select is(public.allow_omdb_room_search((select id from pg_temp.console_room)),'disabled','movie switch enforced by server');
+set local request.jwt.claims='{"sub":"e0000000-0000-4000-8000-000000000002","role":"authenticated"}';
+select throws_ok($q$select public.admin_settings()$q$,'42501',null,'revoked account loses settings access immediately');
+select throws_ok($q$select public.allow_omdb_room_search((select id from pg_temp.console_room))$q$,'42501',null,'disabled feature still enforces room membership');
+select * from finish();
+rollback;

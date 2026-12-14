@@ -66,7 +66,7 @@ async function main() {
     [
       `Account created: ${username}`,
       "Administrator access is pending. The trusted project owner must apply this grant:",
-      `insert into private.app_admins(user_id) values ('${id}') on conflict (user_id) do nothing;`,
+      `update public.account_profiles set role = 'admin' where id = '${id}';`,
       "No password or internal email is printed. No existing user was modified.",
       "",
     ].join("\n"),

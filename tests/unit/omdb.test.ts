@@ -137,6 +137,13 @@ describe("OMDb metadata-only server boundary", () => {
     expect(await migration.text()).toContain("ข้อมูลหนังยังไม่พร้อมให้บริการ");
     expect(mock.fetch).not.toHaveBeenCalled();
   });
+  it("does not contact OMDb when movie discovery is disabled", async () => {
+    mock.rpc.mockResolvedValue({ data: "disabled", error: null });
+    const response = await GET(request());
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain("ปิดข้อมูลหนังชั่วคราว");
+    expect(mock.fetch).not.toHaveBeenCalled();
+  });
   it("loads full detail by ID and allows absent rating sources and missing fields", async () => {
     mock.fetch.mockResolvedValue(
       Response.json({

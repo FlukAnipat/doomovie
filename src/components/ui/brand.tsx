@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 
-export function Brand({ href = "/" }: { href?: "/" | "/lobby" }) {
+export function Brand({ href = "/" }: { href?: "/" | "/lobby" | "/admin" }) {
   return (
     <Link href={href} className="brand" aria-label="doomovie กลับหน้าแรก">
       <span className="brand-mark">

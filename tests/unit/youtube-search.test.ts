@@ -236,6 +236,13 @@ describe("official YouTube Data API search boundary", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
+  it("does not contact YouTube when an administrator disables search", async () => {
+    mocks.rpc.mockResolvedValue({ data: "disabled", error: null });
+    const response = await GET(request());
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain("ปิดการค้นหาชั่วคราว");
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
   it.each([
     ["42501", 403],
     ["PGRST202", 503],

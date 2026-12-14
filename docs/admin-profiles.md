@@ -1,16 +1,21 @@
-# Admin and profile foundation (SQL 010)
+# Admin and profile management (SQL 010 / 013 / 014)
 
 Existing projects: review and apply `supabase/migrations/20261214001000_admin_profiles.sql`
 **after 009** using the trusted SQL Editor. Never rerun `supabase/setup.sql` on
 an existing project. No migration is applied to hosted Supabase by the app.
+After existing migrations through 012, apply
+`supabase/migrations/20261214001300_account_roles.sql`, then
+`supabase/migrations/20261214001400_admin_console.sql`.
+Migration 013 adds an `admin` / `user` role column to `public.account_profiles`.
+Migration 014 enables the full console, member management and search switches.
 
 Grant the first administrator only from trusted SQL, using the account UUID
 from Supabase Authentication (no password or key is needed):
 
 ```sql
-insert into private.app_admins(user_id) values ('ACCOUNT-UUID-HERE');
+update public.account_profiles set role = 'admin' where id = 'ACCOUNT-UUID-HERE';
 -- Revoke immediately, including already logged-in sessions:
-delete from private.app_admins where user_id = 'ACCOUNT-UUID-HERE';
+update public.account_profiles set role = 'user' where id = 'ACCOUNT-UUID-HERE';
 ```
 
 ### Username-only operator-created account
@@ -40,16 +45,21 @@ For the specifically intended `admin` username, the trusted project owner can
 grant it without copying an account UUID:
 
 ```sql
-insert into private.app_admins(user_id)
-select id from public.account_profiles where username = 'admin'
-on conflict (user_id) do nothing;
+update public.account_profiles
+set role = 'admin'
+where username = 'admin';
 ```
 
 Review that this is the account you intend to authorize; this is a manual
 operator action, never part of app startup, registration or a public endpoint.
 
 The role is never taken from editable user metadata, local storage or a posted
-profile field. Every settings read/write checks the private database role table.
+profile field. Every settings read/write checks `account_profiles.role`.
+New accounts always default to `user`. Existing grants from the old
+`private.app_admins` table are copied during 013; that table is retained as an
+archive and is no longer an authorization source. Do not use the old INSERT
+grant command after 013. The role column is also protected by a trigger even if
+direct profile-edit privileges are broadened later.
 The `/admin` shell has no sensitive data; non-admins cannot retrieve its settings
 or execute its writes even when calling RPCs directly. Version checks prevent
 concurrent administrators overwriting newer settings.
@@ -90,7 +100,8 @@ no duplicate room-selection menu item remains.
 Opening the menu or profile editor does not navigate or unmount room playback/chat. Display names do not
 change login usernames or the existing room nickname. Avatar uploads can be
 locked in Admin; storage RLS enforces the lock, not just a disabled input.
-Announcements currently appear inside profiles, not globally over the player.
+Announcements appear on the account lobby and inside profiles after reopening;
+they are never placed over a video.
 
 Avatars are private and owner-readable only in this increment. The browser
 decodes JPEG/PNG/WebP up to 5 MB, center-crops/re-encodes to 256px WebP, removing
@@ -105,8 +116,8 @@ unavailable. No fake balances or client-issued admin privileges are introduced.
 Further server-authoritative reward accounting is a separate increment.
 
 Security regression SQL: `supabase/tests/database/admin_profiles_security.test.sql`.
-If `/admin` returns permission denied, the logged-in account has no active row
-in `private.app_admins`; installing migration 010 does **not** promote any user.
+If `/admin` returns permission denied, the logged-in account's profile role is
+not `admin`; creating the username `admin` never promotes a user.
 The denied page uses a plain-language message asking the user to contact an
 administrator. Grant SQL, account UUIDs and migration instructions are not
 displayed in the app; the trusted project owner uses this document instead.
@@ -126,3 +137,22 @@ in the header/editor; long names truncate without horizontal overflow. Profile/A
 were reviewed on desktop and mobile. This does not execute hosted RLS/SQL.
 Login regressions cover direct admin landing, existing-session restoration,
 admin-over-invite landing and a member named `admin` retaining ordinary access.
+
+## Dedicated console
+
+The console uses a fixed **ผู้ดูแล** badge, not a personal display-name editor.
+Overview counts are read from the server; unavailable counts show `—`, never
+invented zeros. Accounts can be searched/paged and their admin/user role changed
+after confirmation. Each mutation rechecks the actor after a serialized lock,
+rejects stale expected roles, disallows self-demotion and records a private
+90-day role-change audit. Passwords, emails, private chat and room playback
+sources are not returned. Room browsing is metadata-only; existing owner-only
+room edit/deletion permissions are unchanged.
+
+Avatar uploads, YouTube search and movie discovery have dedicated switches.
+Search switches are checked in the same authenticated room-access RPCs as their
+existing quotas; disabled requests do not contact providers or consume quota.
+Pasted YouTube playback and an already-playing source are not stopped.
+The new client retains basic announcement/avatar settings when 014 is absent;
+advanced lists/counts/switches remain safely unavailable until installed.
+Reward/shop configuration will be added only with a real rewards backend.

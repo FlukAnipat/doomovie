@@ -62,6 +62,8 @@ export async function GET(request: Request) {
         return fail("การค้นหายังไม่พร้อม ใช้วางลิงก์ YouTube ได้ตามปกติ", 503);
       return fail("ตรวจสิทธิ์ค้นหาไม่สำเร็จ กรุณาลองใหม่", 503);
     }
+    if (gate.data === "disabled")
+      return fail("ผู้ดูแลปิดการค้นหาชั่วคราว คุณยังวางลิงก์ YouTube ได้ตามปกติ", 503);
     if (gate.data === "rate") return fail("ค้นหาบ่อยเกินไป กรุณารอสักครู่", 429, 60);
     if (gate.data === "budget")
       return fail("งบค้นหาของแอปวันนี้เต็มแล้ว · ใช้วางลิงก์ YouTube แทนได้", 429, 3600);

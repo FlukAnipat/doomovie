@@ -16,6 +16,28 @@
   align-items: center;
   gap: 8px;
 }
+.appAnnouncement {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid #38536b;
+  border-radius: 12px;
+  color: #d1e4f5;
+  background: #182b3e;
+  text-align: left;
+  font-size: 13px;
+}
+.appAnnouncement svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #9bcced;
+}
+.appAnnouncement p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .ownedRooms {
   margin-top: 36px;
   padding-top: 24px;

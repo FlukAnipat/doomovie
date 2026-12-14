@@ -3,6 +3,7 @@ import { accountNext } from "@/lib/account/contracts";
 import { getBrowserClient } from "@/lib/supabase/browser";
 vi.mock("@/lib/supabase/browser", () => ({ getBrowserClient: vi.fn() }));
 import {
+  accountRoleSchema,
   displayNameSchema,
   profileSchema,
   settingsSchema,
@@ -11,6 +12,20 @@ import {
 } from "@/lib/account/profile";
 
 describe("profile contracts", () => {
+  it("supports only database admin/user roles and normalizes legacy members without promotion", () => {
+    expect(accountRoleSchema.parse("admin")).toBe("admin");
+    expect(accountRoleSchema.parse("user")).toBe("user");
+    expect(accountRoleSchema.parse("member")).toBe("user");
+    for (const role of [
+      "owner",
+      "superadmin",
+      "Admin",
+      "",
+      null,
+      { role: "admin" },
+    ])
+      expect(accountRoleSchema.safeParse(role).success).toBe(false);
+  });
   it("reports absent admin privileges without granting or retrying writes", async () => {
     const rpc = vi.fn().mockResolvedValue({
       error: { code: "42501", message: "private provider detail" },

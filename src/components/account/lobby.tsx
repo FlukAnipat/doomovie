@@ -7,6 +7,7 @@ import { Plus, Users, ArrowRight } from "lucide-react";
 import { ProfileButton } from "./profile-button";
 import { RoomCreationStat } from "./room-creation-stat";
 import { OwnedRooms } from "./owned-rooms";
+import { AppAnnouncement } from "./app-announcement";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { AccountGate } from "./account-gate";
@@ -73,6 +74,7 @@ function LobbyContent({ user }: { user: User }) {
           คืนนี้ดูด้วยกัน<span className="accent">ไหม?</span>
         </h1>
         <p className="muted">สร้างพื้นที่ของกลุ่มคุณ หรือใส่รหัสห้องจากเพื่อน · สูงสุด 5 คน</p>
+        <AppAnnouncement />
         <RoomCreationStat userId={user.id} />
         <div className={styles.lobbyGrid}>
           <section className={styles.card}>

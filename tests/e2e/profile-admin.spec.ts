@@ -68,7 +68,9 @@ test("profile dropdown uses accessible navigation, locks unreleased features and
   await trigger.click();
   await page.getByRole("menuitem", { name: "จัดการแอป", exact: true }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "จัดการแอป", exact: true }),
+  ).toBeVisible();
 });
 
 test("profile upload re-encodes an image and only writes its own private avatar path", async ({
@@ -293,8 +295,12 @@ test("admin settings save and stale revisions hide controls until reloaded", asy
     return route.fulfill({ json: settings });
   });
   await page.goto("/admin");
+  await page
+    .getByRole("navigation", { name: "เมนูจัดการเว็บ" })
+    .getByRole("button", { name: "ตั้งค่าเว็บ", exact: true })
+    .click();
   await page.getByRole("checkbox").uncheck();
-  await page.getByLabel("ประกาศในโปรไฟล์").fill("ประกาศใหม่");
+  await page.getByLabel("ประกาศถึงสมาชิก", { exact: true }).fill("ประกาศใหม่");
   await page.getByRole("button", { name: "บันทึกการตั้งค่า" }).click();
   await expect(page.locator("main").getByRole("alert")).toContainText(
     "บันทึกแล้ว",
