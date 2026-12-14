@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react";
 import { Brand } from "@/components/ui/brand";
+import { ProfileButton } from "@/components/account/profile-button";
 import { Button } from "@/components/ui/button";
 import { NicknameDialog } from "./nickname-dialog";
 import { ensureSession, getBrowserClient } from "@/lib/supabase/browser";
@@ -193,6 +194,7 @@ export function LiveRoom({
             <ArrowLeft size={16} aria-hidden="true" />
             <span className={styles.backLabel}>หน้าแรก</span>
           </Link>
+          <ProfileButton />
         </div>
       </header>
       <main id="main-content" className={styles.main} aria-busy={busy}>

@@ -1,0 +1,166 @@
+import { expect, test } from "@playwright/test";
+import { mockAccountSession } from "./helpers/account";
+
+test("profile upload re-encodes an image and only writes its own private avatar path", async ({
+  page,
+}) => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  await mockAccountSession(page, id, "member_one");
+  let path: string | null = null;
+  let uploads = 0;
+  const value = () => ({
+    username: "member_one",
+    displayName: "Member",
+    avatarPath: path,
+    role: "member",
+    avatarUpload: true,
+    announcement: "",
+  });
+  await page.route("**/rest/v1/rpc/my_profile", (route) =>
+    route.fulfill({ json: value() }),
+  );
+  await page.route("**/rest/v1/rpc/save_my_profile", (route) => {
+    expect(route.request().postDataJSON().p_avatar_path).toBe(
+      `${id}/avatar.webp`,
+    );
+    path = `${id}/avatar.webp`;
+    return route.fulfill({ json: value() });
+  });
+  await page.route(
+    `**/storage/v1/object/avatars/${id}/avatar.webp`,
+    (route) => {
+      uploads++;
+      expect(route.request().headers()["x-upsert"]).toBe("true");
+      expect(route.request().postDataBuffer()!.toString("latin1")).toContain(
+        "RIFF",
+      );
+      return route.fulfill({ json: { Key: `avatars/${id}/avatar.webp` } });
+    },
+  );
+  await page.route(
+    `**/storage/v1/object/sign/avatars/${id}/avatar.webp`,
+    (route) =>
+      route.fulfill({
+        json: {
+          signedURL: `/object/sign/avatars/${id}/avatar.webp?token=local-double`,
+        },
+      }),
+  );
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    canvas.getContext("2d")!.fillRect(0, 0, 8, 8);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  await page.route("**/storage/v1/object/sign/**?token=local-double", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(png, "base64"),
+    }),
+  );
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await page.getByLabel("รูปโปรไฟล์", { exact: true }).setInputFiles({
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  await page.getByRole("button", { name: "บันทึกโปรไฟล์", exact: true }).click();
+  await expect(page.getByText("บันทึกโปรไฟล์แล้ว", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "รูปโปรไฟล์", exact: true }),
+  ).toBeVisible();
+  expect(uploads).toBe(1);
+});
+
+test("profile saves display name, locked upload stays disabled and member admin route fails closed", async ({
+  page,
+}) => {
+  await mockAccountSession(
+    page,
+    "00000000-0000-4000-8000-000000000001",
+    "member_one",
+  );
+  let profile = {
+    username: "member_one",
+    displayName: "Member",
+    avatarPath: null,
+    role: "member",
+    avatarUpload: false,
+    announcement: "ยินดีต้อนรับ",
+  };
+  await page.route("**/rest/v1/rpc/my_profile", (route) =>
+    route.fulfill({ json: profile }),
+  );
+  await page.route("**/rest/v1/rpc/save_my_profile", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      p_display_name: "ชื่อใหม่",
+      p_avatar_path: null,
+    });
+    profile = { ...profile, displayName: "ชื่อใหม่" };
+    return route.fulfill({ json: profile });
+  });
+  await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+    route.fulfill({ status: 403, json: { code: "42501" } }),
+  );
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("รูปโปรไฟล์", { exact: true })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "ตั้งค่าผู้ดูแลระบบ" })).toHaveCount(0);
+  await page.getByLabel("ชื่อแสดงผล", { exact: true }).fill("ชื่อใหม่");
+  await page.getByRole("button", { name: "บันทึกโปรไฟล์", exact: true }).click();
+  await expect(page.getByText("บันทึกโปรไฟล์แล้ว", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("profile.png"),
+    fullPage: true,
+  });
+  await page.goto("/admin");
+  await expect(page.locator("main").getByRole("alert")).toContainText("ไม่มีสิทธิ์");
+  await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toHaveCount(
+    0,
+  );
+});
+
+test("admin settings save and stale revisions hide controls until reloaded", async ({
+  page,
+}) => {
+  await mockAccountSession(
+    page,
+    "00000000-0000-4000-8000-000000000001",
+    "admin_one",
+  );
+  let settings = { revision: 0, avatarUpload: true, announcement: "" };
+  let writes = 0;
+  await page.route("**/rest/v1/rpc/admin_settings", (route) =>
+    route.fulfill({ json: settings }),
+  );
+  await page.route("**/rest/v1/rpc/save_admin_settings", (route) => {
+    writes++;
+    if (writes > 1)
+      return route.fulfill({ status: 409, json: { code: "40001" } });
+    expect(route.request().postDataJSON()).toEqual({
+      p_revision: 0,
+      p_avatar_upload: false,
+      p_announcement: "ประกาศใหม่",
+    });
+    settings = { revision: 1, avatarUpload: false, announcement: "ประกาศใหม่" };
+    return route.fulfill({ json: settings });
+  });
+  await page.goto("/admin");
+  await page.getByRole("checkbox").uncheck();
+  await page.getByLabel("ประกาศในโปรไฟล์").fill("ประกาศใหม่");
+  await page.getByRole("button", { name: "บันทึกการตั้งค่า" }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "บันทึกแล้ว",
+  );
+  await page.screenshot({
+    path: test.info().outputPath("admin.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "บันทึกการตั้งค่า" }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "โหลดใหม่",
+  );
+  await expect(page.getByRole("button", { name: "บันทึกการตั้งค่า" })).toHaveCount(
+    0,
+  );
+});

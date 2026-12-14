@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Plus, Users, LogOut, ArrowRight } from "lucide-react";
+import { ProfileButton } from "./profile-button";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { AccountGate } from "./account-gate";
@@ -78,6 +79,7 @@ function LobbyContent({ user }: { user: User }) {
           <LogOut size={16} aria-hidden="true" />
           ออกจากระบบ
         </Button>
+        <ProfileButton />
       </header>
       <main id="main-content" className={styles.lobby}>
         <span className="eyebrow">ยินดีต้อนรับ {nickname}</span>

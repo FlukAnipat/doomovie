@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+import { accountNext } from "@/lib/account/contracts";
+vi.mock("@/lib/supabase/browser", () => ({ getBrowserClient: vi.fn() }));
+import {
+  displayNameSchema,
+  profileSchema,
+  settingsSchema,
+  prepareAvatar,
+} from "@/lib/account/profile";
+
+describe("profile contracts", () => {
+  it("allows only bounded plain display names", () => {
+    expect(displayNameSchema.parse("  ฟังด้วยกัน  ")).toBe("ฟังด้วยกัน");
+    for (const value of ["", " ", "x".repeat(41), "hello\nworld", "\u0000"]) {
+      expect(displayNameSchema.safeParse(value).success).toBe(false);
+    }
+  });
+  it("requires explicit verified roles and lock flags", () => {
+    const profile = {
+      username: "member",
+      displayName: "Member",
+      avatarPath: null,
+      role: "member",
+      avatarUpload: false,
+      announcement: "",
+    };
+    expect(profileSchema.parse(profile).avatarUpload).toBe(false);
+    expect(
+      profileSchema.safeParse({ ...profile, role: "superadmin" }).success,
+    ).toBe(false);
+    expect(
+      settingsSchema.safeParse({
+        revision: -1,
+        avatarUpload: true,
+        announcement: "",
+      }).success,
+    ).toBe(false);
+  });
+  it("retains only the exact admin redirect", () => {
+    expect(accountNext("/admin")).toBe("/admin");
+    expect(accountNext("//attacker.test/admin")).toBe("/lobby");
+    expect(accountNext("/admin?next=https://attacker.test")).toBe("/lobby");
+  });
+  it("rejects SVG and oversized inputs before image decoding", async () => {
+    await expect(
+      prepareAvatar(new File(["<svg/>"], "a.svg", { type: "image/svg+xml" })),
+    ).rejects.toThrow("JPEG");
+    await expect(
+      prepareAvatar(
+        new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.png", {
+          type: "image/png",
+        }),
+      ),
+    ).rejects.toThrow("5 MB");
+  });
+});
