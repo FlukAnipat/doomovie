@@ -1,0 +1,31 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(13);
+insert into auth.users(id,role,aud,is_anonymous,raw_user_meta_data) values
+('b1600000-0000-4000-8000-000000000001','authenticated','authenticated',false,'{"username":"source_admin"}'),
+('b1600000-0000-4000-8000-000000000002','authenticated','authenticated',false,'{"username":"source_user"}');
+update public.account_profiles set role='admin' where username='source_admin';
+create temporary table pg_temp.source_room(id uuid);
+grant select,insert on pg_temp.source_room to authenticated;
+set local role authenticated;
+set local request.jwt.claims='{"sub":"b1600000-0000-4000-8000-000000000002","role":"authenticated"}';
+insert into pg_temp.source_room select id from public.create_room('SRCK27','source user');
+select throws_ok($q$select public.admin_source_access()$q$,'42501',null,'members cannot read source administration');
+select throws_ok($q$select public.save_admin_source_access('links',0,true)$q$,'42501',null,'members cannot change source locks');
+set local request.jwt.claims='{"sub":"b1600000-0000-4000-8000-000000000001","role":"authenticated"}';
+select is(jsonb_array_length(public.admin_source_access()),5,'admin sees every source menu');
+select lives_ok($q$select public.save_admin_source_access('links',0,true)$q$,'admin locks URL admission');
+select lives_ok($q$select public.save_admin_source_access('youtube',0,true)$q$,'admin locks YouTube admission');
+select throws_ok($q$select public.save_admin_source_access('links',0,false)$q$,'40001',null,'stale lock cannot overwrite');
+select throws_ok($q$select public.set_room_source((select id from pg_temp.source_room),0,'{"provider":"html5","ref":"https://example.com/video.mp4"}')$q$,'42501',null,'admin override never bypasses membership');
+set local request.jwt.claims='{"sub":"b1600000-0000-4000-8000-000000000002","role":"authenticated"}';
+select throws_ok($q$select public.set_room_source((select id from pg_temp.source_room),0,'{"provider":"html5","ref":"https://example.com/video.mp4"}')$q$,'42501',null,'URL lock enforced on source mutation');
+select throws_ok($q$select public.enqueue_room_youtube((select id from pg_temp.source_room),'b1600000-0000-4000-8000-000000000003','dQw4w9WgXcQ','Test',0)$q$,'42501',null,'YouTube lock enforced on queue admission');
+select is(public.allow_youtube_room_search((select id from pg_temp.source_room)),'disabled','YouTube source lock also gates search');
+set local request.jwt.claims='{"sub":"b1600000-0000-4000-8000-000000000001","role":"authenticated"}';
+select lives_ok($q$select public.save_admin_source_access('netflix',0,false)$q$,'Netflix policy can be configured in advance');
+select is((select item->>'available' from jsonb_array_elements(public.admin_source_access()) item where item->>'key'='netflix'),'false','unlock does not invent Netflix playback');
+select is((select item->>'available' from jsonb_array_elements(public.admin_source_access()) item where item->>'key'='uploads'),'false','uploads remain honestly unavailable');
+select * from finish();
+rollback;

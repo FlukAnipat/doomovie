@@ -3,6 +3,65 @@ import { mockAccountSession } from "./helpers/account";
 
 const self = "00000000-0000-4000-8000-000000000001";
 const target = "00000000-0000-4000-8000-000000000002";
+test("app management includes every source menu with persisted URL and Netflix policies and honest availability", async ({
+  page,
+}) => {
+  const policies = ["youtube", "netflix", "links", "uploads", "movies"].map(
+    (key) => ({
+      key,
+      locked: ["netflix", "uploads"].includes(key),
+      revision: 0,
+      available: !["netflix", "uploads"].includes(key),
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_source_access", (route) =>
+    route.fulfill({ json: policies }),
+  );
+  let writes = 0;
+  await page.route("**/rest/v1/rpc/save_admin_source_access", (route) => {
+    const input = route.request().postDataJSON();
+    const item = policies.find((item) => item.key === input.p_key)!;
+    expect(input.p_revision).toBe(item.revision);
+    item.locked = input.p_locked;
+    item.revision++;
+    writes++;
+    return route.fulfill({ json: policies });
+  });
+  await consoleFixture(page);
+  const nav = page.getByRole("navigation", { name: "เมนูจัดการเว็บ" });
+  for (const name of [
+    "YouTube",
+    "Netflix",
+    "URL / ลิงก์วิดีโอ",
+    "อัปโหลดวิดีโอ",
+    "ข้อมูลภาพยนตร์",
+  ]) {
+    await nav.getByRole("button", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+  }
+  await nav.getByRole("button", { name: "URL / ลิงก์วิดีโอ", exact: true }).click();
+  await page.getByRole("button", { name: "ล็อกบริการ", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ล็อกบริการสำหรับสมาชิกแล้ว");
+  await nav.getByRole("button", { name: "Netflix", exact: true }).click();
+  await page.getByRole("button", { name: "ปลดล็อกบริการ", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ตอนนี้ยังไม่รองรับ");
+  await expect(
+    page.getByRole("region", { name: "จัดการ Netflix", exact: true }),
+  ).toContainText("ยังไม่รองรับการเล่นหรือซิงก์");
+  await page.setViewportSize({ width: 320, height: 900 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: test.info().outputPath("admin-netflix-320.png"),
+    fullPage: true,
+  });
+  expect(writes).toBe(2);
+});
 test("admin saves manual feature locks without pretending unimplemented services work and can enter room tools", async ({
   page,
 }) => {

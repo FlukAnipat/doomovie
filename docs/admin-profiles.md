@@ -172,3 +172,18 @@ app time, levels, shop, inventory and leaderboard. Operators can lock/unlock the
 in advance. These services are explicitly marked unimplemented; saving an unlock
 does not open a fake service or mint rewards. Actual reward rules, balances,
 economy configuration and purchases still require the real rewards implementation.
+
+## Source-specific menus (016)
+
+Apply `20261214001600_admin_source_menus.sql` after 015. The console has separate
+YouTube, Netflix, URL/direct-video, video-upload and movie-information menus,
+matching every existing room source section. Each has a persisted, revision-checked
+member-access policy plus a truthful capability summary. Netflix and video uploads
+remain unimplemented even when their future access policy is unlocked.
+
+URL locks are enforced by `set_room_source`; YouTube locks gate new queue admission,
+direct source admission and search; movie locks gate metadata discovery. Existing
+playback/queue advancement is not stopped. Admin testing exceptions never bypass
+membership, host-only playback rules, quotas or URL validation. No source-site
+fetching, stream extraction, proxy, Netflix playback adapter, HLS adapter or new
+provider integration is introduced.

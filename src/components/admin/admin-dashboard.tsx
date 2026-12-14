@@ -12,6 +12,11 @@ import {
   LogOut,
   RefreshCw,
   ArrowRight,
+  SquarePlay,
+  MonitorPlay,
+  Link2,
+  Upload,
+  Film,
 } from "lucide-react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
@@ -31,15 +36,29 @@ import {
 } from "@/lib/admin/console";
 import styles from "./admin-dashboard.module.css";
 import { FeatureAccessPanel } from "./feature-access-panel";
+import { SourceManagementPanel } from "./source-management-panel";
+import type { SourceSection } from "@/lib/source/sections";
+import { sourceSections } from "@/lib/source/sections";
 
 type Section =
-  "overview" | "accounts" | "rooms" | "settings" | "features" | "rewards";
+  | "overview"
+  | "accounts"
+  | "rooms"
+  | "settings"
+  | "features"
+  | "rewards"
+  | SourceSection;
 const navigation = [
   ["overview", "ภาพรวม", LayoutDashboard],
   ["accounts", "สมาชิก", Users],
   ["rooms", "ห้อง", DoorOpen],
   ["settings", "ตั้งค่าเว็บ", Settings2],
   ["features", "ฟังก์ชัน", SlidersHorizontal],
+  ["youtube", "YouTube", SquarePlay],
+  ["netflix", "Netflix", MonitorPlay],
+  ["links", "URL / ลิงก์วิดีโอ", Link2],
+  ["uploads", "อัปโหลดวิดีโอ", Upload],
+  ["movies", "ข้อมูลภาพยนตร์", Film],
 ] as const;
 const metrics = [
   { key: "accounts", label: "สมาชิกทั้งหมด", Icon: Users },
@@ -313,6 +332,12 @@ export function AdminDashboard({ userId }: { userId: string }) {
                 />
               )}
               {section === "rewards" && <FeatureAccessPanel />}
+              {sourceSections.includes(section as SourceSection) && (
+                <SourceManagementPanel
+                  key={section}
+                  section={section as SourceSection}
+                />
+              )}
               {(section === "settings" || section === "features") && (
                 <section className={styles.card}>
                   <h2>{title}</h2>

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { settingsSchema } from "@/lib/account/profile";
 import { roomCodeSchema } from "@/lib/room/contracts";
+import { sourceKeySchema } from "./sources";
 
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const role = z.enum(["admin", "user"]);
@@ -93,6 +94,8 @@ export async function adminConsoleRpc(
   name:
     | "admin_feature_access"
     | "save_admin_feature_access"
+    | "admin_source_access"
+    | "save_admin_source_access"
     | "admin_overview"
     | "admin_accounts"
     | "admin_rooms"
@@ -101,21 +104,31 @@ export async function adminConsoleRpc(
   args: Record<string, unknown> = {},
 ) {
   const input = (
-    name === "admin_overview" || name === "admin_feature_access"
+    name === "admin_overview" ||
+    name === "admin_feature_access" ||
+    name === "admin_source_access"
       ? z.object({}).strict()
-      : name === "save_admin_feature_access"
+      : name === "save_admin_source_access"
         ? z
             .object({
-              p_key: featureKeySchema,
+              p_key: sourceKeySchema,
               p_revision: count,
               p_locked: z.boolean(),
             })
             .strict()
-        : name === "admin_set_account_role"
-          ? roleChangeSchema
-          : name === "save_app_management"
-            ? managementSchema
-            : pageSchema
+        : name === "save_admin_feature_access"
+          ? z
+              .object({
+                p_key: featureKeySchema,
+                p_revision: count,
+                p_locked: z.boolean(),
+              })
+              .strict()
+          : name === "admin_set_account_role"
+            ? roleChangeSchema
+            : name === "save_app_management"
+              ? managementSchema
+              : pageSchema
   ).safeParse(args);
   if (!input.success) throw new Error("ตรวจข้อมูลที่กรอกให้ถูกต้องแล้วลองใหม่");
   const client = getBrowserClient() as unknown as SupabaseClient;
