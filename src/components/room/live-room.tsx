@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowUpRight,
   Copy,
   Crown,
@@ -152,7 +151,7 @@ export function LiveRoom({
         ข้ามไปเนื้อหา
       </a>
       <header className={`site-header ${styles.header}`}>
-        <Brand />
+        <Brand href="/lobby" />
         <div className={styles.roomSummary}>
           <h1 className={styles.title}>
             {room ? `ห้อง ${room.code}` : busy ? "กำลังเข้าห้อง…" : "เข้าห้องดูด้วยกัน"}
@@ -190,9 +189,6 @@ export function LiveRoom({
         )}
         <div className={styles.headerActions}>
           {room && <InviteButton code={room.code} onNotice={setNotice} />}
-          <Link className={styles.backLink} href="/lobby" aria-label="หน้าแรก">
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
           <ProfileButton />
         </div>
       </header>

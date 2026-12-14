@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { Plus, Users, ArrowRight } from "lucide-react";
 import { ProfileButton } from "./profile-button";
+import { RoomCreationStat } from "./room-creation-stat";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { AccountGate } from "./account-gate";
@@ -59,7 +60,7 @@ function LobbyContent({ user }: { user: User }) {
         ข้ามไปเนื้อหา
       </a>
       <header className={`site-header ${styles.header} ${styles.lobbyHeader}`}>
-        <Brand />
+        <Brand href="/lobby" />
         <div className={styles.lobbyHeaderActions}>
           <ProfileButton />
         </div>
@@ -70,6 +71,7 @@ function LobbyContent({ user }: { user: User }) {
           คืนนี้ดูด้วยกัน<span className="accent">ไหม?</span>
         </h1>
         <p className="muted">สร้างพื้นที่ของกลุ่มคุณ หรือใส่รหัสห้องจากเพื่อน · สูงสุด 5 คน</p>
+        <RoomCreationStat userId={user.id} />
         <div className={styles.lobbyGrid}>
           <section className={styles.card}>
             <span className={styles.cardIcon}>

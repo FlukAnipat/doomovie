@@ -21,7 +21,7 @@ concurrent administrators overwriting newer settings.
 
 The rightmost profile button appears in the lobby and persistent room header.
 It opens an accessible dropdown first (outside click/Escape close, arrow-key
-navigation and focus return). The menu offers Profile, room selection, logout,
+navigation and focus return). The menu offers Profile, logout,
 and an Admin link only for a verified admin. Missions, rewards, cosmetics and
 coins remain explicitly disabled placeholders, not links to unrelated games.
 Selecting Profile opens the existing editor. Logout is consolidated into this
@@ -32,8 +32,9 @@ the profile opens or saves. Level and coins show `—`, not invented balances,
 until the reward system exists. Default names are white without effects, including
 in the profile dialog. No gold/purchased frame or name color is applied by default.
 Long names truncate in the header with a full-name tooltip. Failed/missing SQL keeps a usable fallback
-button; setup errors remain inside the dialog. The room's home link is now
-icon-only, retaining its accessible label and original destination.
+button; setup errors remain inside the dialog. The standalone room back arrow
+is removed. Use the doomovie brand to return directly to the account lobby;
+no duplicate room-selection menu item remains.
 Opening the menu or profile editor does not navigate or unmount room playback/chat. Display names do not
 change login usernames or the existing room nickname. Avatar uploads can be
 locked in Admin; storage RLS enforces the lock, not just a disabled input.
@@ -62,8 +63,8 @@ cannot be inferred from a screenshot or repaired by a frontend change.
 Hosted SQL, pgTAP, real storage upload and live admin grant/revoke still require
 verification after manual installation. Browser tests use local API doubles.
 
-Local verification: typecheck, lint, production build, **352 unit tests** (25
-files) and **88 desktop/mobile Chromium E2E tests** pass. New browser tests cover
+Local verification: typecheck, lint, production build, **355 unit tests** (26
+files) and **92 desktop/mobile Chromium E2E tests** pass. New browser tests cover
 image re-encoding/upload handoff, profile edits, locked uploads, direct admin
 denial, missing SQL setup guidance, settings saves and stale-revision recovery.
 Dropdown tests cover disabled features, verified-role navigation, keyboard

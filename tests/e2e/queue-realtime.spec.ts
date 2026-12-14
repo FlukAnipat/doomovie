@@ -135,7 +135,10 @@ test("member attribution, private realtime updates, owner cross removal and auto
     expect(playbackWrites).toBe(1); // Muted browser fallback never writes canonical playback.
     await expect(
       page.locator("header").getByRole("link", { name: "หน้าแรก", exact: true }),
-    ).toHaveText("");
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "doomovie กลับหน้าแรก", exact: true }),
+    ).toHaveAttribute("href", "/lobby");
     const enableAudio = page.getByRole("button", {
       name: "แตะเพื่อเล่นเสียง",
       exact: true,
@@ -433,6 +436,16 @@ test("member attribution, private realtime updates, owner cross removal and auto
     }
     expect(room.state.position).toBe(0);
     expect(room.state.status).toBe("paused");
+    await page.route("**/rest/v1/rpc/my_room_creation_count", (route) =>
+      route.fulfill({ json: 3 }),
+    );
+    await page
+      .getByRole("link", { name: "doomovie กลับหน้าแรก", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/lobby$/);
+    await expect(
+      page.getByRole("status", { name: "สถิติการสร้างห้อง" }),
+    ).toContainText("3 ห้อง");
   } finally {
     await context.close();
   }

@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AccountGate } from "@/components/account/account-gate";
 import { Brand } from "@/components/ui/brand";
@@ -159,10 +158,7 @@ export default function AdminPage() {
           {/* Authorization is enforced by each RPC, not this login gate. */}
           <div className="page-container">
             <header className="site-header">
-              <Brand />
-              <Link href="/lobby" className="text-link">
-                กลับหน้าแรก
-              </Link>
+              <Brand href="/lobby" />
             </header>
             <AdminSettings userId={user.id} />
           </div>

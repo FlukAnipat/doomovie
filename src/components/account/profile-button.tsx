@@ -13,7 +13,6 @@ import {
   Sparkles,
   ShieldCheck,
   LogOut,
-  House,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -210,13 +209,6 @@ export function ProfileButton() {
                 <UserRound aria-hidden="true" />
                 โปรไฟล์ของฉัน
               </Menu.Item>
-              <Menu.LinkItem
-                render={<Link href="/lobby" />}
-                className={styles.menuItem}
-              >
-                <House aria-hidden="true" />
-                หน้าเลือกห้อง
-              </Menu.LinkItem>
               <div className={styles.menuDivider} role="separator" />
               <Menu.Item disabled className={styles.menuItem}>
                 <ListChecks aria-hidden="true" />
