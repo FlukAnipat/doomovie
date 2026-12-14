@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SquarePlay, LockKeyhole, Link2, Upload } from "lucide-react";
+import { SquarePlay, LockKeyhole, Link2, Upload, Film } from "lucide-react";
 import { sourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
 const items = [
   { section: "youtube", label: "YouTube", Icon: SquarePlay },
+  { section: "movies", label: "ข้อมูลหนัง", Icon: Film },
   { section: "netflix", label: "Netflix", Icon: LockKeyhole },
   { section: "links", label: "ลิงก์อื่น ๆ", Icon: Link2 },
   { section: "uploads", label: "อัปโหลดไฟล์", Icon: Upload },

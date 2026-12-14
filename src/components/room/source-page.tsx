@@ -345,7 +345,11 @@ function YouTubeSearch() {
   );
 }
 
-export function SourcePage({ section }: { section: SourceSection }) {
+export function SourcePage({
+  section,
+}: {
+  section: Exclude<SourceSection, "movies">;
+}) {
   const {
     canLoad: canControl,
     canQueue,

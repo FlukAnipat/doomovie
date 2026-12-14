@@ -399,3 +399,14 @@
     justify-self: start;
   }
 }
+@container (max-width: 360px) {
+  .navigation {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-padding-inline: 8px;
+  }
+  .navigation a {
+    flex: 1 0 68px;
+    padding-inline: 3px;
+  }
+}

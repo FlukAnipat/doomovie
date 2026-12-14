@@ -178,6 +178,191 @@ async function fixture(page: Page, guest = false, configured = true) {
   return { counts, room };
 }
 
+test("movie information menu searches, pages and shows details without replacing the room player or chat", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const { counts, room } = await fixture(page);
+  const frame = await page.locator("iframe").elementHandle();
+  await page.getByLabel("ข้อความแชท", { exact: true }).fill("movie draft");
+  let movieRequests = 0;
+  await page.route("**/api/omdb?**", (route) => {
+    movieRequests++;
+    expect(route.request().headers()["authorization"]).toMatch(/^Bearer /);
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("roomId")).toBe(room.id);
+    expect(params.has("apikey")).toBe(false);
+    const item = {
+      id: "tt0096895",
+      title: "Batman",
+      year: "1989",
+      type: "movie",
+      poster: null,
+    };
+    return route.fulfill({
+      json: params.has("id")
+        ? {
+            ...item,
+            rated: null,
+            runtime: "126 min",
+            genre: "Action",
+            director: "Tim Burton",
+            actors: "Michael Keaton",
+            plot: "A city needs a hero.",
+            language: "English",
+            country: "USA",
+            rating: "7.5",
+            ratings: [{ source: "Internet Movie Database", value: "7.5/10" }],
+          }
+        : { items: [item], total: 11, page: Number(params.get("page")) },
+    });
+  });
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "ข้อมูลหนัง", exact: true })
+    .click();
+  const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
+  await expect(movies).toBeVisible();
+  expect(movieRequests).toBe(0);
+  await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Batman");
+  await movies
+    .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
+    .click();
+  await expect(
+    movies.getByRole("heading", { name: "Batman", exact: true }),
+  ).toBeVisible();
+  await expect(movies.getByLabel("ไม่มีโปสเตอร์", { exact: true })).toBeVisible();
+  await movies.getByRole("button", { name: "ถัดไป", exact: true }).click();
+  await expect(
+    movies.getByText("พบ 11 เรื่อง · หน้า 2", { exact: true }),
+  ).toBeVisible();
+  await movies
+    .getByRole("button", { name: "ดูรายละเอียด Batman", exact: true })
+    .click();
+  await expect(
+    movies.getByText("A city needs a hero.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    movies.getByRole("heading", { name: "Batman", exact: true }),
+  ).toBeFocused();
+  await expect(movies.getByRole("link", { name: /IMDb/ })).toHaveAttribute(
+    "href",
+    "https://www.imdb.com/title/tt0096895/",
+  );
+  expect(movieRequests).toBe(3);
+  expect(
+    await frame!.evaluate(
+      (element) => element === document.querySelector("iframe"),
+    ),
+  ).toBe(true);
+  await expect(page.getByLabel("ข้อความแชท", { exact: true })).toHaveValue(
+    "movie draft",
+  );
+  expect(counts.joins).toBe(1);
+  expect(counts.writes).toBe(0);
+  for (const width of [320, 390, 768, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await movies.scrollIntoViewIfNeeded();
+    const bounds = await movies.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+    expect(
+      await movies.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath(`movie-detail-${width}.png`),
+      fullPage: false,
+    });
+  }
+  await movies.getByRole("button", { name: "กลับผลค้นหา", exact: true }).click();
+  await expect(
+    movies.getByText("พบ 11 เรื่อง · หน้า 2", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "YouTube", exact: true })
+    .click();
+  expect(
+    await frame!.evaluate(
+      (element) => element === document.querySelector("iframe"),
+    ),
+  ).toBe(true);
+  expect(counts.writes).toBe(0);
+});
+
+test("movie menu shows setup errors and empty results without breaking the room", async ({
+  page,
+}) => {
+  await fixture(page, true, false);
+  let queries = 0;
+  await page.route("**/api/omdb?**", (route) => {
+    queries++;
+    return route.fulfill(
+      queries === 1
+        ? {
+            status: 503,
+            json: { error: "ผู้ดูแลยังไม่ได้ตั้ง OMDB_API_KEY บนเซิร์ฟเวอร์" },
+          }
+        : { json: { items: [], total: 0, page: 1 } },
+    );
+  });
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "ข้อมูลหนัง", exact: true })
+    .click();
+  const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
+  await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Unknown");
+  await movies
+    .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
+    .click();
+  await expect(movies.getByRole("alert")).toContainText("OMDB_API_KEY");
+  await movies
+    .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
+    .click();
+  await expect(
+    movies.getByText("ไม่พบเรื่องที่ค้น ลองเปลี่ยนชื่อหนัง", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
+  ).toBeVisible();
+});
+
+test("leaving the movie menu cancels stale requests without changing playback", async ({
+  page,
+}) => {
+  const { counts, room } = await fixture(page, false, false);
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started = false;
+  await page.route("**/api/omdb?**", async (route) => {
+    started = true;
+    await ready;
+    await route
+      .fulfill({ json: { items: [], total: 0, page: 1 } })
+      .catch(() => {});
+  });
+  const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
+  await nav.getByRole("link", { name: "ข้อมูลหนัง", exact: true }).click();
+  const movies = page.getByRole("region", { name: "ข้อมูลหนัง", exact: true });
+  await movies.getByLabel("ค้นหาชื่อหนังหรือซีรีส์", { exact: true }).fill("Batman");
+  await movies
+    .getByRole("button", { name: "ค้นหาข้อมูลหนัง", exact: true })
+    .click();
+  await expect.poll(() => started).toBe(true);
+  await nav.getByRole("link", { name: "YouTube", exact: true }).click();
+  release();
+  await expect(
+    page.getByRole("region", { name: "หน้า YouTube", exact: true }),
+  ).toBeVisible();
+  await expect(movies).toHaveCount(0);
+  expect(counts.writes).toBe(0);
+  expect(room.state.source?.ref).toBe("abcdefghijk");
+});
+
 test("room search cards and navigation adapt to their panel width without clipped actions", async ({
   page,
 }) => {
