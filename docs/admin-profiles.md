@@ -26,6 +26,11 @@ and an Admin link only for a verified admin. Missions, rewards, cosmetics and
 coins remain explicitly disabled placeholders, not links to unrelated games.
 Selecting Profile opens the existing editor. Logout is consolidated into this
 menu instead of duplicating a lobby header action.
+The editor is capped at 440px, with a compact **เลือกรูป** button instead of a
+full-width native file field. Its hidden native input keeps the existing file
+validation/storage boundary; the selected filename truncates visually with a
+full-name tooltip. File help is concise and the picker stays disabled when
+uploads are locked. Other shared dialogs keep their original size.
 It uses a compact navy badge with a neutral circular avatar, white display name, chevron
 and a second statistics line. The name/avatar load on mount and refresh when
 the profile opens or saves. Level and coins show `—`, not invented balances,

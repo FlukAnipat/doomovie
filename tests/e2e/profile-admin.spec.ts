@@ -133,11 +133,16 @@ test("profile upload re-encodes an image and only writes its own private avatar 
     }),
   );
   await openProfile(page);
-  await page.getByLabel("รูปโปรไฟล์", { exact: true }).setInputFiles({
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "เลือกรูป", exact: true }).click(),
+  ]);
+  await chooser.setFiles({
     name: "photo.png",
     mimeType: "image/png",
     buffer: Buffer.from(png, "base64"),
   });
+  await expect(page.getByText("photo.png", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "บันทึกโปรไฟล์", exact: true }).click();
   await expect(page.getByText("บันทึกโปรไฟล์แล้ว", { exact: true })).toBeVisible();
   await expect(
@@ -183,6 +188,14 @@ test("profile saves display name, locked upload stays disabled and member admin 
   await openProfile(page);
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByLabel("รูปโปรไฟล์", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("รูปโปรไฟล์", { exact: true })).toBeHidden();
+  const choosePhoto = page.getByRole("button", { name: "เลือกรูป", exact: true });
+  await expect(choosePhoto).toBeDisabled();
+  const pickerBounds = await choosePhoto.boundingBox();
+  expect(pickerBounds!.width).toBeLessThanOrEqual(140);
+  expect(pickerBounds!.height).toBeGreaterThanOrEqual(44);
+  const dialogBounds = await page.getByRole("dialog").boundingBox();
+  expect(dialogBounds!.width).toBeLessThanOrEqual(440);
   await expect(page.getByRole("link", { name: "ตั้งค่าผู้ดูแลระบบ" })).toHaveCount(0);
   await page.getByLabel("ชื่อแสดงผล", { exact: true }).fill("ชื่อใหม่");
   await page.getByRole("button", { name: "บันทึกโปรไฟล์", exact: true }).click();

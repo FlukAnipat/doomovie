@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ChevronDown,
   Coins,
@@ -40,6 +40,9 @@ async function readProfile() {
 }
 
 export function ProfileButton() {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fileHintId = useId();
+  const fileNameId = useId();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -275,7 +278,8 @@ export function ProfileButton() {
           if (!busy) setOpen(value);
         }}
         title="โปรไฟล์ของฉัน"
-        description="จัดการชื่อแสดงผลและรูปประจำตัว โดยไม่เปลี่ยนชื่อเข้าสู่ระบบ"
+        description="เปลี่ยนชื่อแสดงผลและรูป โดยไม่เปลี่ยนชื่อเข้าสู่ระบบ"
+        className={styles.profileDialog}
       >
         <div className={styles.form} aria-busy={busy}>
           {busy && <p role="status">กำลังดำเนินการ…</p>}
@@ -314,18 +318,42 @@ export function ProfileButton() {
                   onChange={(event) => setName(event.target.value)}
                 />
               </label>
-              <label>
-                รูปโปรไฟล์
+              <div className={styles.avatarField}>
+                <span className={styles.fieldLabel}>รูปโปรไฟล์</span>
                 <input
+                  ref={fileInput}
+                  hidden
+                  aria-label="รูปโปรไฟล์"
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   disabled={busy || !profile.avatarUpload}
-                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                  onChange={(event) => {
+                    setFile(event.target.files?.[0] ?? null);
+                    event.currentTarget.value = "";
+                  }}
                 />
-              </label>
-              <p className="muted">
+                <div className={styles.filePicker}>
+                  <Button
+                    variant="outline"
+                    disabled={busy || !profile.avatarUpload}
+                    onClick={() => fileInput.current?.click()}
+                    aria-describedby={`${fileNameId} ${fileHintId}`}
+                  >
+                    เลือกรูป
+                  </Button>
+                  <span
+                    id={fileNameId}
+                    className={styles.fileName}
+                    title={file?.name}
+                    role="status"
+                  >
+                    {file?.name || "ยังไม่ได้เลือกรูป"}
+                  </span>
+                </div>
+              </div>
+              <p id={fileHintId} className={styles.fileHint}>
                 {profile.avatarUpload
-                  ? "JPEG / PNG / WebP สูงสุด 5 MB · ครอปตรงกลางเป็นสี่เหลี่ยม รูปเก็บแบบส่วนตัว"
+                  ? "JPG / PNG / WebP · ไม่เกิน 5 MB · รูปส่วนตัว"
                   : "ผู้ดูแลล็อกการอัปโหลดรูปชั่วคราว"}
               </p>
               <Button disabled={busy} onClick={() => void save()}>
@@ -336,9 +364,7 @@ export function ProfileButton() {
                   ตั้งค่าผู้ดูแลระบบ
                 </Link>
               )}
-              <p className="muted">
-                Level · ภารกิจ · เหรียญ · ร้านค้าของตกแต่ง — ยังไม่เปิดใช้งาน
-              </p>
+              <p className={styles.fileHint}>ระบบรางวัลและร้านค้ายังไม่เปิดใช้งาน</p>
             </>
           )}
           {message && <p role="status">{message}</p>}

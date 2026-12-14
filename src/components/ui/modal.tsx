@@ -14,6 +14,7 @@ export function Modal({
   description,
   children,
   sheet = false,
+  className,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -21,6 +22,7 @@ export function Modal({
   description: string;
   children: ReactNode;
   sheet?: boolean;
+  className?: string | undefined;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -29,7 +31,7 @@ export function Modal({
         <Dialog.Viewport
           className={cn("modal-viewport", sheet && "sheet-viewport")}
         >
-          <Dialog.Popup className={cn("modal", sheet && "sheet")}>
+          <Dialog.Popup className={cn("modal", sheet && "sheet", className)}>
             <header className="modal-header">
               <div>
                 <Dialog.Title className="modal-title">{title}</Dialog.Title>

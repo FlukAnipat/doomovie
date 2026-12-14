@@ -160,6 +160,50 @@
   display: grid;
   gap: 16px;
 }
+.profileDialog:global(.modal) {
+  width: min(100%, 440px);
+  padding: 24px;
+}
+.profileDialog :global(.modal-header) {
+  margin-bottom: 20px;
+}
+.profileDialog :global(.modal-title) {
+  font-size: 21px;
+}
+.avatarField {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.fieldLabel {
+  font-size: 14px;
+}
+.filePicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.filePicker > button {
+  min-height: 44px;
+  padding-inline: 18px;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.fileName {
+  min-width: 0;
+  color: #a6b4cb;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileHint {
+  font-size: 12px;
+  color: #a6b4cb;
+  line-height: 1.6;
+  margin-top: -4px;
+}
 .form label {
   display: grid;
   gap: 8px;
