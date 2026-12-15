@@ -43,6 +43,19 @@ export function queueDouble({
   }
   return async (route: Route, user: string) => {
     const method = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (method === "my_source_access") {
+      await route.fulfill({
+        json: {
+          youtube: true,
+          movies: true,
+          netflix: true,
+          links: true,
+          uploads: true,
+          screen: true,
+        },
+      });
+      return true;
+    }
     if (
       ![
         "room_queue",

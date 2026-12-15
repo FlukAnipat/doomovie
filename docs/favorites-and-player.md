@@ -39,8 +39,9 @@ continue to drive queue progression; app synchronization must never echo writes.
 HTML5 picture clicks use the same authorized command. The old duplicate “tap”
 button next to the title is removed; the dock provides accessible play/pause.
 
-Official YouTube controls are enabled for actual quality selection. “ขยายภาพ MV”
-changes layout only, not source resolution, ownership or sync state. No deprecated
+Official YouTube controls are enabled for actual quality selection. A single
+“ดูเต็มจอ” button expands the player; it does not change source resolution,
+ownership or sync state. The former MV layout toggle is removed. No deprecated
 `setPlaybackQuality`, `vq`, artificial upscaling, stream extraction or proxy is used.
 Resolution/fps availability depends on the video, YouTube/browser and network.
 Reference: https://developers.google.com/youtube/iframe_api_reference
@@ -48,3 +49,25 @@ Reference: https://developers.google.com/youtube/iframe_api_reference
 Local unit/browser tests use doubles and do not prove hosted SQL, official live
 YouTube quality menus or device compatibility. Safari/iOS/Android/Firefox acceptance
 remains necessary before claiming universal support.
+
+## Opt-in random continuation (024)
+
+Apply `20261215002400_room_random_music.sql` after 023. The owner can enable
+**สุ่มเพลงต่อ**; it defaults off so the final queued song still clears the room
+unless explicitly opted in. When source and queue are empty, the owner's open
+browser fetches the existing official popular-video endpoint, shuffles candidates
+and admits up to three via the ordinary FIFO RPC. No scraping or extra provider
+integration is used. This needs configured YouTube search and an open connected
+owner tab, not a background server DJ. A per-room 30-second claim prevents duplicate
+batches across owner tabs; existing source/queue/screen sessions block claiming.
+Search/admission failures remain visible and do not replace existing playback.
+
+## Locks apply to all runtime users (025)
+
+Apply `20261215002500_enforce_feature_locks.sql` after 024. Source and rewards
+locks no longer have an admin testing exception. An administrator retains access
+to management controls and can unlock a service, but cannot use locked room or
+reward tools until then. Current playback is not forcibly replaced by a menu lock.
+The member-facing UI fails closed while policies are unknown or unavailable,
+removes direct-route forms and checks fresh protected access every five seconds
+while visible. This supersedes earlier admin-testing exceptions in 015/016 docs.

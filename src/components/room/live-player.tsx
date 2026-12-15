@@ -18,6 +18,8 @@ import { useRoomQueue } from "@/hooks/use-room-queue";
 import { QueuePanel } from "./queue-panel";
 import { TransportDock } from "./transport-dock";
 import { RoomPerson } from "./room-people";
+import { useSourceAccess } from "./source-access";
+import { useRoomRandom } from "@/hooks/use-room-random";
 export function LivePlayer({
   room,
   self,
@@ -36,11 +38,14 @@ export function LivePlayer({
   children?: React.ReactNode;
 }) {
   const [sourceOpen, setSourceOpen] = useState(false);
+  const { allowed: sourceAccess } = useSourceAccess();
   const [screenActive, setScreenActive] = useState(false);
   const [screenTarget, setScreenTarget] = useState<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState({ url: "", title: "" });
-  const menu = sourceMenu(sourceSection(usePathname()));
+  const activeSection = sourceSection(usePathname());
+  const menu = sourceMenu(activeSection);
   function openSource(url = "", title = "") {
+    if (!sourceAccess[activeSection]) return;
     if (menu === "youtube") {
       if (url) void queue.enqueue(url, title);
       else {
@@ -65,7 +70,7 @@ export function LivePlayer({
     onReadiness,
     onRefresh,
     youtubeConsent,
-    sourceOpen,
+    sourceOpen && sourceAccess[activeSection],
     recovering,
   );
   const parsed = playbackStateSchema.safeParse(room.state);
@@ -79,7 +84,7 @@ export function LivePlayer({
     roomId: room.id,
     connected,
     canControl,
-    canQueue: connected && !screenActive,
+    canQueue: connected && !screenActive && sourceAccess.youtube,
     host: room.host_id === self,
     playback: canonical,
     ended:
@@ -90,9 +95,17 @@ export function LivePlayer({
     acceptState: player.acceptState,
   });
   const [muted, setMuted] = useState(false);
+  const randomMusic = useRoomRandom({
+    roomId: room.id,
+    host: room.host_id === self,
+    connected: connected && !screenActive && sourceAccess.youtube,
+    playback: canonical,
+    count: queue.items.length,
+    queueBusy: queue.busy,
+    enqueue: queue.enqueue,
+  });
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [cinema, setCinema] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
   useEffect(() => {
     const changed = () =>
@@ -176,8 +189,18 @@ export function LivePlayer({
     <RoomSourceContext.Provider
       value={{
         roomId: room.id,
-        canLoad: canControl && !player.busy && !queue.busy && !!canonical,
-        canQueue: connected && !screenActive && !queue.busy && !!canonical,
+        canLoad:
+          canControl &&
+          !player.busy &&
+          !queue.busy &&
+          !!canonical &&
+          sourceAccess[activeSection],
+        canQueue:
+          connected &&
+          !screenActive &&
+          sourceAccess.youtube &&
+          !queue.busy &&
+          !!canonical,
         screenTarget,
         setScreenActive,
         openSource,
@@ -211,9 +234,7 @@ export function LivePlayer({
           <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
             <div
               className={
-                isYouTube || !source
-                  ? `${styles.compactPlayer} ${cinema ? styles.cinema : ""}`
-                  : undefined
+                isYouTube || !source ? styles.compactPlayer : undefined
               }
             >
               <div
@@ -330,7 +351,7 @@ export function LivePlayer({
                     <SquarePlay size={15} aria-hidden="true" />
                     YouTube
                   </span>
-                  <h2>
+                  <h2 title={source?.title}>
                     {source?.title || (source ? "วิดีโอของห้อง" : "เพลงของค่ำคืนนี้")}
                   </h2>
                   {queue.current && (
@@ -386,16 +407,6 @@ export function LivePlayer({
                       </Button>
                     )}
                   <div className={styles.trackButtons}>
-                    {isYouTube && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-pressed={cinema}
-                        onClick={() => setCinema(!cinema)}
-                      >
-                        {cinema ? "ภาพพอดีจอ" : "ขยายภาพ MV"}
-                      </Button>
-                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -405,7 +416,7 @@ export function LivePlayer({
                       }}
                     >
                       <MonitorPlay size={14} aria-hidden="true" />
-                      ดู MV
+                      ดูเต็มจอ
                     </Button>
                     <Button
                       variant="ghost"
@@ -488,7 +499,7 @@ export function LivePlayer({
               </div>
             )}
             <LinkSourceDialog
-              open={sourceOpen}
+              open={sourceOpen && sourceAccess[activeSection]}
               onOpenChange={setSourceOpen}
               canLoad={canControl && !player.busy}
               initialMenu={menu}
@@ -502,6 +513,14 @@ export function LivePlayer({
             />
           </section>
           <QueuePanel
+            randomEnabled={randomMusic.enabled}
+            randomBusy={randomMusic.busy}
+            randomAvailable={
+              randomMusic.available && room.host_id === self && connected
+            }
+            randomError={randomMusic.error}
+            onRandomToggle={() => void randomMusic.toggle()}
+            onRandomRetry={randomMusic.retry}
             self={self}
             attribution={queue.current}
             onDismiss={queue.dismiss}

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useRoomSource } from "./room-source-context";
+import { useSourceAccess } from "./source-access";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   MonitorUp,
@@ -34,7 +35,8 @@ export function ScreenShare({
   connected: boolean;
 }) {
   const pathname = usePathname();
-  const selected = pathname.endsWith("/screen");
+  const { allowed: sourceAccess } = useSourceAccess();
+  const selected = pathname.endsWith("/screen") && sourceAccess.screen;
   const { screenTarget, setScreenActive } = useRoomSource();
   const video = useRef<HTMLVideoElement>(null);
   const mainScreenRoot = useRef<HTMLDivElement>(null);

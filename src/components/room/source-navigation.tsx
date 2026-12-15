@@ -10,10 +10,7 @@ import {
   MonitorUp,
 } from "lucide-react";
 import { sourceSection } from "@/lib/source/sections";
-import { useEffect, useState } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { getBrowserClient } from "@/lib/supabase/browser";
-import { z } from "zod";
+import { useSourceAccess } from "./source-access";
 import styles from "./source-pages.module.css";
 const items = [
   { section: "youtube", label: "YouTube", Icon: SquarePlay },
@@ -25,56 +22,11 @@ const items = [
 ] as const;
 export function SourceNavigation({ code }: { code: string }) {
   const active = sourceSection(usePathname());
-  const [access, setAccess] = useState<Record<string, boolean> | null>(null);
-  useEffect(() => {
-    const abort = new AbortController();
-    const client = getBrowserClient() as unknown as SupabaseClient;
-    let refreshing = false;
-    async function refresh() {
-      if (refreshing || abort.signal.aborted) return;
-      refreshing = true;
-      try {
-        const result = await client
-          .rpc("my_source_access")
-          .abortSignal(
-            AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
-          );
-        const parsed = z
-          .object({
-            youtube: z.boolean(),
-            movies: z.boolean(),
-            netflix: z.boolean(),
-            links: z.boolean(),
-            uploads: z.boolean(),
-            screen: z.boolean(),
-          })
-          .safeParse(result.data);
-        if (!abort.signal.aborted && !result.error && parsed.success)
-          setAccess(parsed.data);
-      } catch {
-        // A failed refresh must never re-enable a previously locked menu.
-      } finally {
-        refreshing = false;
-      }
-    }
-    void refresh();
-    function onFocus() {
-      void refresh();
-    }
-    window.addEventListener("focus", onFocus);
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 5000);
-    return () => {
-      abort.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [code]);
+  const { allowed: access } = useSourceAccess();
   return (
     <nav className={styles.navigation} aria-label="เลือกแหล่งวิดีโอ">
       {items.map(({ section, label, Icon }) =>
-        access?.[section] === false ? (
+        !access[section] ? (
           <button
             key={section}
             type="button"

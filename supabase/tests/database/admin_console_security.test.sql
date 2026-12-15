@@ -26,8 +26,8 @@ select ok(public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','
 select throws_ok($q$select public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','user','admin')$q$,'40001',null,'stale role change denied');
 select ok(public.admin_set_account_role('e0000000-0000-4000-8000-000000000002','admin','user'),'admin can revoke another account');
 select is(public.save_app_management(0,true,'notice',false,false)->>'youtubeSearch','false','search switches persist');
-select is(public.allow_youtube_room_search((select id from pg_temp.console_room)),'ok','admin retains YouTube testing access while member search is locked');
-select is(public.allow_omdb_room_search((select id from pg_temp.console_room)),'ok','admin retains movie testing access while member discovery is locked');
+select is(public.allow_youtube_room_search((select id from pg_temp.console_room)),'disabled','search lock applies to admin too');
+select is(public.allow_omdb_room_search((select id from pg_temp.console_room)),'disabled','movie discovery lock applies to admin too');
 set local request.jwt.claims='{"sub":"e0000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select throws_ok($q$select public.admin_settings()$q$,'42501',null,'revoked account loses settings access immediately');
 select throws_ok($q$select public.allow_omdb_room_search((select id from pg_temp.console_room))$q$,'42501',null,'disabled feature still enforces room membership');

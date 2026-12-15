@@ -163,6 +163,17 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
     );
     await target.route("**/rest/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/my_source_access"))
+        return route.fulfill({
+          json: {
+            youtube: true,
+            movies: true,
+            netflix: true,
+            links: true,
+            uploads: true,
+            screen: true,
+          },
+        });
       if (path.endsWith("/join_room") || path.endsWith("/rooms"))
         await route.fulfill({ json: room });
       else if (path.endsWith("/room_members"))
@@ -232,15 +243,17 @@ test("host selects authorized HTML5 media; viewer follows commands without feedb
         );
       } else await route.fulfill({ status: 204 });
     });
-    await mockAccountSession(target, user);
+    await mockAccountSession(
+      target,
+      user,
+      user === host ? "host_user" : "guest_user",
+    );
   }
   async function join(target: Page, nickname: string) {
     await target.goto("/room/ABCDEFG2");
-    await target.getByLabel("ชื่อเล่นของคุณ").fill(nickname);
-    await target
-      .getByRole("dialog")
-      .getByRole("button", { name: "เข้าห้อง", exact: true })
-      .click();
+    await expect(
+      target.getByText(`คุณคือ ${nickname}`, { exact: false }),
+    ).toBeVisible();
     await expect(
       target.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
     ).toBeVisible();

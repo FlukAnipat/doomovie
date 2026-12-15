@@ -275,6 +275,13 @@ test("locked source menus are dimmed disabled buttons, not navigable links", asy
   await expect(
     nav.getByRole("button", { name: "ลิงก์อื่น ๆ", exact: true }),
   ).toBeDisabled({ timeout: 12000 });
+  await page.goto("/room/ABCDEFG2/links");
+  await expect(
+    page.getByRole("region", { name: "สถานะการใช้งานฟังก์ชัน" }),
+  ).toContainText("ฟังก์ชันนี้ไม่พร้อมใช้งานชั่วคราว");
+  await expect(page.getByLabel("วางลิงก์ไฟล์วิดีโอ", { exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test("real-room entry ignores another account's cached nickname and uses the current profile identity", async ({
@@ -326,6 +333,44 @@ test("real-room entry ignores another account's cached nickname and uses the cur
   await expect(page.getByRole("log", { name: "ข้อความในห้อง" })).toContainText(
     "Fluk",
   );
+});
+
+test("owner can opt into a three-song random continuation for an empty room", async ({
+  page,
+}) => {
+  const { room } = await fixture(page);
+  room.state = {
+    ...room.state,
+    source: null,
+    status: "paused",
+    position: 0,
+    rev: room.state.rev + 1,
+  };
+  let mode = { enabled: false, revision: 0 };
+  let claims = 0;
+  await page.route("**/rest/v1/rpc/room_random_mode", (route) => {
+    const input = route.request().postDataJSON();
+    if (typeof input.p_enabled === "boolean") {
+      expect(input.p_revision).toBe(mode.revision);
+      mode = { enabled: input.p_enabled, revision: mode.revision + 1 };
+    }
+    return route.fulfill({ json: mode });
+  });
+  await page.route("**/rest/v1/rpc/claim_room_random", (route) => {
+    claims++;
+    return route.fulfill({ json: "00000000-0000-4000-8000-000000000088" });
+  });
+  await page.reload();
+  const button = page.getByRole("button", { name: "สุ่มเพลงต่อ", exact: true });
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(
+    page.getByRole("region", { name: "คิววิดีโอของห้อง" }).locator("ol li"),
+  ).toHaveCount(2);
+  expect(claims).toBe(1);
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
 });
 
 test("heart bookmarks persist per account without queuing and favorites can later be enqueued or removed", async ({
@@ -430,11 +475,24 @@ test("queued song requesters use shared display name, avatar and equipped effect
     "rgb(112, 237, 199)",
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const initial = await page.locator("iframe").boundingBox();
-  await page.getByRole("button", { name: "ขยายภาพ MV", exact: true }).click();
-  const expanded = await page.locator("iframe").boundingBox();
-  expect(expanded!.height).toBeGreaterThan(initial!.height);
-  await page.getByRole("button", { name: "ภาพพอดีจอ", exact: true }).click();
+  await expect(
+    page.getByRole("complementary", { name: "คนในห้อง" }).locator("img"),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("button", { name: "ขยายภาพ MV", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "ดูเต็มจอ", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => !!document.fullscreenElement))
+    .toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  const songTitle = page
+    .getByRole("region", { name: "เครื่องเล่นวิดีโอ" })
+    .locator("h2")
+    .first();
+  expect(
+    await songTitle.evaluate((el) => el.clientHeight >= el.scrollHeight - 1),
+  ).toBe(true);
 });
 
 async function fixture(

@@ -144,5 +144,7 @@ export async function adminConsoleRpc(
       throw new Error("ทำรายการนี้ไม่ได้ กรุณาตรวจข้อมูลและสิทธิ์ของบัญชี");
     throw new Error("ข้อมูลส่วนนี้ยังไม่พร้อม กรุณาลองใหม่ภายหลัง");
   }
+  if (name === "save_admin_source_access" || name === "save_app_management")
+    window.dispatchEvent(new Event("doomovie:source-access-updated"));
   return result.data as unknown;
 }

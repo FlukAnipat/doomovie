@@ -154,6 +154,9 @@
   gap: 8px;
   padding: 6px 2px;
 }
+.trackOverview > * {
+  flex-shrink: 0;
+}
 .enableAudio {
   align-self: flex-start;
   min-height: 44px;
@@ -184,10 +187,8 @@
   font-size: 16px;
   line-height: 1.6;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   font-weight: 600;
 }
 .trackEyebrow {
@@ -904,6 +905,27 @@
 .queuePanel footer {
   color: var(--muted-foreground);
   font-size: 10px;
+}
+.randomControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.randomControls > span {
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+.randomControls button {
+  min-height: 34px;
+  font-size: 11px;
+}
+.randomControls > p {
+  width: 100%;
+  font-size: 11px;
+  color: #ffbac8;
 }
 .queueAdder {
   display: flex;

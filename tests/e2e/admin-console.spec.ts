@@ -43,7 +43,7 @@ test("app management includes every source menu with persisted URL and Netflix p
   }
   await nav.getByRole("button", { name: "URL / ลิงก์วิดีโอ", exact: true }).click();
   await page.getByRole("button", { name: "ล็อกบริการ", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("ล็อกบริการสำหรับสมาชิกแล้ว");
+  await expect(page.getByRole("status")).toContainText("ล็อกบริการแล้ว ทุกบัญชี");
   await nav.getByRole("button", { name: "Netflix", exact: true }).click();
   await page.getByRole("button", { name: "ปลดล็อกบริการ", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("ตอนนี้ยังไม่รองรับ");

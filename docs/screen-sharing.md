@@ -29,7 +29,10 @@ claiming production readiness.
 - Member source menus show only their normal labels. Locked items are dimmed
   disabled buttons without lock/coming-soon badges. Effective access refreshes
   every five seconds while the page is visible and on focus; a failed refresh
-  retains the last confirmed policy instead of reopening a locked item.
+  disables source tools instead of reopening a locked item. Source tools also
+  remain disabled during the initial access lookup. Direct URLs render only an
+  unavailable notice, not the underlying search/link form. The persistent player
+  and chat are not unloaded by a lock.
 - Host source audio is paused transactionally when screen sharing begins; it is
   not automatically resumed when sharing stops. Local preview is muted.
 - Stop, browser stop-capture, room component teardown or connection loss stops

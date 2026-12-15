@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { UserRound } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import styles from "./room-people.module.css";
+import { subscribeQueueInvalidation } from "@/lib/room/queue-updates";
 
 const style = z
   .enum(["mint", "sky", "gold", "violet", "glow", "shine"])
@@ -105,11 +106,13 @@ export function RoomPeopleProvider({
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener("focus", refresh);
     window.addEventListener("doomovie:profile-updated", profileChanged);
+    const unsubscribeQueue = subscribeQueueInvalidation(roomId, refresh);
     return () => {
       abort.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("doomovie:profile-updated", profileChanged);
+      unsubscribeQueue();
     };
   }, [roomId, connected]);
   return <People.Provider value={people}>{children}</People.Provider>;
@@ -124,33 +127,43 @@ export function RoomPerson({
   avatar?: boolean;
 }) {
   const person = useContext(People)[userId ?? ""];
-  const [failedPhoto, setFailedPhoto] = useState("");
   return (
     <span className={styles.person}>
-      {avatar && (
-        <span
-          className={`${styles.avatar} ${person?.frame ? styles[person.frame] : ""}`}
-          aria-hidden="true"
-        >
-          {person?.photo && failedPhoto !== person.photo ? (
-            <Image
-              unoptimized
-              src={person.photo}
-              alt=""
-              width={24}
-              height={24}
-              onError={() => setFailedPhoto(person.photo)}
-            />
-          ) : (
-            <UserRound size={14} />
-          )}
-        </span>
-      )}
+      {avatar && <RoomAvatar userId={userId ?? null} />}
       <span
         className={`${styles.name} ${person?.color ? styles[person.color] : ""} ${person?.effect ? styles[person.effect] : ""}`}
       >
         {person?.displayName || fallback}
       </span>
+    </span>
+  );
+}
+export function RoomAvatar({
+  userId,
+  size = 24,
+}: {
+  userId?: string | null;
+  size?: 24 | 36;
+}) {
+  const person = useContext(People)[userId ?? ""];
+  const [failedPhoto, setFailedPhoto] = useState("");
+  return (
+    <span
+      className={`${styles.avatar} ${size === 36 ? styles.largeAvatar : ""} ${person?.frame ? styles[person.frame] : ""}`}
+      aria-hidden="true"
+    >
+      {person?.photo && failedPhoto !== person.photo ? (
+        <Image
+          unoptimized
+          src={person.photo}
+          alt=""
+          width={size}
+          height={size}
+          onError={() => setFailedPhoto(person.photo)}
+        />
+      ) : (
+        <UserRound size={14} />
+      )}
     </span>
   );
 }

@@ -30,7 +30,8 @@ import { LivePlayer } from "./live-player";
 import { InviteButton } from "./invite-button";
 import { SourceNavigation } from "./source-navigation";
 import { ScreenShare } from "./screen-share";
-import { RoomPeopleProvider, RoomPerson } from "./room-people";
+import { RoomPeopleProvider, RoomPerson, RoomAvatar } from "./room-people";
+import { SourceAccessProvider, SourceAccessGate } from "./source-access";
 import styles from "./live-room.module.css";
 
 export function LiveRoom({
@@ -268,130 +269,127 @@ export function LiveRoom({
             roomId={room.id}
             connected={realtime.status === "connected"}
           >
-            <div className={styles.layout}>
-              <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
-                <LivePlayer
-                  room={realtime.snapshot?.room ?? room}
+            <SourceAccessProvider>
+              <div className={styles.layout}>
+                <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
+                  <LivePlayer
+                    room={realtime.snapshot?.room ?? room}
+                    self={self}
+                    connected={realtime.status === "connected"}
+                    recovering={[
+                      "connecting",
+                      "reconnecting",
+                      "offline",
+                    ].includes(realtime.status)}
+                    onReadiness={setPlayerReady}
+                    onRefresh={realtime.refresh}
+                  >
+                    <SourceNavigation code={room.code} />
+                    <ScreenShare
+                      roomId={room.id}
+                      self={self}
+                      host={room.host_id}
+                      connected={realtime.status === "connected"}
+                    />
+                    <SourceAccessGate>{children}</SourceAccessGate>
+                  </LivePlayer>
+                </section>
+                <LiveChat
+                  messages={realtime.messages}
+                  members={present}
                   self={self}
                   connected={realtime.status === "connected"}
-                  recovering={[
-                    "connecting",
-                    "reconnecting",
-                    "offline",
-                  ].includes(realtime.status)}
-                  onReadiness={setPlayerReady}
-                  onRefresh={realtime.refresh}
+                  onlineCount={onlineMembers.length}
+                  onSend={realtime.send}
+                />
+                <aside
+                  className={styles.sidebar}
+                  aria-labelledby="live-members-title"
                 >
-                  <SourceNavigation code={room.code} />
-                  <ScreenShare
-                    roomId={room.id}
-                    self={self}
-                    host={room.host_id}
-                    connected={realtime.status === "connected"}
-                  />
-                  {children}
-                </LivePlayer>
-              </section>
-              <LiveChat
-                messages={realtime.messages}
-                members={present}
-                self={self}
-                connected={realtime.status === "connected"}
-                onlineCount={onlineMembers.length}
-                onSend={realtime.send}
-              />
-              <aside
-                className={styles.sidebar}
-                aria-labelledby="live-members-title"
-              >
-                <div className={styles.membersHeading}>
-                  <h2 id="live-members-title">
-                    <Users size={19} aria-hidden="true" /> คนในห้อง
-                  </h2>
-                  <span className={styles.count}>
-                    {present.length}
-                    <span> / {room.max_members}</span>
-                  </span>
-                </div>
-                <p className={styles.snapshot}>สมาชิกในห้องและความพร้อมรับชม</p>
-                <ul className={styles.members}>
-                  {present.map((member) => (
-                    <li key={member.user_id} className={styles.member}>
-                      <span
-                        className={`${styles.avatar} ${member.user_id === room.host_id ? styles.hostAvatar : ""}`}
-                        aria-hidden="true"
-                      >
-                        {Array.from(member.nickname)[0]}
-                      </span>
-                      <div className={styles.memberInfo}>
-                        <p>
-                          <RoomPerson
-                            userId={member.user_id}
-                            fallback={member.nickname}
-                            avatar={false}
-                          />
-                          {member.user_id === self && (
-                            <span className={styles.you}>คุณ</span>
-                          )}
-                        </p>
-                        <span>
-                          {member.user_id === room.host_id
-                            ? "เจ้าของห้อง · "
-                            : ""}
-                          {onlineMembers.some(
-                            (entry) => entry.userId === member.user_id,
-                          )
-                            ? onlineMembers.some(
-                                (entry) =>
-                                  entry.userId === member.user_id &&
-                                  entry.canPlay,
-                              )
-                              ? "พร้อมรับชม"
-                              : "คุยในแชทได้"
-                            : "ยังไม่ยืนยันการเชื่อมต่อ"}
-                        </span>
-                      </div>
-                      {member.user_id === room.host_id && (
-                        <Crown
-                          className={styles.crown}
-                          size={17}
-                          aria-label="เจ้าของห้อง"
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <div className={styles.inviteHint}>
-                  <Copy size={18} aria-hidden="true" />
-                  <p>
-                    มีที่ให้เพื่อนเสมอ
-                    <span>
-                      คัดลอกลิงก์ด้านบน แล้วส่งให้เพื่อน
-                      <br />
-                      ห้องหนึ่งอยู่ด้วยกันได้สูงสุด 5 คน
+                  <div className={styles.membersHeading}>
+                    <h2 id="live-members-title">
+                      <Users size={19} aria-hidden="true" /> คนในห้อง
+                    </h2>
+                    <span className={styles.count}>
+                      {present.length}
+                      <span> / {room.max_members}</span>
                     </span>
-                  </p>
-                </div>
-                <div className={styles.sidebarFooter}>
-                  <Button
-                    className={styles.leaveButton}
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      void leave();
-                    }}
-                  >
-                    <LogOut aria-hidden="true" />
-                    ออกจากห้อง
-                  </Button>
-                  <p>
-                    เมื่อปิดหน้านี้ สมาชิกทั่วไปจะหมดอายุ
-                    <br />
-                    หากขาดการเชื่อมต่อนานกว่า 2 นาที
-                  </p>
-                </div>
-              </aside>
-            </div>
+                  </div>
+                  <p className={styles.snapshot}>สมาชิกในห้องและความพร้อมรับชม</p>
+                  <ul className={styles.members}>
+                    {present.map((member) => (
+                      <li key={member.user_id} className={styles.member}>
+                        <RoomAvatar userId={member.user_id} size={36} />
+                        <div className={styles.memberInfo}>
+                          <p>
+                            <RoomPerson
+                              userId={member.user_id}
+                              fallback={member.nickname}
+                              avatar={false}
+                            />
+                            {member.user_id === self && (
+                              <span className={styles.you}>คุณ</span>
+                            )}
+                          </p>
+                          <span>
+                            {member.user_id === room.host_id
+                              ? "เจ้าของห้อง · "
+                              : ""}
+                            {onlineMembers.some(
+                              (entry) => entry.userId === member.user_id,
+                            )
+                              ? onlineMembers.some(
+                                  (entry) =>
+                                    entry.userId === member.user_id &&
+                                    entry.canPlay,
+                                )
+                                ? "พร้อมรับชม"
+                                : "คุยในแชทได้"
+                              : "ยังไม่ยืนยันการเชื่อมต่อ"}
+                          </span>
+                        </div>
+                        {member.user_id === room.host_id && (
+                          <Crown
+                            className={styles.crown}
+                            size={17}
+                            aria-label="เจ้าของห้อง"
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={styles.inviteHint}>
+                    <Copy size={18} aria-hidden="true" />
+                    <p>
+                      มีที่ให้เพื่อนเสมอ
+                      <span>
+                        คัดลอกลิงก์ด้านบน แล้วส่งให้เพื่อน
+                        <br />
+                        ห้องหนึ่งอยู่ด้วยกันได้สูงสุด 5 คน
+                      </span>
+                    </p>
+                  </div>
+                  <div className={styles.sidebarFooter}>
+                    <Button
+                      className={styles.leaveButton}
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        void leave();
+                      }}
+                    >
+                      <LogOut aria-hidden="true" />
+                      ออกจากห้อง
+                    </Button>
+                    <p>
+                      เมื่อปิดหน้านี้ สมาชิกทั่วไปจะหมดอายุ
+                      <br />
+                      หากขาดการเชื่อมต่อนานกว่า 2 นาที
+                    </p>
+                  </div>
+                </aside>
+              </div>
+            </SourceAccessProvider>
           </RoomPeopleProvider>
         )}
       </main>

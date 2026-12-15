@@ -1,5 +1,5 @@
 "use client";
-import { ListMusic, SkipForward, X, Music2 } from "lucide-react";
+import { ListMusic, SkipForward, X, Music2, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { QueueItem, QueueCurrent } from "@/lib/room/queue";
 import styles from "./live-room.module.css";
@@ -22,6 +22,12 @@ export function QueuePanel({
   self,
   attribution,
   onDismiss,
+  randomEnabled,
+  randomBusy,
+  randomAvailable,
+  randomError,
+  onRandomToggle,
+  onRandomRetry,
 }: {
   items: QueueItem[];
   canControl: boolean;
@@ -36,6 +42,12 @@ export function QueuePanel({
   self: string;
   attribution: QueueCurrent;
   onDismiss: () => Promise<boolean>;
+  randomEnabled: boolean;
+  randomBusy: boolean;
+  randomAvailable: boolean;
+  randomError: string;
+  onRandomToggle: () => void;
+  onRandomRetry: () => void;
 }) {
   return (
     <section className={styles.queuePanel} aria-label="คิววิดีโอของห้อง">
@@ -56,6 +68,38 @@ export function QueuePanel({
           เล่นถัดไป
         </Button>
       </header>
+      <div className={styles.randomControls}>
+        <Button
+          size="sm"
+          variant={randomEnabled ? "outline" : "ghost"}
+          aria-pressed={randomEnabled}
+          disabled={!randomAvailable || randomBusy}
+          onClick={onRandomToggle}
+        >
+          <Shuffle size={14} aria-hidden="true" />
+          สุ่มเพลงต่อ
+        </Button>
+        <span>
+          {randomBusy
+            ? "กำลังสุ่มเพลง…"
+            : randomEnabled
+              ? "เมื่อคิวหมด สุ่มเพิ่มครั้งละ 3 เพลง"
+              : "เปิดเพื่อสุ่มเพลงหลังคิวหมด"}
+        </span>
+        {randomError && (
+          <>
+            <p role="alert">{randomError}</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={randomBusy}
+              onClick={onRandomRetry}
+            >
+              ลองสุ่มใหม่
+            </Button>
+          </>
+        )}
+      </div>
       {current?.provider === "youtube" && (
         <div className={styles.queueCurrent}>
           {/^[A-Za-z0-9_-]{11}$/.test(current.ref) && (

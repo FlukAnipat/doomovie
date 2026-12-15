@@ -87,7 +87,7 @@ export function ProfileButton() {
     }
   }, []);
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !rewardSection) return;
     const refresh = () => {
       if (!document.hidden) void loadRewards();
     };
@@ -97,7 +97,7 @@ export function ProfileButton() {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [menuOpen, loadRewards]);
+  }, [menuOpen, rewardSection, loadRewards]);
   const request = useRef(0);
   useEffect(() => {
     let active = true;
