@@ -570,8 +570,17 @@ test("long song details fit without an inner scrollbar and borrow height from th
   const heading = page.getByRole("heading", { name: title, exact: true });
   const details = heading.locator("..");
   const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
-  for (const width of [1920, 1440, 1366, 1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const { width, height } of [
+    { width: 1920, height: 900 },
+    { width: 1440, height: 900 },
+    { width: 1366, height: 900 },
+    { width: 1280, height: 900 },
+    { width: 390, height: 900 },
+    { width: 320, height: 640 },
+    { width: 844, height: 390 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize({ width, height });
     await expect(heading).toBeVisible();
     const geometry = await details.evaluate((element) => {
       const bounds = element.getBoundingClientRect();

@@ -114,6 +114,7 @@
   gap: 14px;
   padding: 14px;
   align-items: stretch;
+  min-width: 0;
 }
 .page:has(.transportDock) .compactPlayer.cinema {
   grid-template-columns: minmax(0, 1fr);
@@ -231,7 +232,7 @@
 }
 .trackButtons button {
   font-size: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding-inline: 10px;
   border-radius: 30px;
 }

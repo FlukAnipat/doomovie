@@ -13,6 +13,9 @@
   display: flex;
   align-items: center;
   gap: 18px;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .adminBadge {
   display: inline-flex;
@@ -169,6 +172,12 @@
   color: #9eafc6;
   font-size: 12px;
   line-height: 1.7;
+}
+.cardHeading > div,
+.directoryHeading > div,
+.titleRow > div,
+.toggleRow > div {
+  min-width: 0;
 }
 .quickActions {
   display: grid;
@@ -409,6 +418,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  flex-wrap: wrap;
 }
 @media (max-width: 1000px) {
   .shell {
@@ -433,15 +443,15 @@
     display: none;
   }
   .sidebar nav {
-    display: flex;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 6px;
     padding-bottom: 6px;
   }
   .sidebar nav button {
     width: auto;
     flex-shrink: 0;
-    white-space: nowrap;
+    white-space: normal;
     padding: 10px 12px;
   }
   .sidebar nav small {
@@ -502,6 +512,22 @@
   }
 }
 @media (max-width: 420px) {
+  .card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+  .toggleRow {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .search {
+    flex-wrap: wrap;
+  }
+  .stats article strong {
+    font-size: clamp(22px, 7vw, 30px);
+    overflow-wrap: anywhere;
+  }
   .header :global(.brand) > span:last-child {
     display: none;
   }

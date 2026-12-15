@@ -68,6 +68,28 @@ test("app management includes every source menu with persisted URL and Netflix p
     fullPage: true,
   });
   expect(writes).toBe(2);
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 844, height: 390 },
+    { width: 768, height: 1024 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    const menu = page.getByRole("navigation", { name: "เมนูจัดการเว็บ" });
+    expect(
+      await menu.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
+    ).toBe(true);
+    await expect(
+      menu.getByRole("button", { name: "YouTube", exact: true }),
+    ).toBeVisible();
+  }
 });
 test("screen administration diagnoses a missing policy and restores it locked before explicit unlock", async ({
   page,

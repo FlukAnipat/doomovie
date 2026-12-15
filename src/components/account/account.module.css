@@ -15,6 +15,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .appAnnouncement {
   display: flex;
@@ -50,6 +51,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+  flex-wrap: wrap;
 }
 .ownedHeading h2 {
   font-size: 20px;
@@ -120,6 +122,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .ownedActions {
   flex-shrink: 0;
@@ -344,6 +347,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  min-width: 0;
 }
 .lobbyGrid p {
   line-height: 1.8;
@@ -359,6 +363,21 @@
   display: grid;
   place-items: center;
   padding: 24px;
+}
+@media (max-width: 420px) {
+  .lobbyHeader :global(.brand) > span:last-child {
+    display: none;
+  }
+  .lobby {
+    padding-block: 20px 40px;
+  }
+  .lobbyGrid {
+    gap: 16px;
+    margin-top: 24px;
+  }
+  .ownedActions > :is(a, button) {
+    flex: 1;
+  }
 }
 @media (max-width: 760px) {
   .authLayout {

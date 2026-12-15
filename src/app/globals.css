@@ -49,6 +49,15 @@ body {
   font-family: var(--font-anuphan), Tahoma, sans-serif;
   font-size: 15px;
   line-height: 1.65;
+  min-width: 0;
+  -webkit-text-size-adjust: 100%;
+}
+/* Wrap content rather than concealing horizontal overflow at document level. */
+:where(h1, h2, h3, h4, p, label, summary) {
+  overflow-wrap: anywhere;
+}
+:where(img, video) {
+  max-width: 100%;
 }
 button,
 input,
@@ -583,12 +592,16 @@ input[type="range"] {
   font-size: 23px;
   margin-bottom: 6px;
 }
+.modal-header > div,
+.modal :where(form, fieldset) {
+  min-width: 0;
+}
 .modal-header .muted {
   font-size: 13px;
 }
 .icon-button {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -601,6 +614,32 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+@media (pointer: coarse) {
+  [data-slot="button"] {
+    min-height: 44px;
+  }
+}
+@media (max-width: 600px) {
+  input:not([type="checkbox"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (max-height: 500px) {
+  .site-header {
+    height: auto;
+    min-height: 68px;
+    padding-block: 10px;
+  }
+  .modal-viewport {
+    padding: 12px;
+  }
+  .modal {
+    max-height: calc(100dvh - 24px);
+    padding: 18px;
+  }
 }
 .form-stack > label:not(.checkbox-label):not(.setting-row) {
   font-size: 13px;
