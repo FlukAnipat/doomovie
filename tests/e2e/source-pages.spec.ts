@@ -1409,9 +1409,13 @@ test("FIFO queue advances once on real player end and empties the room after its
   const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
   await expect(queue.locator("li")).toHaveCount(2);
   expect(counts.writes).toBe(0);
+  const retainedPlayer = await page.locator("iframe").elementHandle();
   await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
   await expect.poll(() => room.state.source?.ref).toBe("lmnopqrstuv");
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(await retainedPlayer!.evaluate((element) => element.isConnected)).toBe(
+    true,
+  );
   const finish = () =>
     page.evaluate(() => {
       const players = (

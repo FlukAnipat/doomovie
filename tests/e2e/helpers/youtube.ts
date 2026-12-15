@@ -14,7 +14,12 @@ window.YT = { Player: class {
     mount.replaceWith(this.iframe);
     (window.__youtubePlayers ??= []).push(this);
   }
-  cueVideoById(options) { this.id = options.videoId; this.state = 5; this.options.events.onStateChange({data:5,target:this}); }
+  cueVideoById(options) {
+    clearTimeout(this.timer); clearTimeout(this.endTimer); this.timer = null; this.endTimer = null;
+    this.id = options.videoId; this.position = options.startSeconds ?? 0; this.state = 5;
+    this.iframe.dataset.state = 'cued'; this.iframe.dataset.videoId = this.id;
+    this.options.events.onStateChange({data:5,target:this});
+  }
   playVideo() {
     if(this.state === 1 || this.timer) return;
     if(window.__blockAutoplayOnce && !this.muted) {

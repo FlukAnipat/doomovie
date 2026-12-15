@@ -104,6 +104,56 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("reuses the official iframe for the next song without resetting local audio or starting it hidden", async () => {
+    const h = setup();
+    const first = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await first;
+    h.visible();
+    h.adapter.setLocalAudio(63, false);
+    await h.adapter.play(h.action);
+    const player = h.instances[0]!;
+    const plays = player.playVideo.mock.calls.length;
+    Object.assign(document, { visibilityState: "hidden" });
+    await h.adapter.load({ provider: "youtube", ref: "lmnopqrstuv" }, h.action);
+    expect(h.instances).toHaveLength(1);
+    expect(player.destroy).not.toHaveBeenCalled();
+    expect(player.cueVideoById).toHaveBeenLastCalledWith({
+      videoId: "lmnopqrstuv",
+    });
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 63, muted: false });
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
+    expect(player.playVideo).toHaveBeenCalledTimes(plays);
+    Object.assign(document, { visibilityState: "visible" });
+    h.visible();
+    await h.adapter.play(h.action);
+    expect(h.adapter.snapshot().playing).toBe(true);
+    h.adapter.dispose();
+  });
+  it("cancels a pending next-song cue and tears down the retained iframe on abort", async () => {
+    const h = setup();
+    const first = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await first;
+    h.instances[0]!.cueVideoById.mockImplementation(() => {});
+    const next = h.adapter.load(
+      { provider: "youtube", ref: "lmnopqrstuv" },
+      h.action,
+    );
+    expect(h.adapter.snapshot().ready).toBe(false);
+    h.abort.abort();
+    await expect(next).rejects.toMatchObject({ name: "AbortError" });
+    expect(h.instances[0]!.destroy).toHaveBeenCalledOnce();
+    h.adapter.dispose();
+  });
   it("does not publish transient pauses from an app seek as room commands", async () => {
     vi.useFakeTimers();
     const h = setup();

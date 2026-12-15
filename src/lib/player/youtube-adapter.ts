@@ -26,6 +26,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private disposed = false;
   private generation = 0;
   private pendingCancel: (() => void) | null = null;
+  private pendingCue: ((error?: Error) => void) | null = null;
   private error = "";
   private autoplayBlocked = false;
   private mutedAutoplayAttempted = false;
@@ -55,6 +56,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     return {
       ready: Boolean(
         player &&
+        !this.pendingCue &&
         !this.error &&
         ([0, 1, 2, 5].includes(state) || (state === -1 && this.cued)),
       ),
@@ -160,6 +162,8 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.generation++;
     this.pendingCancel?.();
     this.pendingCancel = null;
+    this.pendingCue?.(abortError());
+    this.pendingCue = null;
     this.observer?.disconnect();
     this.observer = null;
     const player = this.player;
@@ -184,6 +188,57 @@ export class YouTubeAdapter implements PlayerAdapter {
       !/^[A-Za-z0-9_-]{11}$/.test(source.ref)
     )
       throw new Error("รหัสวิดีโอ YouTube ไม่ถูกต้อง");
+    if (
+      this.player &&
+      this.apiReady &&
+      !this.error &&
+      !this.pendingCancel &&
+      !this.pendingCue
+    ) {
+      // Keep the official iframe, its local audio settings and fullscreen
+      // session. Cueing is not a playback request: play() still checks actual
+      // visibility, and browser/provider autoplay restrictions still apply.
+      this.audioSnapshot();
+      this.cued = false;
+      this.transport = null;
+      this.lastStableState = null;
+      this.autoplayBlocked = false;
+      this.mutedAutoplayAttempted = false;
+      this.gestureRecovered = false;
+      this.syncTransitionUntil = performance.now() + 1000;
+      const player = this.player;
+      const generation = this.generation;
+      await new Promise<void>((resolve, reject) => {
+        const finish = (error?: Error) => {
+          if (this.pendingCue !== finish) return;
+          this.pendingCue = null;
+          clearTimeout(timer);
+          action.signal.removeEventListener("abort", abort);
+          if (error) reject(error);
+          else resolve();
+        };
+        const abort = () => {
+          finish(abortError());
+          if (generation === this.generation) this.clear();
+        };
+        const timer = setTimeout(() => {
+          finish(new Error("YouTube ยังไม่พร้อม ตรวจสอบเครือข่ายแล้วลองโหลดใหม่"));
+          if (generation === this.generation) this.clear();
+        }, 15_000);
+        this.pendingCue = finish;
+        action.signal.addEventListener("abort", abort, { once: true });
+        try {
+          player.cueVideoById({ videoId: source.ref });
+        } catch (error) {
+          finish(
+            error instanceof Error ? error : new Error("เปลี่ยนวิดีโอไม่สำเร็จ"),
+          );
+          if (generation === this.generation) this.clear();
+        }
+      });
+      this.check(action);
+      return;
+    }
     this.clear();
     this.error = "";
     this.autoplayBlocked = false;
@@ -263,7 +318,10 @@ export class YouTubeAdapter implements PlayerAdapter {
               const previousStable = this.lastStableState;
               if (event.data === 1 || event.data === 2 || event.data === 5)
                 this.lastStableState = event.data;
-              if (event.data === 5) this.cued = true;
+              if (event.data === 5) {
+                this.cued = true;
+                this.pendingCue?.();
+              }
               if (event.data === 1) {
                 this.gestureRecovered ||= this.autoplayBlocked;
                 this.autoplayBlocked = false;
@@ -295,6 +353,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;
               this.error = youtubeError(event.data);
+              this.pendingCue?.(new Error(this.error));
               finish(new Error(this.error));
               this.onChange();
             },
