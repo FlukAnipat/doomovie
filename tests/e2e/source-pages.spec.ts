@@ -738,6 +738,38 @@ test("favorites dropdown creates private custom categories and checks a song int
   await expect(favorites.getByRole("listitem")).toHaveCount(1);
 });
 
+test("scrolling the room keeps the same official player visible in a dismissible in-page mini-player", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fixture(page);
+  const iframe = await page.locator("iframe").elementHandle();
+  const host = page.locator("[data-floating]");
+  await expect(host).toHaveAttribute("data-floating", "false");
+  await page.getByTestId("live-room-scroll").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(host).toHaveAttribute("data-floating", "true");
+  const bounds = await page.locator("iframe").boundingBox();
+  expect(bounds!.width).toBeGreaterThanOrEqual(200);
+  expect(bounds!.height).toBeGreaterThanOrEqual(198);
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+  expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
+  await page
+    .getByRole("button", { name: "กลับไปตัวเล่นหลัก", exact: true })
+    .click();
+  await expect(host).toHaveAttribute("data-floating", "false");
+  await page.getByTestId("live-room-scroll").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(host).toHaveAttribute("data-floating", "true");
+  await page.getByRole("button", { name: "ปิดตัวเล่นลอย", exact: true }).click();
+  await expect(host).toHaveAttribute("data-floating", "false");
+  expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
 async function fixture(
   page: Page,
   guest = false,

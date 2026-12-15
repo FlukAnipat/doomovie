@@ -90,8 +90,11 @@ export class YouTubeAdapter implements PlayerAdapter {
     let right = Math.min(window.innerWidth, rect.right);
     let top = Math.max(0, rect.top);
     let bottom = Math.min(window.innerHeight, rect.bottom);
+    // The in-page mini-player is fixed to the viewport, outside the original
+    // stage's scroll clipping. Use its real screen rectangle, not that slot.
+    const viewportFixed = getComputedStyle(this.host).position === "fixed";
     for (
-      let parent = this.host.parentElement;
+      let parent = viewportFixed ? null : this.host.parentElement;
       parent;
       parent = parent.parentElement
     ) {

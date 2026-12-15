@@ -18,6 +18,7 @@ function setup() {
     visibilityState: "visible",
   });
   vi.stubGlobal("window", { location: { origin: "https://doomovie.example" } });
+  vi.stubGlobal("getComputedStyle", () => ({ position: "static" }));
   let intersection: IntersectionObserverCallback;
   vi.stubGlobal(
     "IntersectionObserver",
@@ -104,6 +105,47 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("uses the visible fixed mini-player rectangle instead of its offscreen slot without allowing hidden-tab play", async () => {
+    const h = setup();
+    Object.assign(window, { innerWidth: 390, innerHeight: 844 });
+    h.host.getBoundingClientRect = () =>
+      ({
+        left: 12,
+        right: 368,
+        top: 400,
+        bottom: 600,
+        width: 356,
+        height: 200,
+      }) as DOMRect;
+    Object.assign(h.host, {
+      parentElement: {
+        getBoundingClientRect: () => ({
+          left: 0,
+          right: 390,
+          top: -800,
+          bottom: -600,
+        }),
+      },
+    });
+    vi.stubGlobal("getComputedStyle", (element: unknown) =>
+      element === h.host
+        ? { position: "fixed" }
+        : { overflowX: "hidden", overflowY: "hidden" },
+    );
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    await h.adapter.play(h.action);
+    expect(h.adapter.snapshot().playing).toBe(true);
+    Object.assign(document, { visibilityState: "hidden" });
+    await expect(h.adapter.play(h.action)).rejects.toMatchObject({
+      name: "PlayerNotVisibleError",
+    });
+    h.adapter.dispose();
+  });
   it("reuses the official iframe for the next song without resetting local audio or starting it hidden", async () => {
     const h = setup();
     const first = h.adapter.load(

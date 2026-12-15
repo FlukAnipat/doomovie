@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
+import {
+  Film,
+  Plus,
+  SquarePlay,
+  MonitorPlay,
+  Volume2,
+  X,
+  Pin,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -106,6 +114,22 @@ export function LivePlayer({
   });
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [floatEnabled, setFloatEnabled] = useState(true);
+  const [stageAway, setStageAway] = useState(false);
+  useEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        // This is a visible in-page mini-player, not hidden-tab playback.
+        if (document.visibilityState === "visible" && entry)
+          setStageAway(entry.intersectionRatio < 0.55);
+      },
+      { threshold: [0, 0.55, 1] },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const [localNotice, setLocalNotice] = useState("");
   useEffect(() => {
     const changed = () =>
@@ -134,6 +158,16 @@ export function LivePlayer({
   }
   const html5 = source?.provider === "html5";
   const isYouTube = source?.provider === "youtube";
+  const floating =
+    floatEnabled &&
+    stageAway &&
+    isYouTube &&
+    youtubeConsent &&
+    !player.chatOnly &&
+    !sourceOpen &&
+    !screenActive &&
+    !fullscreen &&
+    connected;
   function showYouTube() {
     youtubeRef.current?.scrollIntoView({
       block: "center",
@@ -259,7 +293,8 @@ export function LivePlayer({
                 </video>
                 <div
                   ref={youtubeRef}
-                  className={styles.youtubeFrame}
+                  className={`${styles.youtubeFrame} ${floating ? styles.floatingYouTube : ""}`}
+                  data-floating={floating}
                   hidden={
                     !isYouTube ||
                     player.chatOnly ||
@@ -267,6 +302,32 @@ export function LivePlayer({
                     sourceOpen
                   }
                 />
+                {floating && (
+                  <div
+                    className={styles.floatingBar}
+                    aria-label="ควบคุมตัวเล่นลอย"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        stage.current?.scrollIntoView({
+                          block: "center",
+                          behavior: "instant",
+                        })
+                      }
+                    >
+                      <SquarePlay size={16} aria-hidden="true" />
+                      กลับไปตัวเล่นหลัก
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="ปิดตัวเล่นลอย"
+                      onClick={() => setFloatEnabled(false)}
+                    >
+                      <X size={18} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
                 {(!source ||
                   (!html5 && !isYouTube) ||
                   player.chatOnly ||
@@ -400,6 +461,15 @@ export function LivePlayer({
                       </Button>
                     )}
                   <div className={styles.trackButtons}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-pressed={floatEnabled}
+                      onClick={() => setFloatEnabled(!floatEnabled)}
+                    >
+                      <Pin size={14} aria-hidden="true" />
+                      ตัวเล่นลอย
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
