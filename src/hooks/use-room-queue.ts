@@ -12,6 +12,7 @@ import {
 import type { z } from "zod";
 import { subscribeQueueInvalidation } from "@/lib/room/queue-updates";
 import type { PlaybackState } from "@/lib/player/state";
+import { recordPlaybackDiagnostic } from "@/lib/player/playback-diagnostics";
 
 export function useRoomQueue({
   roomId,
@@ -149,6 +150,10 @@ export function useRoomQueue({
         if (stop.signal.aborted) return false;
         version.current++;
         apply(result);
+        if (name === "advance_room_queue" && args.p_finished)
+          recordPlaybackDiagnostic("queue-completion", {
+            applied: result.applied,
+          });
         if (
           name === "advance_room_queue" &&
           args.p_finished &&

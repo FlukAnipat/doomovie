@@ -20,6 +20,7 @@ import { TransportDock } from "./transport-dock";
 import { RoomPerson } from "./room-people";
 import { useSourceAccess } from "./source-access";
 import { useRoomRandom } from "@/hooks/use-room-random";
+import { PlaybackDiagnostics } from "./playback-diagnostics";
 export function LivePlayer({
   room,
   self,
@@ -468,6 +469,7 @@ export function LivePlayer({
                     เลือกความละเอียดจริงที่วิดีโอรองรับจากปุ่มตั้งค่าในตัวเล่น YouTube ·
                     การเล่นเมื่อเปลี่ยนแท็บขึ้นกับเบราว์เซอร์
                   </p>
+                  <PlaybackDiagnostics />
                 </details>
               </div>
             )}

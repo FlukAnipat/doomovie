@@ -1,4 +1,5 @@
 import type { PlayerAction, PlayerAdapter, Source } from "./types";
+import { recordPlaybackDiagnostic } from "./playback-diagnostics";
 import {
   loadYouTubeApi,
   youtubeError,
@@ -117,6 +118,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   setLocalAudio(volume: number, muted: boolean) {
     if (!Number.isFinite(volume)) return;
+    recordPlaybackDiagnostic("audio", { volume, muted });
     this.localVolume = Math.max(0, Math.min(100, volume));
     this.localMuted = muted;
     if (!this.apiReady || !this.player) return;
@@ -148,6 +150,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.transport?.state === state && now - this.transport.at < 2000)
       return;
     this.transport = { state, at: now };
+    recordPlaybackDiagnostic("transport", { state });
     if (state === 1) this.player.playVideo();
     else this.player.pauseVideo();
   }
@@ -191,6 +194,7 @@ export class YouTubeAdapter implements PlayerAdapter {
       !/^[A-Za-z0-9_-]{11}$/.test(source.ref)
     )
       throw new Error("รหัสวิดีโอ YouTube ไม่ถูกต้อง");
+    recordPlaybackDiagnostic("cue", { reused: !!this.player && this.apiReady });
     if (
       this.player &&
       this.apiReady &&
@@ -318,6 +322,13 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onStateChange: (event) => {
               if (this.disposed || generation !== this.generation) return;
+              const audio = this.audioSnapshot();
+              recordPlaybackDiagnostic("provider-state", {
+                state: event.data,
+                position: this.player?.getCurrentTime() ?? 0,
+                duration: this.player?.getDuration() ?? 0,
+                ...audio,
+              });
               const previousStable = this.lastStableState;
               if (event.data === 1 || event.data === 2 || event.data === 5)
                 this.lastStableState = event.data;
@@ -355,6 +366,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;
+              recordPlaybackDiagnostic("provider-error", { state: event.data });
               this.error = youtubeError(event.data);
               this.pendingCue?.(new Error(this.error));
               finish(new Error(this.error));
@@ -362,6 +374,10 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onAutoplayBlocked: () => {
               if (this.disposed || generation !== this.generation) return;
+              recordPlaybackDiagnostic(
+                "provider-autoplay-blocked",
+                this.audioSnapshot(),
+              );
               this.autoplayBlocked = true;
               this.transport = null;
               // Muted autoplay is browser-supported, not a permission bypass.
@@ -425,15 +441,19 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   async play(action: PlayerAction) {
     this.check(action);
-    if (this.autoplayBlocked)
+    if (this.autoplayBlocked) {
+      recordPlaybackDiagnostic("app-play-blocked", { reason: "autoplay" });
       throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
+    }
     if (!this.apiReady) return;
     if (document.visibilityState !== "visible") {
+      recordPlaybackDiagnostic("app-play-blocked", { reason: "tab-hidden" });
       const error = new Error("เครื่องนี้ยังไม่เริ่มเพลง: รอให้กลับมาหน้าตัวเล่น");
       error.name = "PlayerTabHiddenError";
       throw error;
     }
     if (!this.isVisible()) {
+      recordPlaybackDiagnostic("app-play-blocked", { reason: "offscreen" });
       const error = new Error(
         "เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น",
       );

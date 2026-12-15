@@ -20,6 +20,7 @@ import {
 } from "@/lib/player/state";
 import { RoomAdapter } from "@/lib/player/room-adapter";
 import { YouTubeAdapter } from "@/lib/player/youtube-adapter";
+import { recordPlaybackDiagnostic } from "@/lib/player/playback-diagnostics";
 
 type Runtime = {
   engine: SyncEngine;
@@ -146,6 +147,7 @@ export function useRoomPlayer(
       adapter,
       () => clock.read(),
       (view) => {
+        recordPlaybackDiagnostic("sync", { status: view.status });
         loading = view.status === "loading";
         if (loading) failedMedia = false;
         if (view.status === "error") failedMedia = true;

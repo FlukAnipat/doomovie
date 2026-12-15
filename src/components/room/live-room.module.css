@@ -856,6 +856,38 @@
   cursor: pointer;
   padding-block: 5px;
 }
+.playbackDiagnostics {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.playbackDiagnostics p {
+  margin-block: 8px;
+  line-height: 1.7;
+}
+.playbackDiagnostics > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.playbackDiagnostics label {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.playbackDiagnostics textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--foreground);
+  font-family: monospace;
+  resize: vertical;
+}
 .queuePanel {
   position: relative;
   min-width: 0;

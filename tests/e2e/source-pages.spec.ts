@@ -768,6 +768,9 @@ test("a hidden next-song cue shows local waiting without claiming playback or re
   page,
 }) => {
   const { room } = await fixture(page);
+  await page.getByText("ข้อมูลและการใช้งาน", { exact: true }).click();
+  await page.getByText("ตรวจปัญหาเสียง", { exact: true }).click();
+  await page.getByRole("button", { name: "เริ่มตรวจเสียง", exact: true }).click();
   const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
   await panel
     .getByLabel("วางลิงก์ YouTube", { exact: true })
@@ -803,6 +806,16 @@ test("a hidden next-song cue shows local waiting without claiming playback or re
   await expect(
     page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
   ).not.toContainText("เครื่องนี้ยังไม่เล่น");
+  await page
+    .getByRole("button", { name: "หยุดและดูผลตรวจ", exact: true })
+    .click();
+  const report = await page
+    .getByLabel("ผลตรวจเสียง", { exact: true })
+    .inputValue();
+  expect(report).toContain('"reason": "tab-hidden"');
+  expect(report).toContain('"event": "provider-state"');
+  expect(report).not.toContain("access_token");
+  expect(report).not.toContain(room.id);
 });
 
 async function fixture(

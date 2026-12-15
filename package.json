@@ -31,7 +31,7 @@
     "db:types": "node scripts/generate-database-types.mjs",
     "db:sql": "node scripts/bundle-supabase-sql.mjs",
     "db:sql:check": "node scripts/bundle-supabase-sql.mjs --check",
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+    "check": "pnpm icons:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
