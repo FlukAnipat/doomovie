@@ -239,6 +239,54 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("does not resume a song paused by the owner before visible recovery", async () => {
+    const h = setup();
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    h.engine.accept(state({ rev: 2, status: "paused", position: 25 }));
+    await h.engine.flush();
+    vi.mocked(h.adapter.play).mockClear();
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.play).not.toHaveBeenCalled();
+    expect(h.engine.canonical()?.status).toBe("paused");
+    h.engine.stop();
+  });
+  it.each(["chat-only", "disconnected"] as const)(
+    "never plays during local recovery in %s mode",
+    async (mode) => {
+      const h = setup();
+      h.engine.setConnected(true);
+      h.engine.accept(state());
+      await h.engine.flush();
+      if (mode === "chat-only") h.engine.setCanPlay(false);
+      else h.engine.setConnected(false);
+      await h.engine.flush();
+      vi.mocked(h.adapter.play).mockClear();
+      h.engine.tick();
+      await h.engine.flush();
+      expect(h.adapter.play).not.toHaveBeenCalled();
+      h.engine.stop();
+    },
+  );
+  it("uses the latest canonical source and revision on recovery instead of stale local state", async () => {
+    const h = setup();
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    const next = {
+      provider: "html5" as const,
+      ref: "https://media.example/new.mp4",
+    };
+    h.engine.accept(state({ rev: 4, source: next, position: 42 }));
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.load).toHaveBeenLastCalledWith(next, expect.anything());
+    expect(h.engine.canonical()?.rev).toBe(4);
+    expect(h.adapter.seek).toHaveBeenLastCalledWith(42, expect.anything());
+    h.engine.stop();
+  });
   it("reports a silent hidden source as pending before any clock seek and rejoins only on visible recovery", async () => {
     const h = setup();
     h.adapter.supports = () => true;

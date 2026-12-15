@@ -118,8 +118,23 @@ export function useRoomPlayer(
           );
         if (mayPublishNative && canonical?.source && nativeStatus) {
           const ref = canonical.source.ref;
+          const revision = canonical.rev;
           queueMicrotask(() => {
-            if (stop.signal.aborted || runtime.current?.engine !== engine)
+            const latest = context.current;
+            const state = engine.canonical();
+            if (
+              stop.signal.aborted ||
+              runtime.current?.engine !== engine ||
+              state?.rev !== revision ||
+              state.source?.ref !== ref ||
+              !latest.connected ||
+              latest.recovering ||
+              access.current.suspended ||
+              access.current.chatOnly ||
+              !access.current.youtubeConsent ||
+              (latest.room.host_only_control &&
+                latest.room.host_id !== latest.self)
+            )
               return;
             void nativeCommand
               .current(nativeStatus, snapshot.position, ref)
@@ -230,6 +245,19 @@ export function useRoomPlayer(
     element.addEventListener("error", failed);
     const visible = () => {
       if (document.visibilityState === "visible") {
+        const state = engine.canonical();
+        if (
+          state?.status === "playing" &&
+          state.source?.provider === "youtube" &&
+          context.current.connected &&
+          !context.current.recovering &&
+          access.current.youtubeConsent &&
+          !access.current.chatOnly &&
+          !access.current.suspended
+        )
+          youtubeAdapter.beginLocalRecovery();
+        // The engine remains the only owner of source/revision alignment.
+        // No direct seek/play and no room command is issued by visibility.
         void sample(true);
         engine.tick();
       }

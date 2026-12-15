@@ -32,6 +32,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private autoplayBlocked = false;
   private mutedAutoplayAttempted = false;
   private gestureRecovered = false;
+  private recoveringLocally = false;
   private transport: { state: 1 | 2; at: number } | null = null;
   private lastStableState: 1 | 2 | 5 | null = null;
   private syncTransitionUntil = -Infinity;
@@ -140,6 +141,12 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.gestureRecovered = false;
     return recovered;
   }
+  /** Marks subsequent provider transitions as local synchronization, never a
+   * room control gesture. Does not play, seek, unmute or grant visibility. */
+  beginLocalRecovery() {
+    if (this.apiReady && !this.snapshot().playing)
+      this.recoveringLocally = true;
+  }
   private requestTransport(state: 1 | 2) {
     if (!this.apiReady || !this.player) return;
     if (this.player.getPlayerState() === state) {
@@ -186,6 +193,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.lastStableState = null;
     this.syncTransitionUntil = -Infinity;
     this.gestureRecovered = false;
+    this.recoveringLocally = false;
   }
   async load(source: Source, action: PlayerAction) {
     if (this.disposed || !action.isCurrent()) throw abortError();
@@ -212,6 +220,7 @@ export class YouTubeAdapter implements PlayerAdapter {
       this.autoplayBlocked = false;
       this.mutedAutoplayAttempted = false;
       this.gestureRecovered = false;
+      this.recoveringLocally = false;
       this.syncTransitionUntil = performance.now() + 1000;
       const player = this.player;
       const generation = this.generation;
@@ -340,7 +349,9 @@ export class YouTubeAdapter implements PlayerAdapter {
                 this.gestureRecovered ||= this.autoplayBlocked;
                 this.autoplayBlocked = false;
               }
-              const appIssued = this.transport !== null;
+              const appIssued =
+                this.transport !== null || this.recoveringLocally;
+              if (event.data === 1) this.recoveringLocally = false;
               if (this.transport?.state === event.data) this.transport = null;
               if (event.data === 5 || event.data === 1 || event.data === 2)
                 finish();
@@ -366,6 +377,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;
+              this.recoveringLocally = false;
               recordPlaybackDiagnostic("provider-error", { state: event.data });
               this.error = youtubeError(event.data);
               this.pendingCue?.(new Error(this.error));
@@ -374,6 +386,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onAutoplayBlocked: () => {
               if (this.disposed || generation !== this.generation) return;
+              this.recoveringLocally = false;
               recordPlaybackDiagnostic(
                 "provider-autoplay-blocked",
                 this.audioSnapshot(),
@@ -464,6 +477,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   async pause(action: PlayerAction) {
     this.check(action);
+    this.recoveringLocally = false;
     this.requestTransport(2);
   }
   async seek(position: number, action: PlayerAction, playing?: boolean) {

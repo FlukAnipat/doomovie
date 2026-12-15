@@ -234,7 +234,10 @@
 .dockTrack .dockLocalStatus {
   color: #ffe1a6;
   font-size: 10px;
-  white-space: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
 }
 .trackOverview > span.trackSync {
   font-size: 11px;

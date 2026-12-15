@@ -105,6 +105,27 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("suppresses the local recovery PLAYING transition but preserves later native clicks", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.adapter.beginLocalRecovery();
+    h.onChange.mockClear();
+    h.instances[0]!.state = 1;
+    h.options().events.onStateChange({ data: 1, target: h.instances[0]! });
+    expect(h.onChange).not.toHaveBeenCalledWith(true, "playing");
+    expect(h.onChange).toHaveBeenCalledWith(true);
+    h.onChange.mockClear();
+    h.instances[0]!.state = 2;
+    h.options().events.onStateChange({ data: 2, target: h.instances[0]! });
+    expect(h.onChange).toHaveBeenCalledWith(true, "paused");
+    h.adapter.dispose();
+  });
   it("uses the visible fixed mini-player rectangle instead of its offscreen slot without allowing hidden-tab play", async () => {
     const h = setup();
     Object.assign(window, { innerWidth: 390, innerHeight: 844 });
