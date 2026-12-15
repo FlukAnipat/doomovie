@@ -1,0 +1,86 @@
+.page main {
+  max-width: 1100px;
+  margin: 32px auto;
+  display: grid;
+  gap: 20px;
+}
+.page h1 {
+  font-size: clamp(25px, 4vw, 36px);
+  color: #f3f8ff;
+}
+.page p {
+  color: #b8c5d5;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.page a {
+  color: #70edc7;
+}
+.note {
+  padding: 14px;
+  background: #142337;
+  border-radius: 12px;
+}
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid #29394b;
+  border-radius: 16px;
+  background: #101e30;
+}
+.tableWrap table {
+  width: 100%;
+  min-width: 660px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tableWrap :is(th, td) {
+  text-align: left;
+  padding: 16px;
+  border-bottom: 1px solid #29394b;
+  overflow-wrap: anywhere;
+}
+.tableWrap thead {
+  color: #70edc7;
+}
+.tableWrap th {
+  max-width: 260px;
+}
+.tableWrap small {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  color: #70edc7;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.preferences {
+  display: grid;
+  gap: 16px;
+  max-width: 600px;
+  border: 1px solid #29394b;
+  border-radius: 16px;
+  padding: 20px;
+  background: #101e30;
+}
+.preferences h2 {
+  font-size: 20px;
+}
+.preferences label {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.preferences input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px;
+  background: #0b1620;
+  border: 1px solid #34465b;
+  border-radius: 8px;
+  color: #fff;
+}

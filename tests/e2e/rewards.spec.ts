@@ -56,6 +56,17 @@ test("daily reward, achievement, confirmed purchase, owned cosmetics and ledger 
     }[],
   };
   let purchases = 0;
+  await page.route("**/rest/v1/rpc/my_daily_music_activity", (route) =>
+    route.fulfill({
+      json: {
+        day: "2026-12-15",
+        listened: 1,
+        enqueued: 2,
+        listenTarget: 3,
+        enqueueTarget: 4,
+      },
+    }),
+  );
   await page.route("**/rest/v1/rpc/my_profile", (route) =>
     route.fulfill({
       json: {
@@ -126,6 +137,12 @@ test("daily reward, achievement, confirmed purchase, owned cosmetics and ledger 
     await expect(page.getByRole("dialog")).toBeVisible();
   }
   await open("ภารกิจประจำวัน");
+  const missions = page.getByRole("region", { name: "ภารกิจเพลงประจำวัน" });
+  await expect(missions).toContainText("เพิ่มเพลงเข้าคิวอย่างน้อย 4 เพลง");
+  await expect(
+    missions.getByRole("progressbar", { name: "ฟังเพลงอย่างน้อย 3 เพลง" }),
+  ).toHaveAttribute("value", "1");
+  await expect(missions).toContainText("ไม่มีเหรียญหรือ XP");
   await page.getByRole("button", { name: "เช็กอินรับรางวัล" }).click();
   await expect(
     page.getByRole("button", { name: "รับรางวัลวันนี้แล้ว" }),

@@ -1040,3 +1040,41 @@ strong.violet,
     transition: none;
   }
 }
+.musicMissions {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin-top: 16px;
+  background: #111d31;
+}
+.musicMissions h3 {
+  color: #f4f8ff;
+  font-size: 16px;
+}
+.musicMissions > p,
+.musicMissions > small {
+  color: #afbed1;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.musicMission {
+  display: grid;
+  gap: 10px;
+}
+.musicMission > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.musicMission span {
+  color: #70edc7;
+}
+.musicMission progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #70edc7;
+}

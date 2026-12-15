@@ -239,6 +239,29 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("retries autoplay for a new song without retrying a blocked song on every revision", async () => {
+    const h = setup();
+    vi.mocked(h.adapter.play).mockRejectedValueOnce(
+      new DOMException("blocked", "NotAllowedError"),
+    );
+    h.engine.setConnected(true);
+    h.engine.accept(state());
+    await h.engine.flush();
+    expect(h.views.at(-1)?.status).toBe("awaiting-gesture");
+    h.engine.accept(state({ rev: 2 }));
+    await h.engine.flush();
+    expect(h.adapter.play).toHaveBeenCalledTimes(1);
+    h.engine.accept(
+      state({
+        rev: 3,
+        source: { provider: "html5", ref: "https://media.example/next.mp4" },
+      }),
+    );
+    await h.engine.flush();
+    expect(h.adapter.play).toHaveBeenCalledTimes(2);
+    expect(h.views.at(-1)?.status).toBe("synced");
+    h.engine.stop();
+  });
   it("does not turn an ended source into paused while retaining it for reconnect", async () => {
     const h = setup();
     h.engine.setConnected(true);

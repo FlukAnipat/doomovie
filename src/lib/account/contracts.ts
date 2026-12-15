@@ -52,7 +52,7 @@ export const credentialMessage =
 
 /** Only known app destinations; never redirect to a supplied origin or arbitrary path. */
 export function accountNext(value: string | null | undefined): string {
-  if (value === "/admin") return value;
+  if (value === "/admin" || value === "/statistics") return value;
   return value &&
     /^\/room\/[A-HJ-NP-Z2-9]{6,8}(?:\/(?:youtube|netflix|links|uploads))?$/.test(
       value,

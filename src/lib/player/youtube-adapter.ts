@@ -32,6 +32,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private gestureRecovered = false;
   private transport: { state: 1 | 2; at: number } | null = null;
   private lastStableState: 1 | 2 | 5 | null = null;
+  private syncTransitionUntil = -Infinity;
   private visible = false;
   private apiReady = false;
   private cued = false;
@@ -173,6 +174,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.cued = false;
     this.transport = null;
     this.lastStableState = null;
+    this.syncTransitionUntil = -Infinity;
     this.gestureRecovered = false;
   }
   async load(source: Source, action: PlayerAction) {
@@ -275,6 +277,7 @@ export class YouTubeAdapter implements PlayerAdapter {
               // App-issued transitions and ENDED never become user commands.
               const nativeStatus =
                 !appIssued &&
+                performance.now() >= this.syncTransitionUntil &&
                 this.cued &&
                 this.isVisible() &&
                 ((event.data === 2 && previousStable === 1) ||
@@ -381,6 +384,9 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (!Number.isFinite(position) || position < 0)
       throw new Error("ตำแหน่ง YouTube ไม่ถูกต้อง");
     const shouldPlay = playing ?? this.player?.getPlayerState() === 1;
+    // YouTube may emit PLAYING -> PAUSED while seeking/cueing the next
+    // source. These are provider transitions, not a user's room pause.
+    this.syncTransitionUntil = performance.now() + 1000;
     this.player?.seekTo(position, true);
     if (!shouldPlay) this.requestTransport(2);
   }

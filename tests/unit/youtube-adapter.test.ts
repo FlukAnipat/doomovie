@@ -104,6 +104,33 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("does not publish transient pauses from an app seek as room commands", async () => {
+    vi.useFakeTimers();
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    await h.adapter.play(h.action);
+    await h.adapter.seek(35, h.action, true);
+    h.onChange.mockClear();
+    h.instances[0]!.state = 2;
+    h.options().events.onStateChange({ data: 2, target: h.instances[0]! });
+    expect(h.onChange).not.toHaveBeenCalledWith(true, "paused");
+    expect(h.onChange).toHaveBeenCalledWith(true);
+    // Once the seek settles, actual native clicks still control the room.
+    await vi.advanceTimersByTimeAsync(1001);
+    h.instances[0]!.state = 1;
+    h.options().events.onStateChange({ data: 1, target: h.instances[0]! });
+    h.onChange.mockClear();
+    h.instances[0]!.state = 2;
+    h.options().events.onStateChange({ data: 2, target: h.instances[0]! });
+    expect(h.onChange).toHaveBeenCalledWith(true, "paused");
+    h.adapter.dispose();
+  });
   it("distinguishes visible native clicks from app-issued sync transitions", async () => {
     const h = setup();
     const load = h.adapter.load(

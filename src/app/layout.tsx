@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Anuphan, Mitr } from "next/font/google";
 import "./globals.css";
+import { AppPresence } from "@/components/account/app-presence";
 
 const anuphan = Anuphan({
   subsets: ["thai", "latin"],
@@ -27,7 +28,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="th" className={`dark ${anuphan.variable} ${mitr.variable}`}>
-      <body>{children}</body>
+      <body>
+        <AppPresence />
+        {children}
+      </body>
     </html>
   );
 }

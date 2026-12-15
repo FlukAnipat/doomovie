@@ -33,6 +33,10 @@ import {
 } from "@/lib/account/rewards";
 import { RewardsDialog } from "./rewards-dialog";
 import rewardStyles from "./rewards.module.css";
+import {
+  statisticsRpc,
+  statisticsAccessSchema,
+} from "@/lib/account/statistics";
 
 async function readProfile() {
   await ensureSession();
@@ -64,6 +68,7 @@ export function ProfileButton() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [rewards, setRewards] = useState<Rewards | null>(null);
+  const [statisticsAvailable, setStatisticsAvailable] = useState(false);
   const [rewardSection, setRewardSection] = useState<RewardSection | null>(
     null,
   );
@@ -84,6 +89,18 @@ export function ProfileButton() {
       setRewards(null);
     } finally {
       rewardLoading.current = false;
+    }
+    try {
+      const access = statisticsAccessSchema.parse(
+        await statisticsRpc(
+          "my_statistics_access",
+          {},
+          AbortSignal.timeout(8000),
+        ),
+      );
+      setStatisticsAvailable(access.statistics);
+    } catch {
+      setStatisticsAvailable(false);
     }
   }, []);
   useEffect(() => {
@@ -307,6 +324,14 @@ export function ProfileButton() {
               >
                 <Coins aria-hidden="true" />
                 <span>เหรียญและสถิติ</span>
+              </Menu.Item>
+              <Menu.Item
+                disabled={!statisticsAvailable}
+                className={styles.menuItem}
+                onClick={() => router.push("/statistics")}
+              >
+                <Trophy aria-hidden="true" />
+                <span>สถิติสมาชิก</span>
               </Menu.Item>
               {profile?.role === "admin" && (
                 <>

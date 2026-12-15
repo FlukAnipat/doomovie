@@ -53,6 +53,11 @@ export class SyncEngine {
     const parsed = playbackStateSchema.safeParse(value);
     if (!parsed.success || this.stopped) return "invalid";
     if (this.state && parsed.data.rev <= this.state.rev) return "stale";
+    // Browser autoplay rejection belongs to the attached source. A new source
+    // gets a fresh supported attempt (including the adapter's muted fallback).
+    // Do not reset on ordinary revisions: a blocked source must not retry-loop.
+    if (!sameSource(this.state?.source ?? null, parsed.data.source))
+      this.gestureBlocked = false;
     this.state = parsed.data;
     this.invalidate();
     this.tick();

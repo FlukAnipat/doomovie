@@ -30,6 +30,7 @@ import {
   type RewardSection,
 } from "@/lib/account/rewards";
 import styles from "./rewards.module.css";
+import { DailyMusic } from "./daily-music";
 
 const kindNames = { color: "สีชื่อ", frame: "กรอบโปรไฟล์", effect: "เอฟเฟกต์" };
 const descriptions = {
@@ -228,6 +229,7 @@ export function RewardsDialog({
                   </Button>
                   <small>รับได้วันละครั้ง · เริ่มวันใหม่เวลา 00:00 น. ตามเวลาไทย</small>
                 </article>
+                <DailyMusic />
                 <div className={styles.dailyFoot}>
                   <span className={styles.smallIcon}>
                     <CalendarCheck size={19} aria-hidden="true" />

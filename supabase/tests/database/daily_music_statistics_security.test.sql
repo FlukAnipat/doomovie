@@ -1,0 +1,52 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(17);
+insert into auth.users(id,role,aud,is_anonymous,raw_user_meta_data) values
+('b2700000-0000-4000-8000-000000000001','authenticated','authenticated',false,'{"username":"daily_music_one"}'),
+('b2700000-0000-4000-8000-000000000002','authenticated','authenticated',false,'{"username":"daily_music_two"}');
+update private.feature_access set locked=false where key in ('checkin','leaderboard','app_time');
+update private.source_access set locked=false where key='youtube';
+select ok(not has_table_privilege('authenticated','private.daily_music_events','SELECT'),'activity events are private');
+select ok(not has_table_privilege('authenticated','private.account_usage','UPDATE'),'clients cannot forge usage duration');
+create temporary table pg_temp.music_room(id uuid);
+grant select,insert on pg_temp.music_room to authenticated;
+set local role authenticated;
+set local request.jwt.claims='{"sub":"b2700000-0000-4000-8000-000000000001","role":"authenticated"}';
+insert into pg_temp.music_room select id from public.create_room('MSCK27','name');
+select is(public.my_daily_music_activity()->>'listened','0','no invented listening history');
+select ok((public.my_daily_music_activity()->>'enqueueTarget')::integer between 2 and 5,'daily target in allowed range');
+select is(public.my_daily_music_activity()->>'enqueueTarget',public.my_daily_music_activity()->>'enqueueTarget','target stable across reads');
+select public.enqueue_room_youtube((select id from pg_temp.music_room),'b2700000-0000-4000-8000-000000000003','abcdefghijk','Song',0);
+select public.enqueue_room_youtube((select id from pg_temp.music_room),'b2700000-0000-4000-8000-000000000003','abcdefghijk','Song',0);
+select is(public.my_daily_music_activity()->>'enqueued','1','retry counted only once');
+select public.enqueue_room_youtube((select id from pg_temp.music_room),'b2700000-0000-4000-8000-000000000004','abcdefghijk','Song',0);
+select is(public.my_daily_music_activity()->>'enqueued','1','duplicate song cannot farm daily progress');
+select public.advance_room_queue((select id from pg_temp.music_room),(select (state->>'rev')::bigint from public.rooms where id=(select id from pg_temp.music_room)),false,0);
+select is(public.my_daily_music_activity()->>'listened','0','Skip is never a listening completion');
+reset role;
+update private.daily_music_sessions set started_at=clock_timestamp()-interval '2 minutes'
+  where room_id=(select id from pg_temp.music_room);
+update public.room_members set joined_at=clock_timestamp()-interval '3 minutes'
+  where room_id=(select id from pg_temp.music_room);
+set local role authenticated;
+select public.advance_room_queue((select id from pg_temp.music_room),(select (state->>'rev')::bigint from public.rooms where id=(select id from pg_temp.music_room)),true,120);
+select is(public.my_daily_music_activity()->>'listened','1','eligible room completion counts');
+select public.advance_room_queue((select id from pg_temp.music_room),0,true,120);
+select is(public.my_daily_music_activity()->>'listened','1','stale completion cannot duplicate progress');
+select is(public.my_rewards()->>'coins','0','music activity never grants currency');
+select public.record_app_presence();
+select public.record_app_presence();
+select is(public.member_statistics()->'preferences'->>'artist','','preferences not inferred from a video');
+select public.save_music_preferences('Pop','Artist');
+select is(public.member_statistics()->'preferences'->>'artist','Artist','own preference saved explicitly');
+set local request.jwt.claims='{"sub":"b2700000-0000-4000-8000-000000000002","role":"authenticated"}';
+select is(public.my_daily_music_activity()->>'enqueued','0','another user cannot inherit queue progress');
+select is(public.member_statistics()->'preferences'->>'artist','','cannot edit another identity');
+reset role;
+update private.feature_access set locked=true where key in ('leaderboard','app_time');
+set local role authenticated;
+select throws_ok($q$select public.member_statistics()$q$,'42501',null,'statistics respect admin lock');
+select throws_ok($q$select public.record_app_presence()$q$,'42501',null,'time tracking respects admin lock');
+select * from finish();
+rollback;
