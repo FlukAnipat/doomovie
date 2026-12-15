@@ -230,6 +230,26 @@
   flex-wrap: wrap;
   gap: 5px;
 }
+.browserPlaybackHelp {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.browserPlaybackHelp section {
+  display: grid;
+  gap: 6px;
+}
+.browserPlaybackHelp h3 {
+  font-size: 15px;
+  color: #70edc7;
+}
+.browserPlaybackCaution {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--secondary);
+}
 .trackButtons button {
   font-size: 12px;
   min-height: 44px;

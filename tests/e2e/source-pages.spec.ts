@@ -770,6 +770,31 @@ test("scrolling the room keeps the same official player visible in a dismissible
   expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
+test("browser PiP guidance is explicit about limitations and never opens another tab", async ({
+  page,
+}) => {
+  await fixture(page);
+  const count = page.context().pages().length;
+  const frame = await page.locator("iframe").elementHandle();
+  await page
+    .getByRole("button", { name: "วิธีเปิดภาพลอย PiP", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "ภาพลอยของเบราว์เซอร์ (PiP)" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("เว็บยังไม่สั่งเล่นเพลงใหม่ในแท็บซ่อน");
+  await expect(dialog).toContainText("Chrome / Edge");
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await dialog.getByRole("button", { name: "กลับไปตัวเล่น", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(page.context().pages()).toHaveLength(count);
+  expect(await frame!.evaluate((element) => element.isConnected)).toBe(true);
+});
+
 async function fixture(
   page: Page,
   guest = false,

@@ -28,6 +28,7 @@ import { TransportDock } from "./transport-dock";
 import { RoomPerson } from "./room-people";
 import { useSourceAccess } from "./source-access";
 import { useRoomRandom } from "@/hooks/use-room-random";
+import { BrowserPlaybackHelp } from "./browser-playback-help";
 export function LivePlayer({
   room,
   self,
@@ -461,6 +462,7 @@ export function LivePlayer({
                       </Button>
                     )}
                   <div className={styles.trackButtons}>
+                    {isYouTube && <BrowserPlaybackHelp />}
                     <Button
                       size="sm"
                       variant="ghost"
