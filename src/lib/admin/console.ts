@@ -140,6 +140,14 @@ export async function adminConsoleRpc(
     .rpc(name, input.data)
     .abortSignal(AbortSignal.timeout(10000));
   if (result.error) {
+    if (name === "restore_screen_policy" && result.error.code === "23514")
+      throw new Error(
+        "โครงสร้างการตั้งค่าบริการยังเป็นรุ่นเก่า กรุณาให้ผู้ดูแลปรับปรุงระบบก่อนเตรียมแชร์จอ",
+      );
+    if (name === "restore_screen_policy" && result.error.code === "55000")
+      throw new Error(
+        "ระบบส่งภาพหรือสถานะแชร์จอยังติดตั้งไม่ครบ กรุณาให้ผู้ดูแลตรวจการติดตั้ง",
+      );
     if (result.error.code === "42501")
       throw new Error("คุณไม่มีสิทธิ์เข้าหน้านี้ กรุณาติดต่อผู้ดูแล");
     if (result.error.code === "40001")

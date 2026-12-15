@@ -100,4 +100,26 @@ describe("admin console boundary", () => {
     await expect(adminConsoleRpc("admin_overview")).rejects.toThrow("โหลดใหม่");
     expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
+  it("distinguishes an obsolete screen whitelist from an incomplete backend without exposing SQL details", async () => {
+    const abortSignal = vi
+      .fn()
+      .mockResolvedValueOnce({
+        error: {
+          code: "23514",
+          message: "private.source_access_key_check failing row",
+        },
+      })
+      .mockResolvedValueOnce({
+        error: { code: "55000", message: "private backend detail" },
+      });
+    vi.mocked(getBrowserClient).mockReturnValue({
+      rpc: vi.fn(() => ({ abortSignal })),
+    } as unknown as ReturnType<typeof getBrowserClient>);
+    await expect(adminConsoleRpc("restore_screen_policy")).rejects.toThrow(
+      "โครงสร้างการตั้งค่าบริการยังเป็นรุ่นเก่า",
+    );
+    await expect(adminConsoleRpc("restore_screen_policy")).rejects.toThrow(
+      "ยังติดตั้งไม่ครบ",
+    );
+  });
 });

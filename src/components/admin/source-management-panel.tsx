@@ -96,8 +96,12 @@ export function SourceManagementPanel({
         ),
       );
       setNotice("เตรียมการตั้งค่าแชร์จอแล้ว กดปลดล็อกบริการเพื่อเปิดใช้งาน");
-    } catch {
-      setError("ยังเตรียมบริการแชร์จอไม่ได้ กรุณาตรวจการติดตั้งระบบแชร์จอก่อน");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "ยังเตรียมบริการแชร์จอไม่ได้ กรุณาตรวจการติดตั้งระบบแชร์จอก่อน",
+      );
     } finally {
       setBusy(false);
     }

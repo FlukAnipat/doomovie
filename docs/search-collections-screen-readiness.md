@@ -1,5 +1,24 @@
 # Search, private collections and screen setup
 
+## Repair old whitelist failure (031)
+
+`restore_screen_policy` can fail with PostgreSQL `23514` on
+`source_access_key_check`, with failing row `(screen, t, 0)`, when 019's
+constraint change is absent despite installed screen functions.
+
+For this confirmed case, review and run only
+`supabase/migrations/20261215003100_repair_screen_source_constraint.sql`
+after 030. It atomically replaces the five-key whitelist with the six known
+source keys and updates Admin availability reporting, preserving every existing
+lock and revision. It does not drop/recreate tables, grant user roles, open
+services, or manufacture signaling objects. The repair is safe to rerun.
+
+After execution, reload Admin screen settings, use Prepare screen settings if
+the row is still missing, then explicitly unlock. A `55000` installation error
+still means signaling/status objects must be checked separately. Do not rerun
+016/019 or `setup.sql` blindly. The app displays a sanitized distinct message
+for an old whitelist instead of claiming every failure is generic connectivity.
+
 ## Expanded official search
 
 Search and popular charts request up to 50 results per official API page.
