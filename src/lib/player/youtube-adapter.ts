@@ -31,6 +31,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   private mutedAutoplayAttempted = false;
   private gestureRecovered = false;
   private transport: { state: 1 | 2; at: number } | null = null;
+  private lastStableState: 1 | 2 | 5 | null = null;
   private visible = false;
   private apiReady = false;
   private cued = false;
@@ -171,6 +172,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.apiReady = false;
     this.cued = false;
     this.transport = null;
+    this.lastStableState = null;
     this.gestureRecovered = false;
   }
   async load(source: Source, action: PlayerAction) {
@@ -256,6 +258,9 @@ export class YouTubeAdapter implements PlayerAdapter {
             },
             onStateChange: (event) => {
               if (this.disposed || generation !== this.generation) return;
+              const previousStable = this.lastStableState;
+              if (event.data === 1 || event.data === 2 || event.data === 5)
+                this.lastStableState = event.data;
               if (event.data === 5) this.cued = true;
               if (event.data === 1) {
                 this.gestureRecovered ||= this.autoplayBlocked;
@@ -269,7 +274,12 @@ export class YouTubeAdapter implements PlayerAdapter {
               // verifies room permission before publishing; viewers still resync.
               // App-issued transitions and ENDED never become user commands.
               const nativeStatus =
-                !appIssued && this.cued && this.isVisible()
+                !appIssued &&
+                this.cued &&
+                this.isVisible() &&
+                ((event.data === 2 && previousStable === 1) ||
+                  (event.data === 1 &&
+                    (previousStable === 2 || previousStable === 5)))
                   ? event.data === 1
                     ? "playing"
                     : event.data === 2

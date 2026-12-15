@@ -115,7 +115,7 @@
   padding: 14px;
   align-items: start;
 }
-.compactPlayer.cinema {
+.page:has(.transportDock) .compactPlayer.cinema {
   grid-template-columns: minmax(0, 1fr);
 }
 .page:has(.transportDock) .compactPlayer.cinema .stage {

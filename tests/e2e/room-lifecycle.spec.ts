@@ -104,7 +104,7 @@ test("creates and reloads a real-route room using mocked Supabase, then leaves",
   await expect(
     page.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("คุณคือ praew")).toContainText("เจ้าของห้อง");
+  await expect(page.getByText("คุณคือ แพรว")).toContainText("เจ้าของห้อง");
   // LAN HTTP lacks navigator.clipboard. The legacy fallback must still clean up.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {

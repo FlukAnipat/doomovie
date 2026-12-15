@@ -276,9 +276,9 @@
   gap: 4px;
 }
 .resultActions .favoriteHeart {
-  width: 40px;
-  min-height: 40px;
-  height: 40px;
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
   border-radius: 999px;
   color: #9caec5;
 }
@@ -380,6 +380,12 @@
   }
 }
 @media (max-width: 600px) {
+  .resultActions {
+    grid-column: 2;
+    flex-direction: row;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
   .panel {
     padding: 12px;
   }
@@ -414,6 +420,12 @@
 /* Respond to the card width, not just the device width: the desktop browser
    column can be narrower than a tablet's full-width browser. */
 @container (max-width: 500px) {
+  .resultActions {
+    grid-column: 2;
+    flex-direction: row;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
   .navigation :is(a, button) {
     flex-direction: column;
     flex-wrap: nowrap;

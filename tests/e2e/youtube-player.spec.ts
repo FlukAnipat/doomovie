@@ -124,15 +124,15 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
       }
       return route.fulfill({ status: 204 });
     });
-    await mockAccountSession(target, user);
+    await mockAccountSession(
+      target,
+      user,
+      user === host ? "host_user" : "guest_user",
+    );
     await target.goto("/room/ABCDEFG2");
-    await target
-      .getByLabel("ชื่อเล่นของคุณ")
-      .fill(user === host ? "เจ้าของ" : "เพื่อน");
-    await target
-      .getByRole("dialog")
-      .getByRole("button", { name: "เข้าห้อง", exact: true })
-      .click();
+    await expect(
+      target.getByRole("heading", { name: "ห้อง ABCDEFG2", exact: true }),
+    ).toBeVisible();
     await expect(target.getByRole("dialog")).toHaveCount(0);
   }
   await configure(page, host);

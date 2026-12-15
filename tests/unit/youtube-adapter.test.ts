@@ -104,6 +104,26 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("distinguishes visible native clicks from app-issued sync transitions", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.onChange.mockClear();
+    h.instances[0]!.state = 1;
+    h.options().events.onStateChange({ data: 1, target: h.instances[0]! });
+    expect(h.onChange).toHaveBeenCalledWith(true, "playing");
+    h.onChange.mockClear();
+    await h.adapter.pause(h.action);
+    h.instances[0]!.state = 2;
+    h.options().events.onStateChange({ data: 2, target: h.instances[0]! });
+    expect(h.onChange).not.toHaveBeenCalledWith(true, "paused");
+    h.adapter.dispose();
+  });
   it("requests immediate reconciliation for native play/pause, without a room write or blocking ENDED", async () => {
     const h = setup();
     const load = h.adapter.load(

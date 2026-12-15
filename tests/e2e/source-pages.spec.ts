@@ -376,7 +376,9 @@ test("heart bookmarks persist per account without queuing and favorites can late
     .click();
   await expect(saved.getByRole("listitem")).toHaveCount(1);
   await saved.getByRole("button", { name: "+ เข้าคิว", exact: true }).click();
-  await expect.poll(() => counts.writes).toBeGreaterThan(before);
+  await expect(
+    page.getByRole("region", { name: "คิววิดีโอของห้อง" }).locator("ol li"),
+  ).toHaveCount(1);
   await saved.getByRole("button", { name: /^นำออกจากรายการโปรด:/ }).click();
   await expect(saved.getByRole("listitem")).toHaveCount(0);
 });
@@ -427,6 +429,12 @@ test("queued song requesters use shared display name, avatar and equipped effect
   expect(await person.evaluate((el) => getComputedStyle(el).color)).toBe(
     "rgb(112, 237, 199)",
   );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const initial = await page.locator("iframe").boundingBox();
+  await page.getByRole("button", { name: "ขยายภาพ MV", exact: true }).click();
+  const expanded = await page.locator("iframe").boundingBox();
+  expect(expanded!.height).toBeGreaterThan(initial!.height);
+  await page.getByRole("button", { name: "ภาพพอดีจอ", exact: true }).click();
 });
 
 async function fixture(
