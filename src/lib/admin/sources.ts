@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sourceSections } from "@/lib/source/sections";
 
 export const sourceKeySchema = z.enum(sourceSections);
+export type ManagementSourceKey = z.infer<typeof sourceKeySchema>;
 export const sourceAccessSchema = z
   .array(
     z.object({
@@ -11,9 +12,17 @@ export const sourceAccessSchema = z
       available: z.boolean(),
     }),
   )
-  .max(5);
+  .max(6);
 export type SourceAccess = z.infer<typeof sourceAccessSchema>;
 export const sourceManagement = {
+  screen: {
+    title: "แชร์แท็บ / หน้าจอ",
+    description: "เจ้าของห้องเลือกแท็บ Chrome เพื่อส่งภาพและเสียงให้สมาชิก",
+    supported:
+      "รองรับ WebRTC แบบส่งตรงสูงสุด 4 ผู้รับชม เลือก 720p หรือ 1080p ได้ ไม่มีการบันทึกวิดีโอ",
+    boundary:
+      "ต้องอนุญาตจากเบราว์เซอร์ เครือข่ายบางแบบต้องใช้เซิร์ฟเวอร์ถ่ายทอดที่ยังไม่ได้ตั้งค่า ไม่ข้ามการป้องกันจับภาพของต้นทาง",
+  },
   youtube: {
     title: "YouTube",
     description: "ค้นหาเพลง วางลิงก์ และเพิ่มคิววิดีโอ",

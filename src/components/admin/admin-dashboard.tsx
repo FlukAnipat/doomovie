@@ -17,6 +17,7 @@ import {
   Link2,
   Upload,
   Film,
+  MonitorUp,
 } from "lucide-react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,8 @@ type Section =
   | "settings"
   | "features"
   | "rewards"
-  | SourceSection;
+  | SourceSection
+  | "screen";
 const navigation = [
   ["overview", "ภาพรวม", LayoutDashboard],
   ["accounts", "สมาชิก", Users],
@@ -60,6 +62,7 @@ const navigation = [
   ["links", "URL / ลิงก์วิดีโอ", Link2],
   ["uploads", "อัปโหลดวิดีโอ", Upload],
   ["movies", "ข้อมูลภาพยนตร์", Film],
+  ["screen", "แชร์หน้าจอ", MonitorUp],
 ] as const;
 const metrics = [
   { key: "accounts", label: "สมาชิกทั้งหมด", Icon: Users },
@@ -338,10 +341,11 @@ export function AdminDashboard({ userId }: { userId: string }) {
                   <RewardConfigPanel />
                 </>
               )}
-              {sourceSections.includes(section as SourceSection) && (
+              {(section === "screen" ||
+                sourceSections.includes(section as SourceSection)) && (
                 <SourceManagementPanel
                   key={section}
-                  section={section as SourceSection}
+                  section={section as SourceSection | "screen"}
                 />
               )}
               {(section === "settings" || section === "features") && (

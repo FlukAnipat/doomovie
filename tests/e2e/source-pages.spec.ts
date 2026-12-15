@@ -5,7 +5,233 @@ import { apiDouble } from "./helpers/youtube";
 import { queueDouble } from "./helpers/queue";
 import { playbackStateSchema } from "@/lib/player/state";
 
-async function fixture(page: Page, guest = false, configured = true) {
+test("screen sharing sends a synthetic captured tab to another member and stops capture without changing room membership", async ({
+  page,
+  browser,
+}) => {
+  const guestContext = await browser.newContext({
+    viewport: page.viewportSize()!,
+  });
+  const guest = await guestContext.newPage();
+  for (const target of [page, guest]) {
+    await target.addInitScript(() => {
+      const NativePeer = window.RTCPeerConnection;
+      // Local loopback-only media test: no external STUN traffic.
+      window.RTCPeerConnection = class extends NativePeer {
+        constructor() {
+          super({ iceServers: [] });
+        }
+      };
+      Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+        configurable: true,
+        value: async () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 640;
+          canvas.height = 360;
+          const ctx = canvas.getContext("2d")!;
+          let n = 0;
+          const timer = setInterval(() => {
+            ctx.fillStyle = n++ % 2 ? "#173f32" : "#285b88";
+            ctx.fillRect(0, 0, 640, 360);
+          }, 80);
+          const stream = canvas.captureStream(15);
+          (window as unknown as { testCapture: MediaStream }).testCapture =
+            stream;
+          stream
+            .getVideoTracks()[0]!
+            .addEventListener("ended", () => clearInterval(timer));
+          return stream;
+        },
+      });
+    });
+  }
+  const hostId = "00000000-0000-4000-8000-000000000001";
+  const guestId = "00000000-0000-4000-8000-000000000002";
+  let session: { id: string; owner: string } | null = null;
+  const signals: {
+    id: number;
+    sender: string;
+    recipient: string;
+    kind: string;
+    payload: unknown;
+  }[] = [];
+  const hostFixture = await fixture(page);
+  await fixture(guest, true);
+  for (const [target, id] of [
+    [page, hostId],
+    [guest, guestId],
+  ] as const) {
+    await target.route("**/rest/v1/rpc/room_screen_status", (route) => {
+      const input = route.request().postDataJSON();
+      return route.fulfill({
+        json: {
+          allowed: true,
+          members: [hostId, guestId],
+          session,
+          signals: signals.filter(
+            (s) => s.recipient === id && s.id > input.p_after,
+          ),
+        },
+      });
+    });
+    await target.route("**/rest/v1/rpc/start_room_screen", (route) => {
+      expect(id).toBe(hostId);
+      session = { id: "00000000-0000-4000-8000-000000000099", owner: hostId };
+      return route.fulfill({ json: session.id });
+    });
+    await target.route("**/rest/v1/rpc/send_room_screen_signal", (route) => {
+      const input = route.request().postDataJSON();
+      expect(input.p_session_id).toBe(session?.id);
+      signals.push({
+        id: signals.length + 1,
+        sender: id,
+        recipient: input.p_recipient,
+        kind: input.p_kind,
+        payload: input.p_payload,
+      });
+      return route.fulfill({ json: true });
+    });
+    await target.route("**/rest/v1/rpc/stop_room_screen", (route) => {
+      expect(id).toBe(hostId);
+      session = null;
+      return route.fulfill({ json: true });
+    });
+    await target
+      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+      .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+      .click();
+  }
+  const start = page.getByRole("button", { name: "เลือกแท็บเพื่อแชร์" });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(page.getByRole("button", { name: "หยุดแชร์หน้าจอ" })).toBeVisible();
+  await guest.getByRole("button", { name: "ดูหน้าจอที่แชร์" }).click();
+  await expect
+    .poll(
+      async () =>
+        guest
+          .locator('video[aria-label="ภาพหน้าจอที่แชร์"]')
+          .evaluate((video) => (video as HTMLVideoElement).readyState),
+      { timeout: 20000 },
+    )
+    .toBeGreaterThanOrEqual(2);
+  await expect(
+    guest.getByRole("status").filter({ hasText: "เชื่อมต่อภาพแล้ว" }),
+  ).toBeVisible();
+  await expect(
+    guest
+      .getByTestId("live-room-stage")
+      .getByLabel("ภาพหน้าจอที่แชร์", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "YouTube", exact: true })
+    .click();
+  expect(
+    await page.evaluate(
+      () =>
+        (
+          window as unknown as { testCapture: MediaStream }
+        ).testCapture.getVideoTracks()[0]?.readyState,
+    ),
+  ).toBe("live");
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "หยุดแชร์หน้าจอ" })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("screen-share-source-menu.png"),
+    fullPage: false,
+  });
+  await page.getByRole("button", { name: "หยุดแชร์หน้าจอ" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { testCapture: MediaStream }).testCapture
+          .getTracks()
+          .every((track) => track.readyState === "ended"),
+      ),
+    )
+    .toBe(true);
+  await expect(
+    guest.getByText("เจ้าของห้องเป็นผู้เริ่มแชร์หน้าจอ", { exact: true }),
+  ).toBeVisible();
+  expect(hostFixture.counts.joins).toBe(1);
+  await guestContext.close();
+});
+
+test("denied Chrome capture permission never publishes a room screen session", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+      configurable: true,
+      value: async () => {
+        throw new DOMException("Canceled", "NotAllowedError");
+      },
+    });
+  });
+  await fixture(page);
+  let starts = 0;
+  await page.route("**/rest/v1/rpc/room_screen_status", (route) =>
+    route.fulfill({
+      json: { allowed: true, session: null, signals: [], members: [] },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/start_room_screen", (route) => {
+    starts++;
+    return route.fulfill({ json: null });
+  });
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+    .click();
+  const button = page.getByRole("button", { name: "เลือกแท็บเพื่อแชร์" });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(
+    page
+      .getByRole("region", { name: "แชร์แท็บและหน้าจอ", exact: true })
+      .getByRole("alert"),
+  ).toContainText("ยังไม่ได้อนุญาตแชร์หน้าจอ");
+  await expect(button).toBeEnabled();
+  expect(starts).toBe(0);
+});
+
+test("locked source menus are dimmed disabled buttons, not navigable links", async ({
+  page,
+}) => {
+  await fixture(page, false, true, {
+    youtube: true,
+    movies: true,
+    netflix: false,
+    links: false,
+    uploads: false,
+    screen: true,
+  });
+  const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
+  for (const name of ["Netflix", "ลิงก์อื่น ๆ", "อัปโหลดไฟล์"]) {
+    const button = nav.getByRole("button", {
+      name: `${name} · ล็อก`,
+      exact: true,
+    });
+    await expect(button).toBeDisabled();
+    expect(
+      await button.evaluate((el) => Number(getComputedStyle(el).opacity)),
+    ).toBeLessThan(0.6);
+  }
+  await expect(
+    nav.getByRole("link", { name: "แชร์หน้าจอ", exact: true }),
+  ).toBeVisible();
+});
+
+async function fixture(
+  page: Page,
+  guest = false,
+  configured = true,
+  access?: Record<string, boolean>,
+) {
   const host = "00000000-0000-4000-8000-000000000001";
   const viewer = "00000000-0000-4000-8000-000000000002";
   const roomId = "00000000-0000-4000-8000-000000000003";
@@ -122,6 +348,8 @@ async function fixture(page: Page, guest = false, configured = true) {
   });
   await page.route("**/rest/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/my_source_access") && access)
+      return route.fulfill({ json: access });
     if (await queue(route, guest ? viewer : host)) return;
     if (path.endsWith("/join_room")) {
       counts.joins++;

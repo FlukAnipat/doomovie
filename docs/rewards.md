@@ -46,3 +46,15 @@ tests against a disposable/local Supabase before production rollout.
 018 exposes only effective source-menu booleans. Locked room source menus render
 disabled buttons with reduced opacity, not navigable links. Server admission
 checks from 016 remain authoritative; old clients cannot bypass locks by URL.
+
+## Account rewards UI
+
+The four dialogs share a navy/mint visual system with persistent title/close
+actions, separate level/XP/coin summary, and internally scrolling content.
+Daily rewards have a clear received state; achievements use compact rows with
+styled progress bars and claim actions; the shop has category filters, distinct
+color/frame/effect previews, owned/equipped states and a focused confirmation
+step. Disabled purchase actions explain missing coins or required levels rather
+than resembling active gold buttons. Wallet statistics and ledger empty states
+show only server-provided data. Browser layout checks cover 1440, 390 and 320px
+widths, including keeping close controls in view after scrolling.

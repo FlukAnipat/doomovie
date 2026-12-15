@@ -4,6 +4,7 @@ export const sourceSections = [
   "links",
   "uploads",
   "movies",
+  "screen",
 ] as const;
 export type SourceSection = (typeof sourceSections)[number];
 const menus = {
@@ -12,6 +13,7 @@ const menus = {
   links: "url",
   uploads: "upload",
   movies: "youtube",
+  screen: "url",
 } as const;
 export type SourceMenu = (typeof menus)[SourceSection];
 export function sourceSection(pathname: string): SourceSection {

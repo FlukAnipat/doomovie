@@ -1,10 +1,20 @@
 .panel {
-  margin-bottom: 16px;
+  --primary: #45d7ae;
+  --primary-foreground: #06281f;
+  --ring: #68e8c3;
+  margin: 12px;
   padding: 16px;
   border: 1px solid #34465e;
   border-radius: 14px;
   background: #121f32;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3c546b transparent;
+}
+.panel[hidden] {
+  display: none;
 }
 .heading {
   display: flex;
@@ -13,8 +23,91 @@
   color: #b1efd9;
 }
 .heading h2 {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  color: #eef8f5;
+}
+.heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.heading > div > span {
+  font-size: 10px;
+  color: #9ab3c6;
+}
+.headingIcon {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border: 1px solid #356253;
+  border-radius: 12px;
+  color: #80e3bd;
+  background: #1c3f35;
+  flex-shrink: 0;
+}
+.liveBadge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #91e7c4;
+  border: 1px solid #376c54;
+  border-radius: 999px;
+  background: #193d30;
+  padding: 4px 7px;
+}
+.waiting {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 160px;
+  padding: 20px 12px;
+  margin-block: 14px;
+  border: 1px dashed #3a5065;
+  border-radius: 12px;
+  background: #0e1a2b;
+  color: #809fb3;
+  text-align: center;
+}
+.waiting small {
+  margin-top: 0;
+}
+.guidance {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid #2f4256;
+  padding-top: 12px;
+  margin-top: 16px;
+  color: #83b5a6;
+}
+.guidance > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.guidance small {
+  margin: 0;
+  font-size: 10px;
+}
+.fullscreen {
+  margin-top: 8px;
+  width: 100%;
+}
+.mainPlayerNotice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #a8ddcb;
+  border: 1px solid #335749;
+  background: #1b352e;
+  border-radius: 9px;
+  padding: 12px;
+}
+.controls button:disabled {
+  background: #243449;
+  color: #93a6bb;
+  opacity: 1;
 }
 .panel p {
   font-size: 12px;

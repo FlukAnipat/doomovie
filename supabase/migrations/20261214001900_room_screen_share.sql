@@ -1,4 +1,16 @@
 -- Review/apply after 018. Explicit browser capture, no source-site fetching.
+alter table private.source_access drop constraint source_access_key_check;
+alter table private.source_access add constraint source_access_key_check
+  check(key in ('youtube','netflix','links','uploads','movies','screen'));
+insert into private.source_access(key,locked) values('screen',false);
+create or replace function public.admin_source_access() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+  if not private.is_app_admin() then raise insufficient_privilege; end if;
+  return (select jsonb_agg(jsonb_build_object('key',key,'locked',locked,'revision',revision,
+    'available',key in ('youtube','links','movies','screen')) order by key) from private.source_access);
+end;
+$$;
 create table private.screen_sessions (
   room_id uuid primary key references public.rooms(id) on delete cascade,
   id uuid not null default gen_random_uuid(),
@@ -24,13 +36,19 @@ begin
   perform private.require_reward_account();
   select * into v_room from public.rooms where id=p_room_id for update;
   if not found or v_room.host_id<>auth.uid() or not private.is_room_member(p_room_id) then raise insufficient_privilege; end if;
+  if not private.source_is_enabled('screen') then raise insufficient_privilege; end if;
   delete from private.screen_signals where room_id=p_room_id or created_at<statement_timestamp()-interval '5 minutes';
   insert into private.screen_sessions(room_id,owner_id) values(p_room_id,auth.uid())
   on conflict(room_id) do update set id=gen_random_uuid(),owner_id=auth.uid(),heartbeat_at=clock_timestamp()
   returning id into v_session;
   -- Pause canonical room playback to avoid overlapping audio; never resume it automatically.
-  perform private.commit_room_state(p_room_id,(v_room.state->>'rev')::bigint,'paused',
-    coalesce((v_room.state->>'position')::double precision,0),null,false);
+  if v_room.state#>>'{source,provider}' in ('html5','youtube') then
+    perform private.commit_room_state(p_room_id,(v_room.state->>'rev')::bigint,'paused',
+      least(9007199254740991,greatest(0,coalesce((v_room.state->>'position')::double precision,0)
+        +case when v_room.state->>'status'='playing' then
+          greatest(0,extract(epoch from clock_timestamp())-(v_room.state->>'anchorAt')::double precision/1000)
+        else 0 end)),null,false);
+  end if;
   return v_session;
 end;
 $$;
@@ -50,16 +68,27 @@ declare v_session private.screen_sessions;
 begin
   perform private.require_reward_account();
   if not private.is_room_member(p_room_id) then raise insufficient_privilege; end if;
+  if not private.source_is_enabled('screen') then return jsonb_build_object('allowed',false,'session',null,'signals','[]'::jsonb); end if;
   select * into v_session from private.screen_sessions where room_id=p_room_id
     and heartbeat_at>statement_timestamp()-interval '30 seconds';
-  if not found then return jsonb_build_object('session',null,'signals','[]'::jsonb); end if;
+  if not found then return jsonb_build_object('allowed',true,'session',null,'members','[]'::jsonb,'signals','[]'::jsonb); end if;
   if v_session.owner_id=auth.uid() then
     update private.screen_sessions set heartbeat_at=clock_timestamp() where room_id=p_room_id and id=v_session.id;
   end if;
-  return jsonb_build_object('session',jsonb_build_object('id',v_session.id,'owner',v_session.owner_id),
+  return jsonb_build_object('allowed',true,'session',jsonb_build_object('id',v_session.id,'owner',v_session.owner_id),
+    'members',(select coalesce(jsonb_agg(m.user_id),'[]'::jsonb)
+      from public.room_members m join public.rooms r on r.id=m.room_id
+      where m.room_id=p_room_id and m.left_at is null
+        and (m.user_id=r.host_id or m.last_seen_at>statement_timestamp()-interval '2 minutes')
+        and ((select not locked from private.source_access where key='screen')
+          or exists(select 1 from public.account_profiles p where p.id=m.user_id and p.role='admin'))),
     'signals',(select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'sender',s.sender,'kind',s.kind,'payload',s.payload) order by s.id),'[]'::jsonb)
     from (select * from private.screen_signals where room_id=p_room_id and session_id=v_session.id
-      and recipient=auth.uid() and id>greatest(0,p_after) order by id limit 100) s));
+      and recipient=auth.uid() and id>greatest(0,p_after)
+      and exists(select 1 from public.room_members m join public.rooms r on r.id=m.room_id
+        where m.room_id=p_room_id and m.user_id=sender and m.left_at is null
+          and (m.user_id=r.host_id or m.last_seen_at>statement_timestamp()-interval '2 minutes'))
+      order by id limit 100) s));
 end;
 $$;
 create function public.send_room_screen_signal(p_room_id uuid,p_session_id uuid,p_recipient uuid,p_kind text,p_payload jsonb)
@@ -68,6 +97,7 @@ declare v_session private.screen_sessions;
 begin
   perform private.require_reward_account();
   if not private.is_room_member(p_room_id) then raise insufficient_privilege; end if;
+  if not private.source_is_enabled('screen') then raise insufficient_privilege; end if;
   select * into v_session from private.screen_sessions where room_id=p_room_id and id=p_session_id
     and heartbeat_at>statement_timestamp()-interval '30 seconds' for share;
   if not found or p_recipient is null or p_recipient=auth.uid() or not exists(

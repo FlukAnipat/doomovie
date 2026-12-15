@@ -1,7 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SquarePlay, LockKeyhole, Link2, Upload, Film } from "lucide-react";
+import {
+  SquarePlay,
+  LockKeyhole,
+  Link2,
+  Upload,
+  Film,
+  MonitorUp,
+} from "lucide-react";
 import { sourceSection } from "@/lib/source/sections";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -13,6 +20,7 @@ const items = [
   { section: "movies", label: "ข้อมูลหนัง", Icon: Film },
   { section: "netflix", label: "Netflix", Icon: LockKeyhole },
   { section: "links", label: "ลิงก์อื่น ๆ", Icon: Link2 },
+  { section: "screen", label: "แชร์หน้าจอ", Icon: MonitorUp },
   { section: "uploads", label: "อัปโหลดไฟล์", Icon: Upload },
 ] as const;
 export function SourceNavigation({ code }: { code: string }) {
@@ -35,6 +43,7 @@ export function SourceNavigation({ code }: { code: string }) {
             netflix: z.boolean(),
             links: z.boolean(),
             uploads: z.boolean(),
+            screen: z.boolean(),
           })
           .safeParse(result.data);
         if (!abort.signal.aborted)

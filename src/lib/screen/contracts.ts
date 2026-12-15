@@ -1,5 +1,7 @@
 import { z } from "zod";
 export const screenStatusSchema = z.object({
+  allowed: z.boolean(),
+  members: z.array(z.uuid()).max(5).optional(),
   session: z.object({ id: z.uuid(), owner: z.uuid() }).nullable(),
   signals: z
     .array(

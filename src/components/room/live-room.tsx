@@ -270,6 +270,12 @@ export function LiveRoom({
                 onRefresh={realtime.refresh}
               >
                 <SourceNavigation code={room.code} />
+                <ScreenShare
+                  roomId={room.id}
+                  self={self}
+                  host={room.host_id}
+                  connected={realtime.status === "connected"}
+                />
                 {children}
               </LivePlayer>
             </section>
@@ -285,12 +291,6 @@ export function LiveRoom({
               className={styles.sidebar}
               aria-labelledby="live-members-title"
             >
-              <ScreenShare
-                roomId={room.id}
-                self={self}
-                host={room.host_id}
-                connected={realtime.status === "connected"}
-              />
               <div className={styles.membersHeading}>
                 <h2 id="live-members-title">
                   <Users size={19} aria-hidden="true" /> คนในห้อง

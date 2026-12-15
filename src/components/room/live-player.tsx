@@ -43,6 +43,8 @@ export function LivePlayer({
   children?: React.ReactNode;
 }) {
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [screenActive, setScreenActive] = useState(false);
+  const [screenTarget, setScreenTarget] = useState<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState({ url: "", title: "" });
   const menu = sourceMenu(sourceSection(usePathname()));
   function openSource(url = "", title = "") {
@@ -77,12 +79,14 @@ export function LivePlayer({
   const canonical = player.playback ?? (parsed.success ? parsed.data : null);
   const source = canonical?.source;
   const canControl =
-    connected && (!room.host_only_control || room.host_id === self);
+    connected &&
+    !screenActive &&
+    (!room.host_only_control || room.host_id === self);
   const queue = useRoomQueue({
     roomId: room.id,
     connected,
     canControl,
-    canQueue: connected,
+    canQueue: connected && !screenActive,
     host: room.host_id === self,
     playback: canonical,
     ended:
@@ -179,7 +183,9 @@ export function LivePlayer({
       value={{
         roomId: room.id,
         canLoad: canControl && !player.busy && !queue.busy && !!canonical,
-        canQueue: connected && !queue.busy && !!canonical,
+        canQueue: connected && !screenActive && !queue.busy && !!canonical,
+        screenTarget,
+        setScreenActive,
         openSource,
         enqueue: async (url, title) => {
           const ok = await queue.enqueue(url, title);
@@ -219,6 +225,7 @@ export function LivePlayer({
                 className={`${styles.stage} ${styles.videoStage} ${isYouTube && !player.chatOnly && youtubeConsent ? styles.youtubeStage : ""}`}
                 data-testid="live-room-stage"
               >
+                <div ref={setScreenTarget} className={styles.screenStage} />
                 <video
                   ref={videoRef}
                   className={styles.video}

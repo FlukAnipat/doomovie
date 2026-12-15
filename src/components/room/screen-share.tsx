@@ -1,7 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { createPortal } from "react-dom";
+import { useRoomSource } from "./room-source-context";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MonitorUp } from "lucide-react";
+import {
+  MonitorUp,
+  Maximize,
+  ShieldCheck,
+  Radio,
+  MonitorPlay,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import {
@@ -23,8 +32,12 @@ export function ScreenShare({
   host: string;
   connected: boolean;
 }) {
+  const pathname = usePathname();
+  const selected = pathname.endsWith("/screen");
+  const { screenTarget, setScreenActive } = useRoomSource();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const receivedStream = useRef<MediaStream | null>(null);
   const peers = useRef(new Map<string, RTCPeerConnection>());
   const candidates = useRef(new Map<string, RTCIceCandidateInit[]>());
   const session = useRef<{ id: string; owner: string } | null>(null);
@@ -34,6 +47,7 @@ export function ScreenShare({
   const starting = useRef(false);
   const mounted = useRef(true);
   const [available, setAvailable] = useState(false);
+  const [allowed, setAllowed] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,6 +57,17 @@ export function ScreenShare({
   const [muted, setMuted] = useState(false);
   const [status, setStatus] = useState("");
   const client = useRef(getBrowserClient() as unknown as SupabaseClient);
+  const attachVideo = useCallback((element: HTMLVideoElement | null) => {
+    video.current = element;
+    if (!element) return;
+    const media = stream.current ?? receivedStream.current;
+    if (!media) return;
+    element.srcObject = media;
+    element.muted = !!stream.current;
+    void element.play().catch(() => {
+      if (mounted.current) setStatus("กดเล่นภาพและเสียงเพื่อเริ่มรับชม");
+    });
+  }, []);
   const call = useCallback(
     async (name: string, args: Record<string, unknown>) => {
       const result = await client.current
@@ -59,6 +84,8 @@ export function ScreenShare({
     watching.current = false;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    receivedStream.current?.getTracks().forEach((track) => track.stop());
+    receivedStream.current = null;
     peers.current.forEach((pc) => pc.close());
     peers.current.clear();
     candidates.current.clear();
@@ -73,6 +100,7 @@ export function ScreenShare({
     const old = session.current;
     clear();
     if (old?.owner === self) {
+      setScreenActive(false);
       session.current = null;
       if (mounted.current) setAvailable(false);
       try {
@@ -85,7 +113,7 @@ export function ScreenShare({
           setError("ปิดการแชร์บนเครื่องแล้ว สถานะห้องจะหมดอายุเมื่อขาดการเชื่อมต่อ");
       }
     }
-  }, [call, clear, roomId, self]);
+  }, [call, clear, roomId, self, setScreenActive]);
   const signal = useCallback(
     async (recipient: string, kind: string, payload: unknown) => {
       const current = session.current;
@@ -125,8 +153,9 @@ export function ScreenShare({
           );
       };
       pc.ontrack = (event) => {
-        if (!video.current) return;
         const remote = event.streams[0];
+        receivedStream.current = remote ?? null;
+        if (!video.current) return;
         if (remote) {
           video.current.srcObject = remote;
           void video.current.play().catch(() => {
@@ -143,16 +172,19 @@ export function ScreenShare({
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
+      const own = generation.current;
       try {
         const result = screenStatusSchema.safeParse(
           await call("room_screen_status", {
             p_room_id: roomId,
             p_after: cursor.current,
+            p_live: !!stream.current?.active,
           }),
         );
-        if (!active) return;
+        if (!active || own !== generation.current) return;
         if (!result.success) throw new Error();
         if (starting.current) return;
+        setAllowed(result.data.allowed);
         const next = result.data.session;
         if (next?.id !== session.current?.id) {
           clear();
@@ -160,6 +192,17 @@ export function ScreenShare({
           session.current = next;
         }
         setAvailable(!!next);
+        setScreenActive(!!next);
+        if (result.data.members) {
+          const members = new Set(result.data.members);
+          for (const [id, pc] of peers.current) {
+            if (!members.has(id)) {
+              pc.close();
+              peers.current.delete(id);
+              candidates.current.delete(id);
+            }
+          }
+        }
         for (const entry of result.data.signals) {
           cursor.current = Math.max(cursor.current, entry.id);
           if (
@@ -168,78 +211,109 @@ export function ScreenShare({
             entry.sender === self
           )
             continue;
-          if (entry.kind === "ready" && next.owner === self && stream.current) {
-            const pc = createPeer(entry.sender);
-            for (const track of stream.current.getTracks()) {
-              const sender = pc.addTrack(track, stream.current);
-              if (track.kind === "video") {
+          try {
+            if (
+              entry.kind === "ready" &&
+              next.owner === self &&
+              stream.current
+            ) {
+              const pc = createPeer(entry.sender);
+              for (const track of stream.current.getTracks()) {
+                pc.addTrack(track, stream.current);
+              }
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              for (const sender of pc.getSenders()) {
+                if (sender.track?.kind !== "video") continue;
                 const params = sender.getParameters();
-                params.encodings = [
-                  {
+                if (params.encodings?.length) {
+                  params.encodings = params.encodings.map((encoding) => ({
+                    ...encoding,
                     maxBitrate: screenQualities[quality].bitrate,
                     maxFramerate: screenQualities[quality].frameRate,
-                  },
-                ];
-                void sender.setParameters(params).catch(() => {});
+                  }));
+                  await sender.setParameters(params).catch(() => {});
+                }
               }
-            }
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            await signal(entry.sender, "offer", {
-              type: offer.type,
-              sdp: offer.sdp,
-            });
-          } else if (
-            entry.kind === "offer" &&
-            next.owner === entry.sender &&
-            watching.current
-          ) {
-            const offer = screenDescriptionSchema.parse(entry.payload);
-            if (offer.type !== "offer") continue;
-            const pc = createPeer(entry.sender);
-            await pc.setRemoteDescription(offer);
-            for (const ice of candidates.current.get(entry.sender) ?? [])
-              await pc.addIceCandidate(ice);
-            candidates.current.delete(entry.sender);
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            await signal(entry.sender, "answer", {
-              type: answer.type,
-              sdp: answer.sdp,
-            });
-          } else if (entry.kind === "answer" && next.owner === self) {
-            const answer = screenDescriptionSchema.parse(entry.payload);
-            const pc = peers.current.get(entry.sender);
-            if (
-              pc &&
-              answer.type === "answer" &&
-              pc.signalingState === "have-local-offer"
+              await signal(entry.sender, "offer", {
+                type: offer.type,
+                sdp: offer.sdp,
+              });
+            } else if (
+              entry.kind === "offer" &&
+              next.owner === entry.sender &&
+              watching.current
             ) {
-              await pc.setRemoteDescription(answer);
+              const offer = screenDescriptionSchema.parse(entry.payload);
+              if (offer.type !== "offer") continue;
+              const pc = createPeer(entry.sender);
+              await pc.setRemoteDescription(offer);
               for (const ice of candidates.current.get(entry.sender) ?? [])
                 await pc.addIceCandidate(ice);
               candidates.current.delete(entry.sender);
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              await signal(entry.sender, "answer", {
+                type: answer.type,
+                sdp: answer.sdp,
+              });
+            } else if (entry.kind === "answer" && next.owner === self) {
+              const answer = screenDescriptionSchema.parse(entry.payload);
+              const pc = peers.current.get(entry.sender);
+              if (
+                pc &&
+                answer.type === "answer" &&
+                pc.signalingState === "have-local-offer"
+              ) {
+                await pc.setRemoteDescription(answer);
+                for (const ice of candidates.current.get(entry.sender) ?? [])
+                  await pc.addIceCandidate(ice);
+                candidates.current.delete(entry.sender);
+              }
+            } else if (entry.kind === "ice") {
+              const parsedIce = screenIceSchema.parse(entry.payload);
+              const ice: RTCIceCandidateInit = {
+                candidate: parsedIce.candidate,
+                sdpMid: parsedIce.sdpMid ?? null,
+                sdpMLineIndex: parsedIce.sdpMLineIndex ?? null,
+                usernameFragment: parsedIce.usernameFragment ?? null,
+              };
+              const pc = peers.current.get(entry.sender);
+              if (pc?.remoteDescription) await pc.addIceCandidate(ice);
+              else {
+                const queue = candidates.current.get(entry.sender) ?? [];
+                if (queue.length < 100)
+                  candidates.current.set(entry.sender, [...queue, ice]);
+              }
             }
-          } else if (entry.kind === "ice") {
-            const parsedIce = screenIceSchema.parse(entry.payload);
-            const ice: RTCIceCandidateInit = {
-              candidate: parsedIce.candidate,
-              sdpMid: parsedIce.sdpMid ?? null,
-              sdpMLineIndex: parsedIce.sdpMLineIndex ?? null,
-              usernameFragment: parsedIce.usernameFragment ?? null,
-            };
-            const pc = peers.current.get(entry.sender);
-            if (pc?.remoteDescription) await pc.addIceCandidate(ice);
-            else {
-              const queue = candidates.current.get(entry.sender) ?? [];
-              if (queue.length < 100)
-                candidates.current.set(entry.sender, [...queue, ice]);
-            }
+          } catch {
+            peers.current.get(entry.sender)?.close();
+            peers.current.delete(entry.sender);
+            candidates.current.delete(entry.sender);
+            if (next.owner === entry.sender) {
+              receivedStream.current
+                ?.getTracks()
+                .forEach((track) => track.stop());
+              receivedStream.current = null;
+              watching.current = false;
+              setViewing(false);
+              setError("เชื่อมต่อภาพไม่สำเร็จ ลองกดรับชมใหม่");
+            } else setError("เชื่อมต่อผู้รับชมบางคนไม่สำเร็จ คนที่ดูอยู่ยังรับชมต่อได้");
           }
         }
       } catch {
-        if (active && (stream.current || watching.current))
-          setError("การเชื่อมต่อแชร์ขัดข้อง ลองหยุดแล้วเริ่มใหม่");
+        if (active && (stream.current || watching.current)) {
+          const old = session.current;
+          clear();
+          session.current = null;
+          setAvailable(false);
+          setError("การเชื่อมต่อแชร์ขัดข้อง หยุดส่งภาพแล้ว กรุณาเริ่มใหม่");
+          if (old?.owner === self)
+            void call("stop_room_screen", {
+              p_room_id: roomId,
+              p_session_id: old.id,
+            }).catch(() => {});
+        }
       } finally {
         if (active) timer = setTimeout(() => void poll(), 1500);
       }
@@ -251,6 +325,7 @@ export function ScreenShare({
       if (timer) clearTimeout(timer);
       const old = session.current;
       clear();
+      setScreenActive(false);
       if (old?.owner === self)
         void call("stop_room_screen", {
           p_room_id: roomId,
@@ -259,7 +334,17 @@ export function ScreenShare({
       session.current = null;
       cursor.current = 0;
     };
-  }, [call, clear, connected, createPeer, quality, roomId, self, signal]);
+  }, [
+    call,
+    clear,
+    connected,
+    createPeer,
+    quality,
+    roomId,
+    self,
+    signal,
+    setScreenActive,
+  ]);
   async function start() {
     if (busy || self !== host) return;
     if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -291,6 +376,7 @@ export function ScreenShare({
       started = result;
       if (!mounted.current || generation.current !== own)
         throw new Error("ยกเลิกการแชร์แล้ว");
+      generation.current++;
       session.current = { id: result, owner: self };
       stream.current = capture;
       capture.getVideoTracks().forEach((track) => {
@@ -302,6 +388,7 @@ export function ScreenShare({
         video.current.muted = true;
         void video.current.play().catch(() => {});
       }
+      setScreenActive(true);
       setAvailable(true);
       setSharing(true);
       setStatus("กำลังแชร์ · รอสมาชิกกดดูหน้าจอ");
@@ -341,15 +428,29 @@ export function ScreenShare({
     }
   }
   return (
-    <section className={styles.panel} aria-label="แชร์แท็บและหน้าจอ">
-      <details>
-        <summary className={styles.heading}>
-          <MonitorUp size={19} aria-hidden="true" />
-          <span>แชร์แท็บ / หน้าจอ</span>
-          {available && <span> · กำลังแชร์</span>}
-        </summary>
-        <p>
-          เลือกแท็บ Chrome และติ๊กแชร์เสียงแท็บ เพื่อส่งภาพและเสียงให้คนในห้อง ·
+    <section
+      hidden={!selected}
+      className={styles.panel}
+      aria-label="แชร์แท็บและหน้าจอ"
+    >
+      <div>
+        <div className={styles.heading}>
+          <span className={styles.headingIcon}>
+            <MonitorUp size={21} aria-hidden="true" />
+          </span>
+          <div>
+            <h2>แชร์แท็บ / หน้าจอ</h2>
+            <span>ภาพและเสียง ส่งตรงให้คนในห้อง</span>
+          </div>
+          {available && (
+            <span className={styles.liveBadge}>
+              <Radio size={12} aria-hidden="true" />
+              สด
+            </span>
+          )}
+        </div>
+        <p className={styles.intro}>
+          เลือกแท็บ Chrome แล้วเปิด “แชร์เสียงแท็บ” ทุกคนในห้องจึงได้ยินเสียงด้วย ·
           แชร์เฉพาะเนื้อหาที่คุณมีสิทธิ์
         </p>
         {self === host && (
@@ -372,7 +473,7 @@ export function ScreenShare({
               </select>
             </label>
             <Button
-              disabled={!connected || busy}
+              disabled={!connected || busy || !allowed}
               onClick={() => void (sharing ? stop() : start())}
             >
               {sharing
@@ -383,21 +484,50 @@ export function ScreenShare({
             </Button>
           </div>
         )}
+        {!allowed && <p>การแชร์หน้าจอยังไม่พร้อม หรือผู้ดูแลล็อกไว้</p>}
         {self !== host && available && (
           <Button disabled={viewing} onClick={() => void watch()}>
             ดูหน้าจอที่แชร์
           </Button>
         )}
-        {self !== host && !available && <p>เจ้าของห้องเป็นผู้เริ่มแชร์หน้าจอ</p>}
-        <video
-          ref={video}
-          autoPlay
-          playsInline
-          controls
-          muted={sharing || muted}
-          className={sharing || viewing ? styles.video : styles.hidden}
-          aria-label="ภาพหน้าจอที่แชร์"
-        />
+        {self !== host && !available && (
+          <div className={styles.waiting}>
+            <MonitorPlay size={30} aria-hidden="true" />
+            <p>เจ้าของห้องเป็นผู้เริ่มแชร์หน้าจอ</p>
+            <small>เมื่อเริ่มแชร์ คุณจะกดรับชมได้จากหน้านี้</small>
+          </div>
+        )}
+        {(sharing || viewing) &&
+          (screenTarget ? (
+            createPortal(
+              <video
+                ref={attachVideo}
+                autoPlay
+                playsInline
+                controls
+                muted={sharing || muted}
+                className={styles.video}
+                aria-label="ภาพหน้าจอที่แชร์"
+              />,
+              screenTarget,
+            )
+          ) : (
+            <video
+              ref={attachVideo}
+              autoPlay
+              playsInline
+              controls
+              muted={sharing || muted}
+              className={styles.video}
+              aria-label="ภาพหน้าจอที่แชร์"
+            />
+          ))}
+        {(sharing || viewing) && (
+          <p className={styles.mainPlayerNotice}>
+            <MonitorPlay size={16} aria-hidden="true" />
+            ภาพที่แชร์แสดงอยู่ในเครื่องเล่นหลัก
+          </p>
+        )}
         {viewing && (
           <div className={styles.controls}>
             <Button
@@ -420,17 +550,38 @@ export function ScreenShare({
           </div>
         )}
         {status && <p role="status">{status}</p>}
+        {(sharing || viewing) && (
+          <Button
+            variant="outline"
+            className={styles.fullscreen}
+            onClick={() => {
+              if (!video.current?.requestFullscreen) {
+                setError("ใช้ปุ่มเต็มจอที่วิดีโอบนอุปกรณ์นี้");
+                return;
+              }
+              void video.current
+                .requestFullscreen()
+                .catch(() => setError("เปิดเต็มจอไม่ได้ ลองใช้ปุ่มเต็มจอที่วิดีโอ"));
+            }}
+          >
+            <Maximize size={15} aria-hidden="true" />
+            ดูเต็มหน้าจอ
+          </Button>
+        )}
         {error && (
           <p role="alert" className={styles.error}>
             {error}
           </p>
         )}
-        <small>
-          1080p ส่งให้ 4 คนอาจใช้อัปโหลดราว 20–32 Mbps · ถ้ากระตุกเลือก 720p ·
-          บางเครือข่ายยังเชื่อมต่อไม่ได้เมื่อไม่มีเซิร์ฟเวอร์ถ่ายทอด ·
-          เนื้อหาป้องกันการจับภาพอาจเป็นจอดำและไม่สามารถข้ามได้ · ไม่มีการบันทึกวิดีโอ
-        </small>
-      </details>
+        <div className={styles.guidance}>
+          <ShieldCheck size={15} aria-hidden="true" />
+          <small>
+            1080p ส่งให้ 4 คนอาจใช้อัปโหลดราว 20–32 Mbps · ถ้ากระตุกเลือก 720p ·
+            บางเครือข่ายยังเชื่อมต่อไม่ได้เมื่อไม่มีเซิร์ฟเวอร์ถ่ายทอด ·
+            เนื้อหาป้องกันการจับภาพอาจเป็นจอดำและไม่สามารถข้ามได้ · ไม่มีการบันทึกวิดีโอ
+          </small>
+        </div>
+      </div>
     </section>
   );
 }

@@ -6,6 +6,8 @@ export const RoomSourceContext = createContext<{
   canQueue: boolean;
   openSource: (url?: string, title?: string) => void;
   enqueue: (url: string, title?: string) => Promise<boolean>;
+  screenTarget: HTMLDivElement | null;
+  setScreenActive: (active: boolean) => void;
 } | null>(null);
 export function useRoomSource() {
   const value = useContext(RoomSourceContext);

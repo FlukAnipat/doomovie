@@ -339,7 +339,7 @@
     grid-column: 2;
     justify-self: start;
   }
-  .navigation a {
+  .navigation :is(a, button) {
     flex-wrap: wrap;
     gap: 3px;
   }
@@ -351,7 +351,7 @@
   .panel {
     padding: 12px;
   }
-  .navigation a {
+  .navigation :is(a, button) {
     flex-wrap: wrap;
     gap: 4px;
     font-size: 12px;
@@ -382,14 +382,14 @@
 /* Respond to the card width, not just the device width: the desktop browser
    column can be narrower than a tablet's full-width browser. */
 @container (max-width: 500px) {
-  .navigation a {
+  .navigation :is(a, button) {
     flex-direction: column;
     flex-wrap: nowrap;
     min-height: 68px;
     gap: 6px;
     font-size: 12px;
   }
-  .navigation a > span {
+  .navigation :is(a, button) > span {
     max-width: 100%;
   }
   .navigation small {
@@ -412,7 +412,7 @@
     scrollbar-width: thin;
     scroll-padding-inline: 8px;
   }
-  .navigation a {
+  .navigation :is(a, button) {
     flex: 1 0 68px;
     padding-inline: 3px;
   }

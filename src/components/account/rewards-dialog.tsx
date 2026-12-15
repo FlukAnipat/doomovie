@@ -1,5 +1,24 @@
 "use client";
 import { useState } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarCheck,
+  Check,
+  CheckCheck,
+  ChevronRight,
+  Coins,
+  Gift,
+  History,
+  LockKeyhole,
+  Palette,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+  TrendingUp,
+  Trophy,
+  UserRound,
+} from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +30,42 @@ import {
   type RewardSection,
 } from "@/lib/account/rewards";
 import styles from "./rewards.module.css";
+
+const kindNames = { color: "สีชื่อ", frame: "กรอบโปรไฟล์", effect: "เอฟเฟกต์" };
+const descriptions = {
+  daily: "แวะมาเช็กอิน เก็บรางวัลเล็ก ๆ ได้ทุกวัน",
+  achievements: "ทุกความก้าวหน้ามีรางวัลรออยู่",
+  shop: "เลือกสไตล์ที่ใช่ ให้โปรไฟล์เป็นคุณมากขึ้น",
+  wallet: "ติดตามความก้าวหน้าและเหรียญของคุณ",
+};
+
+function ItemPreview({ item }: { item: Rewards["items"][number] }) {
+  return (
+    <div
+      className={`${styles.preview} ${styles[`preview_${item.kind}`]}`}
+      aria-label={`ตัวอย่าง ${item.name}`}
+    >
+      <div className={styles.previewDots} aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <span
+        className={`${styles.sampleAvatar} ${item.kind === "frame" ? styles[item.style] : ""}`}
+      >
+        <UserRound size={22} aria-hidden="true" />
+      </span>
+      <strong
+        className={item.kind !== "frame" ? styles[item.style] : undefined}
+      >
+        doomovie<span className={styles.sampleCaption}>โปรไฟล์ของคุณ</span>
+      </strong>
+      <span className={styles.previewSpark} aria-hidden="true">
+        ✧
+      </span>
+    </div>
+  );
+}
 
 export function RewardsDialog({
   section,
@@ -30,6 +85,9 @@ export function RewardsDialog({
     null,
   );
   const [tab, setTab] = useState<"shop" | "inventory">("shop");
+  const [filter, setFilter] = useState<"all" | "color" | "frame" | "effect">(
+    "all",
+  );
   async function action(
     name: RewardRpc,
     args: Record<string, unknown>,
@@ -51,6 +109,13 @@ export function RewardsDialog({
       setBusy(false);
     }
   }
+  const completed = data.achievements.filter((item) => item.claimed).length;
+  const owned = data.items.filter((item) => item.owned).length;
+  const visibleItems = data.items.filter(
+    (item) =>
+      (tab === "inventory" ? item.owned : item.active) &&
+      (filter === "all" || item.kind === filter),
+  );
   const access = data.access[section];
   return (
     <Modal
@@ -59,15 +124,39 @@ export function RewardsDialog({
         if (!open && !busy) onClose();
       }}
       title={rewardTitles[section]}
-      description="รางวัลจากการใช้แอป ไม่ผูกกับการดูวิดีโอ ไม่มีการใช้เงินจริง"
-      className={styles.dialog}
+      description={descriptions[section]}
+      className={`${styles.dialog} ${section === "shop" ? styles.shopDialog : ""}`}
     >
-      <div className={styles.summary}>
-        <strong>ระดับ {data.level}</strong>
-        <span>{data.xp.toLocaleString("th-TH")} XP</span>
-        <strong>{data.coins.toLocaleString("th-TH")} เหรียญ</strong>
+      <div className={styles.summary} aria-label="สรุปรางวัลของฉัน">
+        <div className={styles.levelMetric}>
+          <span className={styles.metricIcon}>
+            <TrendingUp size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <small>ระดับสมาชิก</small>
+            <strong>ระดับ {data.level}</strong>
+          </div>
+        </div>
+        <div>
+          <small>ประสบการณ์</small>
+          <strong>
+            {data.xp.toLocaleString("th-TH")} <span>XP</span>
+          </strong>
+        </div>
+        <div className={styles.coinMetric}>
+          <small>เหรียญของฉัน</small>
+          <strong>
+            <Coins size={16} aria-hidden="true" />
+            {data.coins.toLocaleString("th-TH")} <span>เหรียญ</span>
+          </strong>
+        </div>
       </div>
-      <div className={styles.content} aria-busy={busy}>
+      <div
+        className={styles.content}
+        aria-busy={busy}
+        tabIndex={0}
+        aria-label={`เนื้อหา${rewardTitles[section]}`}
+      >
         {error && (
           <p role="alert" className={styles.error}>
             {error}
@@ -75,246 +164,544 @@ export function RewardsDialog({
         )}
         {notice && (
           <p role="status" className={styles.notice}>
+            <CheckCheck size={16} aria-hidden="true" />
             {notice}
           </p>
         )}
         {!access ? (
-          <p>ผู้ดูแลล็อกฟังก์ชันนี้ชั่วคราว</p>
+          <div className={styles.empty}>
+            <LockKeyhole aria-hidden="true" />
+            <h3>ยังไม่เปิดใช้งาน</h3>
+            <p>ผู้ดูแลล็อกฟังก์ชันนี้ชั่วคราว</p>
+          </div>
         ) : (
           <>
             {section === "daily" && (
-              <article className={styles.card}>
-                <h3>แวะมาเช็กอินวันนี้</h3>
-                <p>
-                  รับ {data.dailyXp} XP และ {data.dailyCoins} เหรียญ ·
-                  วันใหม่เริ่มเที่ยงคืนตามเวลาไทย
-                </p>
-                <Button
-                  disabled={busy || data.checkedIn}
-                  onClick={() =>
-                    void action("claim_daily_reward", {}, "รับรางวัลเช็กอินแล้ว")
-                  }
-                >
-                  {data.checkedIn ? "รับรางวัลวันนี้แล้ว" : "เช็กอินรับรางวัล"}
-                </Button>
-                <small>
-                  เช็กอินสะสม {data.checkins} วัน · การเปิดหลายแท็บไม่เพิ่มรางวัล
-                </small>
-              </article>
-            )}
-            {section === "achievements" &&
-              data.achievements.map((item) => {
-                const progress =
-                  item.metric === "checkins" ? data.checkins : data.level;
-                return (
-                  <article key={item.code} className={styles.card}>
-                    <h3>{item.name}</h3>
-                    <p>
-                      {item.metric === "checkins" ? "เช็กอินสะสม" : "ระดับ"}{" "}
-                      {Math.min(progress, item.target)}/{item.target}
-                    </p>
-                    <progress
-                      value={Math.min(progress, item.target)}
-                      max={Math.max(1, item.target)}
-                      aria-label={`ความคืบหน้า ${item.name}`}
-                    />
-                    <p>
-                      {item.xp} XP · {item.coins} เหรียญ
-                      {item.itemCode
-                        ? ` · ${data.items.find((i) => i.code === item.itemCode)?.name || "ของตกแต่ง"}`
-                        : ""}
-                    </p>
-                    <Button
-                      disabled={busy || item.claimed || progress < item.target}
-                      onClick={() =>
-                        void action(
-                          "claim_reward_achievement",
-                          { p_code: item.code, p_revision: item.revision },
-                          "รับรางวัลความสำเร็จแล้ว",
-                        )
-                      }
-                    >
-                      {item.claimed ? "รับแล้ว" : "รับรางวัล"}
-                    </Button>
-                  </article>
-                );
-              })}
-            {section === "shop" && (
               <>
-                <div className={styles.tabs}>
+                <article
+                  className={`${styles.dailyHero} ${data.checkedIn ? styles.checkedIn : ""}`}
+                >
+                  <div className={styles.dailyIcon}>
+                    {data.checkedIn ? (
+                      <CheckCheck size={29} aria-hidden="true" />
+                    ) : (
+                      <CalendarCheck size={29} aria-hidden="true" />
+                    )}
+                  </div>
+                  <span className={styles.eyebrow}>รางวัลประจำวัน</span>
+                  <h3>
+                    {data.checkedIn ? "เก็บรางวัลวันนี้แล้ว" : "วันดี ๆ เริ่มที่การเช็กอิน"}
+                  </h3>
+                  <p>
+                    {data.checkedIn
+                      ? "พรุ่งนี้แวะมารับรางวัลกันอีกนะ"
+                      : "แวะมาทักทาย แล้วรับรางวัลของคุณ"}
+                  </p>
+                  <div className={styles.rewardPills}>
+                    <span>
+                      <Sparkles size={15} aria-hidden="true" />+{data.dailyXp}{" "}
+                      XP
+                    </span>
+                    <span>
+                      <Coins size={15} aria-hidden="true" />+{data.dailyCoins}{" "}
+                      เหรียญ
+                    </span>
+                  </div>
                   <Button
-                    variant={tab === "shop" ? "default" : "outline"}
-                    onClick={() => setTab("shop")}
+                    className={styles.dailyButton}
+                    disabled={busy || data.checkedIn}
+                    onClick={() =>
+                      void action("claim_daily_reward", {}, "รับรางวัลเช็กอินแล้ว")
+                    }
                   >
-                    ร้านค้า
+                    {data.checkedIn ? (
+                      <>
+                        <Check size={16} aria-hidden="true" />
+                        รับรางวัลวันนี้แล้ว
+                      </>
+                    ) : (
+                      <>
+                        <Gift size={16} aria-hidden="true" />
+                        เช็กอินรับรางวัล
+                      </>
+                    )}
                   </Button>
-                  <Button
-                    variant={tab === "inventory" ? "default" : "outline"}
-                    disabled={!data.access.inventory}
-                    onClick={() => setTab("inventory")}
-                  >
-                    ของของฉัน
-                  </Button>
+                  <small>รับได้วันละครั้ง · เริ่มวันใหม่เวลา 00:00 น. ตามเวลาไทย</small>
+                </article>
+                <div className={styles.dailyFoot}>
+                  <span className={styles.smallIcon}>
+                    <CalendarCheck size={19} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong>เช็กอินสะสม {data.checkins} วัน</strong>
+                    <p>สะสมวันเช็กอินเพื่อปลดล็อกรางวัลความสำเร็จ</p>
+                  </div>
+                  <ChevronRight size={16} aria-hidden="true" />
                 </div>
-                {tab === "inventory" && (
-                  <div className={styles.tabs}>
-                    {(["color", "frame", "effect"] as const).map((kind) => (
-                      <Button
-                        key={kind}
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || !data.equipped[kind]}
-                        onClick={() =>
-                          void action(
-                            "equip_cosmetic",
-                            { p_kind: kind, p_code: null },
-                            "คืนค่าเริ่มต้นแล้ว",
-                          )
-                        }
+              </>
+            )}
+            {section === "achievements" && (
+              <>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <h3>เส้นทางความสำเร็จ</h3>
+                    <p>ทำครบเงื่อนไขแล้วกดรับรางวัลได้เลย</p>
+                  </div>
+                  <span className={styles.counter}>
+                    {completed}/{data.achievements.length} สำเร็จ
+                  </span>
+                </div>
+                <div className={styles.achievementList}>
+                  {data.achievements.map((item) => {
+                    const progress =
+                      item.metric === "checkins" ? data.checkins : data.level;
+                    const eligible = progress >= item.target;
+                    return (
+                      <article
+                        key={item.code}
+                        className={`${styles.achievement} ${item.claimed ? styles.achieved : ""}`}
                       >
-                        คืนค่า
-                        {kind === "color"
-                          ? "สีชื่อ"
-                          : kind === "frame"
-                            ? "กรอบ"
-                            : "เอฟเฟกต์"}
-                      </Button>
-                    ))}
+                        <div className={styles.achievementIcon}>
+                          {item.claimed ? (
+                            <Check size={21} aria-hidden="true" />
+                          ) : item.metric === "level" ? (
+                            <Trophy size={21} aria-hidden="true" />
+                          ) : (
+                            <CalendarCheck size={21} aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className={styles.achievementBody}>
+                          <div className={styles.achievementTitle}>
+                            <h3>{item.name}</h3>
+                            <span>
+                              {Math.min(progress, item.target)}/{item.target}
+                            </span>
+                          </div>
+                          <p>
+                            {item.metric === "checkins"
+                              ? `เช็กอินสะสม ${item.target} วัน`
+                              : `ก้าวสู่ระดับ ${item.target}`}
+                          </p>
+                          <progress
+                            value={Math.min(progress, item.target)}
+                            max={Math.max(1, item.target)}
+                            aria-label={`ความคืบหน้า ${item.name}`}
+                          />
+                          <div className={styles.achievementBottom}>
+                            <div className={styles.rewardText}>
+                              <span>
+                                <Sparkles size={12} aria-hidden="true" />
+                                {item.xp} XP
+                              </span>
+                              <span>
+                                <Coins size={12} aria-hidden="true" />
+                                {item.coins} เหรียญ
+                              </span>
+                              {item.itemCode && (
+                                <span>
+                                  <Gift size={12} aria-hidden="true" />
+                                  {data.items.find(
+                                    (i) => i.code === item.itemCode,
+                                  )?.name || "ของตกแต่ง"}
+                                </span>
+                              )}
+                            </div>
+                            <Button
+                              size="sm"
+                              variant={
+                                item.claimed || !eligible
+                                  ? "outline"
+                                  : "default"
+                              }
+                              disabled={busy || item.claimed || !eligible}
+                              onClick={() =>
+                                void action(
+                                  "claim_reward_achievement",
+                                  {
+                                    p_code: item.code,
+                                    p_revision: item.revision,
+                                  },
+                                  "รับรางวัลความสำเร็จแล้ว",
+                                )
+                              }
+                            >
+                              {item.claimed ? (
+                                <>
+                                  <Check size={14} aria-hidden="true" />
+                                  รับแล้ว
+                                </>
+                              ) : (
+                                "รับรางวัล"
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                {data.achievements.length === 0 && (
+                  <div className={styles.empty}>
+                    <Trophy aria-hidden="true" />
+                    <h3>ยังไม่มีความสำเร็จที่เปิดรับรางวัล</h3>
+                    <p>กลับมาดูใหม่ได้ภายหลัง</p>
                   </div>
                 )}
-                <div className={styles.grid}>
-                  {data.items
-                    .filter((item) =>
-                      tab === "inventory" ? item.owned : item.active,
-                    )
-                    .map((item) => (
-                      <article key={item.code} className={styles.card}>
-                        <div
-                          className={`${styles.preview} ${styles[item.style]}`}
-                        >
-                          doomovie
-                        </div>
-                        <h3>{item.name}</h3>
-                        <p>
-                          {item.price} เหรียญ · ระดับ {item.minLevel}
-                        </p>
-                        {tab === "shop" ? (
-                          <Button
-                            disabled={
-                              busy ||
-                              item.owned ||
-                              data.coins < item.price ||
-                              data.level < item.minLevel
-                            }
-                            onClick={() => setPurchase(item)}
-                          >
-                            {item.owned ? "มีแล้ว" : "ซื้อของตกแต่ง"}
-                          </Button>
-                        ) : (
-                          <Button
-                            disabled={
-                              busy || data.equipped[item.kind] === item.code
-                            }
-                            onClick={() =>
-                              void action(
-                                "equip_cosmetic",
-                                { p_kind: item.kind, p_code: item.code },
-                                "ใช้ของตกแต่งแล้ว",
-                              )
-                            }
-                          >
-                            {data.equipped[item.kind] === item.code
-                              ? "กำลังใช้"
-                              : "เลือกใช้"}
-                          </Button>
-                        )}
-                      </article>
-                    ))}
+              </>
+            )}
+            {section === "shop" && (
+              <>
+                <div className={styles.shopToolbar}>
+                  <div
+                    className={styles.tabs}
+                    role="group"
+                    aria-label="เลือกร้านค้าหรือคลัง"
+                  >
+                    <Button
+                      variant="ghost"
+                      aria-pressed={tab === "shop"}
+                      onClick={() => {
+                        setTab("shop");
+                        setPurchase(null);
+                      }}
+                    >
+                      <ShoppingBag size={15} aria-hidden="true" />
+                      ร้านค้า
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      aria-pressed={tab === "inventory"}
+                      disabled={!data.access.inventory}
+                      onClick={() => {
+                        setTab("inventory");
+                        setPurchase(null);
+                      }}
+                    >
+                      ของของฉัน
+                      <span className={styles.tabCount} aria-hidden="true">
+                        {owned}
+                      </span>
+                    </Button>
+                  </div>
+                  <span className={styles.shopHint}>
+                    ของตกแต่งโปรไฟล์ · ไม่ใช้เงินจริง
+                  </span>
                 </div>
-                {tab === "inventory" &&
-                  !data.items.some((item) => item.owned) && (
-                    <p>ยังไม่มีของตกแต่ง รับรางวัลหรือเลือกซื้อในร้านค้าได้</p>
-                  )}
-                {purchase && (
+                {purchase ? (
                   <section
                     className={styles.confirm}
                     aria-label="ยืนยันซื้อของตกแต่ง"
                   >
+                    <span className={styles.eyebrow}>ตรวจสอบก่อนซื้อ</span>
                     <h3>ยืนยันซื้อ {purchase.name}</h3>
-                    <p>
-                      ใช้ {purchase.price} เหรียญ · เหลือ{" "}
-                      {Math.max(0, data.coins - purchase.price)} เหรียญ
-                    </p>
-                    <Button
-                      disabled={busy}
-                      onClick={() =>
-                        void action(
-                          "buy_cosmetic",
-                          {
-                            p_code: purchase.code,
-                            p_revision: purchase.revision,
-                          },
-                          "ซื้อของตกแต่งแล้ว ไปเลือกใช้ในของของฉันได้",
-                        )
-                      }
-                    >
-                      ยืนยันซื้อ
-                    </Button>
-                    <Button
-                      disabled={busy}
-                      variant="outline"
-                      onClick={() => setPurchase(null)}
-                    >
-                      ยกเลิก
-                    </Button>
+                    <ItemPreview item={purchase} />
+                    <div className={styles.receipt}>
+                      <span>
+                        ราคาสินค้า<strong>{purchase.price} เหรียญ</strong>
+                      </span>
+                      <span>
+                        เหรียญคงเหลือหลังซื้อ
+                        <strong>
+                          {Math.max(0, data.coins - purchase.price)} เหรียญ
+                        </strong>
+                      </span>
+                    </div>
+                    <div className={styles.confirmActions}>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setPurchase(null)}
+                      >
+                        ยกเลิก
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void action(
+                            "buy_cosmetic",
+                            {
+                              p_code: purchase.code,
+                              p_revision: purchase.revision,
+                            },
+                            "ซื้อของตกแต่งแล้ว ไปเลือกใช้ในของของฉันได้",
+                          )
+                        }
+                      >
+                        ยืนยันซื้อ
+                      </Button>
+                    </div>
                   </section>
+                ) : (
+                  <>
+                    <div
+                      className={styles.filters}
+                      role="group"
+                      aria-label="ประเภทของตกแต่ง"
+                    >
+                      {(["all", "color", "frame", "effect"] as const).map(
+                        (kind) => (
+                          <button
+                            key={kind}
+                            type="button"
+                            aria-pressed={filter === kind}
+                            onClick={() => setFilter(kind)}
+                          >
+                            {kind === "all" ? "ทั้งหมด" : kindNames[kind]}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                    {tab === "inventory" && (
+                      <div className={styles.resetRow}>
+                        <span>กลับไปใช้สไตล์เริ่มต้น</span>
+                        {(["color", "frame", "effect"] as const).map((kind) => (
+                          <Button
+                            key={kind}
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy || !data.equipped[kind]}
+                            onClick={() =>
+                              void action(
+                                "equip_cosmetic",
+                                { p_kind: kind, p_code: null },
+                                "คืนค่าเริ่มต้นแล้ว",
+                              )
+                            }
+                          >
+                            คืนค่า
+                            {kind === "color"
+                              ? "สีชื่อ"
+                              : kind === "frame"
+                                ? "กรอบ"
+                                : "เอฟเฟกต์"}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    <div className={styles.grid}>
+                      {visibleItems.map((item) => {
+                        const equipped = data.equipped[item.kind] === item.code;
+                        const lowLevel = data.level < item.minLevel;
+                        const missingCoins = Math.max(
+                          0,
+                          item.price - data.coins,
+                        );
+                        return (
+                          <article key={item.code} className={styles.product}>
+                            <div className={styles.productPreview}>
+                              <ItemPreview item={item} />
+                              {item.owned && (
+                                <span className={styles.ownedBadge}>
+                                  <Check size={11} aria-hidden="true" />
+                                  {equipped ? "กำลังใช้" : "มีแล้ว"}
+                                </span>
+                              )}
+                            </div>
+                            <div className={styles.productBody}>
+                              <span className={styles.productKind}>
+                                {kindNames[item.kind]}
+                              </span>
+                              <h3>{item.name}</h3>
+                              <div className={styles.productPrice}>
+                                <strong>
+                                  <Coins size={14} aria-hidden="true" />
+                                  {item.price.toLocaleString("th-TH")}
+                                </strong>
+                                <span>ระดับ {item.minLevel}</span>
+                              </div>
+                              {tab === "shop" ? (
+                                <Button
+                                  variant={item.owned ? "outline" : "default"}
+                                  disabled={
+                                    busy ||
+                                    item.owned ||
+                                    missingCoins > 0 ||
+                                    lowLevel
+                                  }
+                                  onClick={() => setPurchase(item)}
+                                >
+                                  {item.owned ? (
+                                    <>
+                                      <Check size={14} aria-hidden="true" />
+                                      มีแล้ว
+                                    </>
+                                  ) : (
+                                    "ซื้อของตกแต่ง"
+                                  )}
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant={equipped ? "outline" : "default"}
+                                  disabled={busy || equipped}
+                                  onClick={() =>
+                                    void action(
+                                      "equip_cosmetic",
+                                      { p_kind: item.kind, p_code: item.code },
+                                      "ใช้ของตกแต่งแล้ว",
+                                    )
+                                  }
+                                >
+                                  {equipped ? "กำลังใช้" : "เลือกใช้"}
+                                </Button>
+                              )}
+                              <small className={styles.purchaseHint}>
+                                {item.owned
+                                  ? equipped
+                                    ? "แสดงบนโปรไฟล์ของคุณแล้ว"
+                                    : "พร้อมเลือกใช้ในของของฉัน"
+                                  : lowLevel
+                                    ? `ปลดล็อกเมื่อถึงระดับ ${item.minLevel}`
+                                    : missingCoins > 0
+                                      ? `ยังขาดอีก ${missingCoins.toLocaleString("th-TH")} เหรียญ`
+                                      : "พร้อมเป็นสไตล์ใหม่ของคุณ"}
+                              </small>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                    {visibleItems.length === 0 && (
+                      <div className={styles.empty}>
+                        <Palette aria-hidden="true" />
+                        <h3>
+                          {tab === "inventory"
+                            ? "ยังไม่มีของตกแต่งในหมวดนี้"
+                            : "ยังไม่มีสินค้าในหมวดนี้"}
+                        </h3>
+                        <p>
+                          {tab === "inventory"
+                            ? "สะสมเหรียญจากเช็กอินและรางวัล แล้วเลือกสไตล์ที่ชอบในร้านค้า"
+                            : "ลองเลือกหมวดอื่นหรือกลับมาดูใหม่"}
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
               </>
             )}
             {section === "wallet" && (
               <>
-                <article className={styles.card}>
-                  <h3>ความก้าวหน้าของฉัน</h3>
-                  <p>เช็กอินสะสม {data.checkins} วัน</p>
+                <article className={styles.walletHero}>
+                  <div className={styles.walletIcon}>
+                    <Coins size={26} aria-hidden="true" />
+                  </div>
+                  <div>
+                    <span className={styles.eyebrow}>ยอดเหรียญคงเหลือ</span>
+                    <strong className={styles.balance}>
+                      {data.coins.toLocaleString("th-TH")}
+                      <span>เหรียญ</span>
+                    </strong>
+                    <p>ใช้เลือกของตกแต่งในร้านค้าของคุณ</p>
+                  </div>
+                </article>
+                <div className={styles.walletStats}>
+                  <article>
+                    <CalendarCheck size={18} aria-hidden="true" />
+                    <strong>
+                      {data.checkins}
+                      <small>วัน</small>
+                    </strong>
+                    <span>เช็กอินสะสม</span>
+                  </article>
+                  <article>
+                    <Trophy size={18} aria-hidden="true" />
+                    <strong>
+                      {completed}
+                      <small>รายการ</small>
+                    </strong>
+                    <span>ความสำเร็จที่รับแล้ว</span>
+                  </article>
+                  <article>
+                    <ShoppingBag size={18} aria-hidden="true" />
+                    <strong>
+                      {owned}
+                      <small>ชิ้น</small>
+                    </strong>
+                    <span>ของตกแต่งที่มี</span>
+                  </article>
+                </div>
+                <article className={styles.levelCard}>
+                  <div>
+                    <TrendingUp size={17} aria-hidden="true" />
+                    <h3>ความก้าวหน้าของฉัน</h3>
+                    <strong>ระดับ {data.level}</strong>
+                  </div>
                   <p>
+                    เช็กอินสะสม {data.checkins} วัน ·{" "}
                     {data.nextLevelXp === null
                       ? "ถึงระดับสูงสุดแล้ว"
                       : `อีก ${Math.max(0, data.nextLevelXp - data.xp)} XP ถึงระดับถัดไป`}
                   </p>
+                </article>
+                <div className={styles.sectionHeading}>
+                  <h3>
+                    <History size={17} aria-hidden="true" />
+                    รายการล่าสุด
+                  </h3>
                   <Button
-                    variant="outline"
+                    size="sm"
+                    variant="ghost"
                     disabled={busy}
                     onClick={() =>
                       void action("my_rewards", {}, "โหลดข้อมูลล่าสุดแล้ว")
                     }
                   >
+                    <RefreshCw size={14} aria-hidden="true" />
                     โหลดข้อมูลล่าสุด
                   </Button>
-                </article>
-                <h3>รายการล่าสุด</h3>
-                {data.history.length === 0 && <p>ยังไม่มีรายการรับหรือใช้เหรียญ</p>}
-                {data.history.map((entry, i) => (
-                  <article
-                    className={styles.history}
-                    key={`${entry.createdAt}-${i}`}
-                  >
-                    <div>
-                      <strong>{entry.label}</strong>
-                      <small>
-                        {new Date(entry.createdAt).toLocaleString("th-TH")}
-                      </small>
-                    </div>
-                    <span>
-                      {entry.coins >= 0 ? "+" : ""}
-                      {entry.coins} เหรียญ · +{entry.xp} XP
-                    </span>
-                  </article>
-                ))}
+                </div>
+                {data.history.length === 0 ? (
+                  <div className={styles.empty}>
+                    <History aria-hidden="true" />
+                    <h3>ยังไม่มีรายการรับหรือใช้เหรียญ</h3>
+                    <p>เมื่อเช็กอิน รับรางวัล หรือซื้อของ รายการจะแสดงที่นี่</p>
+                  </div>
+                ) : (
+                  <div className={styles.historyList}>
+                    {data.history.map((entry, i) => (
+                      <article
+                        className={styles.history}
+                        key={`${entry.createdAt}-${i}`}
+                      >
+                        <span
+                          className={`${styles.historyIcon} ${entry.coins < 0 ? styles.spent : ""}`}
+                        >
+                          {entry.coins < 0 ? (
+                            <ArrowUpRight size={17} aria-hidden="true" />
+                          ) : (
+                            <ArrowDownLeft size={17} aria-hidden="true" />
+                          )}
+                        </span>
+                        <div>
+                          <strong>{entry.label}</strong>
+                          <small>
+                            {new Date(entry.createdAt).toLocaleString("th-TH", {
+                              day: "numeric",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </small>
+                        </div>
+                        <span
+                          className={`${styles.historyAmount} ${entry.coins < 0 ? styles.spentAmount : ""}`}
+                        >
+                          {entry.coins >= 0 ? "+" : ""}
+                          {entry.coins} เหรียญ<small>+{entry.xp} XP</small>
+                        </span>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </>
         )}
       </div>
+      <footer className={styles.footer}>
+        <LockKeyhole size={12} aria-hidden="true" />
+        ไม่มีเงินจริง · ไม่ให้รางวัลจากการดูวิดีโอ
+      </footer>
     </Modal>
   );
 }

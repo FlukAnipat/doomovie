@@ -14,7 +14,7 @@ insert into pg_temp.source_room select id from public.create_room('SRCK27','sour
 select throws_ok($q$select public.admin_source_access()$q$,'42501',null,'members cannot read source administration');
 select throws_ok($q$select public.save_admin_source_access('links',0,true)$q$,'42501',null,'members cannot change source locks');
 set local request.jwt.claims='{"sub":"b1600000-0000-4000-8000-000000000001","role":"authenticated"}';
-select is(jsonb_array_length(public.admin_source_access()),5,'admin sees every source menu');
+select is(jsonb_array_length(public.admin_source_access()),6,'admin sees every source menu including screen sharing');
 select lives_ok($q$select public.save_admin_source_access('links',0,true)$q$,'admin locks URL admission');
 select lives_ok($q$select public.save_admin_source_access('youtube',0,true)$q$,'admin locks YouTube admission');
 select throws_ok($q$select public.save_admin_source_access('links',0,false)$q$,'40001',null,'stale lock cannot overwrite');

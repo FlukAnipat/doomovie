@@ -6,11 +6,15 @@ import {
   sourceAccessSchema,
   sourceManagement,
   type SourceAccess,
+  type ManagementSourceKey,
 } from "@/lib/admin/sources";
-import type { SourceSection } from "@/lib/source/sections";
 import styles from "./admin-dashboard.module.css";
 
-export function SourceManagementPanel({ section }: { section: SourceSection }) {
+export function SourceManagementPanel({
+  section,
+}: {
+  section: ManagementSourceKey;
+}) {
   const [items, setItems] = useState<SourceAccess | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
