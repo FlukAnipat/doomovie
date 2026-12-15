@@ -376,6 +376,7 @@ function YouTubeSearch() {
         <label className={styles.collectionFilter}>
           หมวดรายการโปรด
           <select
+            aria-label="หมวดรายการโปรด"
             value={collectionFilter}
             onChange={(event) => setCollectionFilter(event.target.value)}
           >
