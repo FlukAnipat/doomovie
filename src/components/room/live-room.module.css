@@ -113,7 +113,7 @@
   grid-template-columns: minmax(200px, 1.35fr) minmax(0, 0.9fr);
   gap: 14px;
   padding: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .page:has(.transportDock) .compactPlayer.cinema {
   grid-template-columns: minmax(0, 1fr);
@@ -132,8 +132,16 @@
 }
 .compactPlayer .stage {
   min-height: 200px;
-  aspect-ratio: auto;
+  aspect-ratio: 16 / 9;
+  height: 100%;
   border-radius: 7px;
+}
+.compactPlayer .youtubeFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
 }
 .compactPlayer .stageContent {
   padding: 26px 14px;
@@ -152,7 +160,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 2px;
+  padding: 2px 0;
+  justify-content: center;
 }
 .trackOverview > * {
   flex-shrink: 0;
@@ -1585,10 +1594,6 @@
   .page:has(.transportDock) .compactPlayer {
     grid-template-columns: minmax(200px, 1.2fr) minmax(0, 1fr);
     gap: 12px;
-  }
-  .page:has(.transportDock) .youtubeFrame {
-    height: 200px;
-    aspect-ratio: auto;
   }
   .page:has(.transportDock) .videoStage:fullscreen .youtubeFrame {
     height: 100%;

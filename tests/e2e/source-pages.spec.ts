@@ -588,6 +588,13 @@ test("long song details fit without an inner scrollbar and borrow height from th
     expect(geometry.overflow, `details at ${width}px`).toBe("visible");
     expect(geometry.fits).toBe(true);
     expect(geometry.actionsFit).toBe(true);
+    if (width >= 1440) {
+      const video = await page.locator("iframe").boundingBox();
+      const overview = await details.boundingBox();
+      expect(Math.abs(video!.height - overview!.height)).toBeLessThanOrEqual(3);
+      expect(video!.width / video!.height).toBeGreaterThan(1.2);
+      expect(video!.width / video!.height).toBeLessThanOrEqual(1.8);
+    }
     const queued = await queue.boundingBox();
     expect(queued!.y).toBeGreaterThanOrEqual(geometry.bottom);
     await expect(
