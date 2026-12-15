@@ -23,13 +23,20 @@ import {
   youtubeThumbnail,
   youtubeDuration,
   youtubeViews,
+  mergeYouTubeResults,
   type YouTubeResult,
 } from "@/lib/youtube/contracts";
 import { playbackTime } from "./playback-controls";
 import { ensureSession } from "@/lib/supabase/browser";
 import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
-import { videoFavorites } from "@/lib/account/favorites";
+import {
+  videoFavoriteLibrary,
+  createFavoriteCollection,
+  setFavoriteCollection,
+  type FavoriteLibrary,
+} from "@/lib/account/favorites";
+import { FavoriteCollectionMenu } from "./favorite-collection-menu";
 
 function YouTubeSearch() {
   const searchParams = useSearchParams();
@@ -39,11 +46,21 @@ function YouTubeSearch() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [items, setItems] = useState<YouTubeResult[]>([]);
+  const [nextPage, setNextPage] = useState<string | null>(null);
+  const loadedPages = useRef(new Set<string>());
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
   const [mode, setMode] = useState<"popular" | "search">("popular");
   const [error, setError] = useState("");
   const [favorites, setFavorites] = useState<YouTubeResult[] | null>(null);
+  const [library, setLibrary] = useState<
+    Pick<FavoriteLibrary, "collections" | "members">
+  >({ collections: [], members: [] });
+  const [collectionFilter, setCollectionFilter] = useState("all");
+  const applyLibrary = useCallback((value: FavoriteLibrary) => {
+    setFavorites(value.items);
+    setLibrary({ collections: value.collections, members: value.members });
+  }, []);
   const [favoriteView, setFavoriteView] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
@@ -53,15 +70,15 @@ function YouTubeSearch() {
     if (favoriteSaving.current) return;
     const own = ++favoriteRequest.current;
     try {
-      const result = await videoFavorites();
+      const result = await videoFavoriteLibrary();
       if (own === favoriteRequest.current) {
-        setFavorites(result);
+        applyLibrary(result);
         setFavoriteError("");
       }
     } catch {
       if (own === favoriteRequest.current) setFavorites(null);
     }
-  }, []);
+  }, [applyLibrary]);
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => {
@@ -77,14 +94,14 @@ function YouTubeSearch() {
     };
   }, [loadFavorites]);
   async function favorite(item: YouTubeResult) {
-    if (!favorites || favoriteBusy) return;
+    if (!favorites || favoriteSaving.current) return;
     favoriteRequest.current++;
     favoriteSaving.current = true;
     setFavoriteBusy(true);
     setFavoriteError("");
     try {
-      setFavorites(
-        await videoFavorites(
+      applyLibrary(
+        await videoFavoriteLibrary(
           item,
           !favorites.some((entry) => entry.videoId === item.videoId),
         ),
@@ -98,7 +115,38 @@ function YouTubeSearch() {
       setFavoriteBusy(false);
     }
   }
-  const visibleItems = favoriteView ? (favorites ?? []) : items;
+  async function collectionAction(action: () => Promise<FavoriteLibrary>) {
+    if (favoriteSaving.current || favorites === null) return false;
+    favoriteRequest.current++;
+    favoriteSaving.current = true;
+    setFavoriteBusy(true);
+    setFavoriteError("");
+    try {
+      applyLibrary(await action());
+      return true;
+    } catch (cause) {
+      setFavoriteError(
+        cause instanceof Error ? cause.message : "บันทึกหมวดไม่สำเร็จ",
+      );
+      return false;
+    } finally {
+      favoriteSaving.current = false;
+      setFavoriteBusy(false);
+    }
+  }
+  const visibleItems = favoriteView
+    ? (favorites ?? []).filter(
+        (item) =>
+          collectionFilter === "all" ||
+          (collectionFilter === "unfiled"
+            ? !library.members.some((entry) => entry.videoId === item.videoId)
+            : library.members.some(
+                (entry) =>
+                  entry.videoId === item.videoId &&
+                  entry.collectionId === collectionFilter,
+              )),
+      )
+    : items;
   const pending = useRef<AbortController | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composing = useRef(false);
@@ -135,13 +183,18 @@ function YouTubeSearch() {
     pending.current = null;
     setBusy(false);
     setItems([]);
+    setNextPage(null);
+    loadedPages.current.clear();
     setSearched(false);
     setError("");
   }, []);
   const load = useCallback(
-    async (next: "popular" | "search", input = query) => {
+    async (next: "popular" | "search", input = query, pageToken?: string) => {
       if (!canLoad || configured !== true) return;
-      invalidate();
+      if (pageToken) {
+        if (pending.current || loadedPages.current.has(pageToken)) return;
+        setError("");
+      } else invalidate();
       setFavoriteView(false);
       const parsed = youtubeQuery.safeParse(input);
       if (next === "search" && !parsed.success) {
@@ -157,6 +210,7 @@ function YouTubeSearch() {
         if (abort.signal.aborted) return;
         const params = new URLSearchParams({
           roomId,
+          ...(pageToken ? { pageToken } : {}),
           ...(next === "popular"
             ? { mode: "popular" }
             : { q: parsed.success ? parsed.data : "" }),
@@ -179,7 +233,14 @@ function YouTubeSearch() {
           );
         const result = youtubeResults.safeParse(body);
         if (!result.success) throw new Error("ข้อมูล YouTube ไม่ถูกต้อง");
-        setItems(result.data.items);
+        if (pageToken) loadedPages.current.add(pageToken);
+        const following = result.data.nextPageToken;
+        setNextPage(
+          following && !loadedPages.current.has(following) ? following : null,
+        );
+        setItems((previous) =>
+          mergeYouTubeResults(pageToken ? previous : [], result.data.items),
+        );
         setSearched(true);
       } catch (cause) {
         if (!abort.signal.aborted)
@@ -192,7 +253,10 @@ function YouTubeSearch() {
                 : "โหลดรายการไม่สำเร็จ",
           );
       } finally {
-        if (!abort.signal.aborted) setBusy(false);
+        if (!abort.signal.aborted) {
+          setBusy(false);
+          if (pending.current === abort) pending.current = null;
+        }
       }
     },
     [canLoad, configured, invalidate, query, roomId],
@@ -275,7 +339,7 @@ function YouTubeSearch() {
         </div>
       </form>
       <p className={styles.resultCount}>
-        ค้นหาอัตโนมัติเมื่อพิมพ์อย่างน้อย 2 ตัว · ไม่ต้องกดปุ่มค้นหา
+        ค้นหาเพลง ศิลปิน หรือวิดีโอทั่วโลก · สูงสุดครั้งละ 50 รายการ · โหลดเพิ่มได้
       </p>
       <div className={styles.browseTools}>
         <Button
@@ -308,6 +372,23 @@ function YouTubeSearch() {
           ค้นหาผ่าน YouTube
         </span>
       </div>
+      {favoriteView && (
+        <label className={styles.collectionFilter}>
+          หมวดรายการโปรด
+          <select
+            value={collectionFilter}
+            onChange={(event) => setCollectionFilter(event.target.value)}
+          >
+            <option value="all">ทั้งหมด</option>
+            <option value="unfiled">ยังไม่จัดหมวด</option>
+            {library.collections.map((collection) => (
+              <option key={collection.id} value={collection.id}>
+                {collection.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {configured === false && !favoriteView && (
         <p className={styles.notice} role="status">
           การค้นหายังไม่พร้อม คุณยังวางลิงก์ YouTube ด้านล่างได้ตามปกติ
@@ -358,10 +439,14 @@ function YouTubeSearch() {
             : "ไม่พบวิดีโอ ลองเปลี่ยนคำค้นหรือวางลิงก์แทน"}
         </p>
       )}
-      {favoriteView && favorites?.length === 0 && (
+      {favoriteView && favorites !== null && visibleItems.length === 0 && (
         <div className={styles.empty}>
           <Heart size={30} aria-hidden="true" />
-          <p>ยังไม่มีรายการโปรด</p>
+          <p>
+            {collectionFilter === "all"
+              ? "ยังไม่มีรายการโปรด"
+              : "ยังไม่มีเพลงในหมวดนี้"}
+          </p>
           <span>กดหัวใจที่วิดีโอเพื่อเก็บไว้ดูหรือฟังภายหลัง</span>
         </div>
       )}
@@ -421,20 +506,36 @@ function YouTubeSearch() {
                 <span className={styles.provider}>YouTube</span>
               </div>
               <div className={styles.resultActions}>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className={styles.favoriteHeart}
-                  aria-pressed={saved}
-                  aria-label={`${saved ? "นำออกจาก" : "บันทึก"}รายการโปรด: ${item.title}`}
-                  disabled={favorites === null || favoriteBusy}
-                  onClick={() => void favorite(item)}
-                >
-                  <Heart
-                    aria-hidden="true"
-                    fill={saved ? "currentColor" : "none"}
+                <div className={styles.favoriteControls}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className={styles.favoriteHeart}
+                    aria-pressed={saved}
+                    aria-label={`${saved ? "นำออกจาก" : "บันทึก"}รายการโปรด: ${item.title}`}
+                    disabled={favorites === null || favoriteBusy}
+                    onClick={() => void favorite(item)}
+                  >
+                    <Heart
+                      aria-hidden="true"
+                      fill={saved ? "currentColor" : "none"}
+                    />
+                  </Button>
+                  <FavoriteCollectionMenu
+                    title={item.title}
+                    videoId={item.videoId}
+                    library={library}
+                    disabled={favorites === null || favoriteBusy}
+                    onCreate={(name) =>
+                      collectionAction(() => createFavoriteCollection(name))
+                    }
+                    onSelect={(id, selected) =>
+                      collectionAction(() =>
+                        setFavoriteCollection(item, id, selected),
+                      )
+                    }
                   />
-                </Button>
+                </div>
                 <Button
                   size="sm"
                   className={styles.choose}
@@ -454,6 +555,21 @@ function YouTubeSearch() {
           );
         })}
       </ul>
+      {!favoriteView && nextPage && items.length < 500 && (
+        <Button
+          variant="outline"
+          className={styles.loadMore}
+          disabled={busy || !canLoad || configured !== true}
+          onClick={() => void load(mode, query, nextPage)}
+        >
+          {busy ? "กำลังโหลดเพิ่ม…" : "โหลดผลลัพธ์เพิ่ม"}
+        </Button>
+      )}
+      {!favoriteView && items.length >= 500 && (
+        <p className={styles.resultCount}>
+          แสดงแล้ว 500 รายการ · เพิ่มชื่อเพลงหรือศิลปินในคำค้นเพื่อเจาะจงผลลัพธ์
+        </p>
+      )}
       {visibleItems.length > 0 && (
         <p className={styles.resultCount}>
           กดเข้าคิวได้ทันที · ห้องว่างเริ่มเล่นอัตโนมัติ · แชร์เฉพาะวิดีโอที่คุณมีสิทธิ์

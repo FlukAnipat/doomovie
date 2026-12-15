@@ -75,6 +75,13 @@ export function ScreenShare({
       const result = await client.current
         .rpc(name, args)
         .abortSignal(AbortSignal.timeout(10000));
+      if (
+        result.error &&
+        ["PGRST202", "42883", "42P01"].includes(result.error.code)
+      )
+        throw new Error("ระบบแชร์จอยังติดตั้งไม่ครบ กรุณาให้ผู้ดูแลตรวจการติดตั้งบริการ");
+      if (result.error?.code === "42501")
+        throw new Error("แชร์จอไม่ได้ บริการถูกล็อกหรือคุณไม่มีสิทธิ์ในห้องนี้");
       if (result.error)
         throw new Error("เชื่อมต่อการแชร์ไม่สำเร็จ กรุณาตรวจสมาชิกห้องและลองใหม่");
       return result.data as unknown;

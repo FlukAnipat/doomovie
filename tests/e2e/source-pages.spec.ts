@@ -608,6 +608,127 @@ test("long song details fit without an inner scrollbar and borrow height from th
   }
 });
 
+test("YouTube search loads fifty results and appends relevant pages without duplicates or replacing results on failure", async ({
+  page,
+}) => {
+  await fixture(page);
+  let fail = true;
+  await page.route("**/api/youtube/search?**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("pageToken") && fail)
+      return route.fulfill({ status: 503, json: { error: "ค้นหาขัดข้องชั่วคราว" } });
+    const start = url.searchParams.has("pageToken") ? 45 : 0;
+    return route.fulfill({
+      json: {
+        items: Array.from(
+          { length: url.searchParams.get("q") === "jazz" ? 1 : 50 },
+          (_, index) => ({
+            videoId: `video${String(start + index).padStart(6, "0")}`,
+            title: `Rock song ${start + index}`,
+            channel: "Artist",
+          }),
+        ),
+        ...(start === 0 && url.searchParams.get("q") !== "jazz"
+          ? { nextPageToken: "CAUQAA" }
+          : {}),
+      },
+    });
+  });
+  await page.getByLabel("ค้นหาใน YouTube", { exact: true }).fill("rock");
+  const results = page.getByRole("list", { name: "ผลค้นหา YouTube" });
+  await expect(results.getByRole("listitem")).toHaveCount(50);
+  await page.getByRole("button", { name: "โหลดผลลัพธ์เพิ่ม", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "ค้นหาขัดข้องชั่วคราว" }),
+  ).toBeVisible();
+  await expect(results.getByRole("listitem")).toHaveCount(50);
+  fail = false;
+  await page.getByRole("button", { name: "โหลดผลลัพธ์เพิ่ม", exact: true }).click();
+  await expect(results.getByRole("listitem")).toHaveCount(95);
+  await expect(
+    page.getByRole("button", { name: "โหลดผลลัพธ์เพิ่ม", exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("ค้นหาใน YouTube", { exact: true }).fill("jazz");
+  await expect(results.getByRole("listitem")).toHaveCount(1);
+});
+
+test("favorites dropdown creates private custom categories and checks a song into a chosen category", async ({
+  page,
+}) => {
+  await fixture(page);
+  const library: {
+    items: { videoId: string; title: string; channel: string }[];
+    collections: { id: string; name: string }[];
+    members: { collectionId: string; videoId: string }[];
+  } = { items: [], collections: [], members: [] };
+  const collectionId = "b2900000-0000-4000-8000-000000000001";
+  await page.route("**/rest/v1/rpc/my_video_favorites", (route) =>
+    route.fulfill({ json: library }),
+  );
+  await page.route("**/rest/v1/rpc/create_favorite_collection", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ p_name: "เพลง Rock" });
+    library.collections = [{ id: collectionId, name: "เพลง Rock" }];
+    return route.fulfill({ json: library });
+  });
+  await page.route("**/rest/v1/rpc/set_favorite_collection_video", (route) => {
+    const input = route.request().postDataJSON();
+    expect(input).not.toHaveProperty("user_id");
+    library.items = [
+      {
+        videoId: input.p_video_id,
+        title: input.p_title,
+        channel: input.p_channel,
+      },
+    ];
+    library.members = input.p_selected
+      ? [{ collectionId: input.p_collection_id, videoId: input.p_video_id }]
+      : [];
+    return route.fulfill({ json: library });
+  });
+  await page.reload();
+  const results = page.getByRole("list", { name: "ผลค้นหา YouTube" });
+  const dropdown = results
+    .getByRole("button", { name: /^เลือกหมวดรายการโปรด:/ })
+    .first();
+  await dropdown.click();
+  await page
+    .getByRole("menuitem", { name: "สร้างหมวดใหม่", exact: true })
+    .click();
+  await page.getByLabel("ชื่อหมวด", { exact: true }).fill("เพลง Rock");
+  await page.getByRole("button", { name: "สร้างหมวด", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await dropdown.click();
+  await page
+    .getByRole("menuitemcheckbox", { name: "เพลง Rock", exact: true })
+    .click();
+  await expect(
+    page.getByRole("menuitemcheckbox", { name: "เพลง Rock", exact: true }),
+  ).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(
+    results.getByRole("button", { name: /^นำออกจากรายการโปรด:/ }),
+  ).toHaveCount(1);
+  await page
+    .getByRole("button", { name: "รายการโปรดของฉัน", exact: true })
+    .click();
+  await page
+    .getByLabel("หมวดรายการโปรด", { exact: true })
+    .selectOption(collectionId);
+  const favorites = page.getByRole("list", {
+    name: "รายการโปรดของฉัน",
+    exact: true,
+  });
+  await expect(favorites.getByRole("listitem")).toHaveCount(1);
+  await favorites.getByRole("button", { name: /^เลือกหมวดรายการโปรด:/ }).click();
+  await page
+    .getByRole("menuitemcheckbox", { name: "เพลง Rock", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(favorites.getByRole("listitem")).toHaveCount(0);
+  await page.getByLabel("หมวดรายการโปรด", { exact: true }).selectOption("all");
+  await expect(favorites.getByRole("listitem")).toHaveCount(1);
+});
+
 async function fixture(
   page: Page,
   guest = false,

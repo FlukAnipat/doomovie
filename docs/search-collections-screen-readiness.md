@@ -1,0 +1,59 @@
+# Search, private collections and screen setup
+
+## Expanded official search
+
+Search and popular charts request up to 50 results per official API page.
+Search keeps Google's relevance ordering and exact user query; it does not impose
+Thai region/language parameters, add genre words, or scrape web search/playback.
+Thai popular music charts intentionally retain their Thai music scope.
+Validated opaque `nextPageToken` values allow explicit Load more requests. Every
+page rechecks authentication, room membership, locks and the existing search budget
+before cached provider access. Keys remain server-only headers.
+
+The UI preserves cards on pagination errors, removes overlapping video IDs and
+cancels old queries. Up to 500 unique cards are retained per query for bounded
+rendering. Beyond this the UI recommends refining the query. More pages consume
+the existing API budget; actual availability/ranking still belongs to YouTube,
+and only embeddable videos are searched. This is not identical to personalized
+youtube.com search.
+
+## Private favorite collections (029)
+
+Apply 029 after 028. Users create up to 20 named collections and retain the
+existing 200-video bookmark limit. One bookmark can belong to several collections.
+The small dropdown next to each heart uses checkbox menu items; creation is a
+separate named modal, followed by explicitly checking where the video belongs.
+
+Selecting a collection also saves the heart using the ordinary validated
+bookmark boundary. Unchecking removes only that collection membership. Removing
+the heart deletes all its memberships, not the collections. Names are trimmed,
+case-insensitively unique per user and limited to 40 characters. Foreign-owner
+collection IDs fail. Authenticated users cannot read underlying tables directly.
+The favorites tab filters All, Unfiled or a custom collection. Collections do not
+modify YouTube likes, queues, recommendations or rewards.
+
+## Screen readiness (030)
+
+An Admin screen panel with no policy item previously displayed “ยังไม่ทราบสถานะ”
+and a disabled toggle without explaining why. The updated UI identifies missing
+settings, and 030 adds protected checks for the screen policy, signaling tables/
+functions and the hardened status signature. It does not claim that browser
+permissions, four-viewer delivery, TURN connectivity or capture-protected content
+have been tested.
+
+Apply 030 after 029. The admin-only Restore policy action is available only when
+signaling/status are already installed. It inserts a **locked** missing row,
+never overrides an existing lock; the Admin must then explicitly unlock. It is
+not a substitute for installing the screen backend.
+
+For an existing hosted project with uncertain migration history, first run the
+read-only `supabase/diagnose-screen.sql`. If backend objects are missing, inspect
+019/020 installation state and apply only the missing migrations/repair needed;
+do not blindly rerun table-creation scripts or the entire setup bundle. The
+agent does not apply hosted SQL. Browser RPC errors for missing installation now
+say the service installation is incomplete, not merely a network error.
+
+After installation/unlock, use a desktop Chrome/Edge HTTPS tab, start from the
+owner's room and allow browser capture. Audio availability depends on capture
+source/browser. Direct WebRTC still has no configured TURN relay; restrictive
+networks can fail. No capture or provider-access restriction is bypassed.

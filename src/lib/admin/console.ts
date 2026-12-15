@@ -95,6 +95,8 @@ export async function adminConsoleRpc(
     | "admin_feature_access"
     | "save_admin_feature_access"
     | "admin_source_access"
+    | "admin_screen_readiness"
+    | "restore_screen_policy"
     | "save_admin_source_access"
     | "admin_overview"
     | "admin_accounts"
@@ -106,7 +108,9 @@ export async function adminConsoleRpc(
   const input = (
     name === "admin_overview" ||
     name === "admin_feature_access" ||
-    name === "admin_source_access"
+    name === "admin_source_access" ||
+    name === "admin_screen_readiness" ||
+    name === "restore_screen_policy"
       ? z.object({}).strict()
       : name === "save_admin_source_access"
         ? z
@@ -144,7 +148,11 @@ export async function adminConsoleRpc(
       throw new Error("ทำรายการนี้ไม่ได้ กรุณาตรวจข้อมูลและสิทธิ์ของบัญชี");
     throw new Error("ข้อมูลส่วนนี้ยังไม่พร้อม กรุณาลองใหม่ภายหลัง");
   }
-  if (name === "save_admin_source_access" || name === "save_app_management")
+  if (
+    name === "save_admin_source_access" ||
+    name === "save_app_management" ||
+    name === "restore_screen_policy"
+  )
     window.dispatchEvent(new Event("doomovie:source-access-updated"));
   return result.data as unknown;
 }

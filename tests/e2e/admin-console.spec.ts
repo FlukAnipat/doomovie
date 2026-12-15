@@ -69,6 +69,67 @@ test("app management includes every source menu with persisted URL and Netflix p
   });
   expect(writes).toBe(2);
 });
+test("screen administration diagnoses a missing policy and restores it locked before explicit unlock", async ({
+  page,
+}) => {
+  const policies: {
+    key: string;
+    locked: boolean;
+    revision: number;
+    available: boolean;
+  }[] = [];
+  await page.route("**/rest/v1/rpc/admin_source_access", (route) =>
+    route.fulfill({ json: policies }),
+  );
+  await page.route("**/rest/v1/rpc/admin_screen_readiness", (route) =>
+    route.fulfill({
+      json: {
+        policyPresent: policies.length > 0,
+        signalingReady: true,
+        statusReady: true,
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/restore_screen_policy", (route) => {
+    policies.push({
+      key: "screen",
+      locked: true,
+      revision: 0,
+      available: true,
+    });
+    return route.fulfill({ json: policies });
+  });
+  await page.route("**/rest/v1/rpc/my_source_access", (route) =>
+    route.fulfill({ json: { screen: !policies[0]?.locked } }),
+  );
+  await page.route("**/rest/v1/rpc/save_admin_source_access", (route) => {
+    const input = route.request().postDataJSON();
+    expect(input).toEqual({ p_key: "screen", p_revision: 0, p_locked: false });
+    policies[0]!.locked = false;
+    policies[0]!.revision++;
+    return route.fulfill({ json: policies });
+  });
+  await consoleFixture(page);
+  await page
+    .getByRole("navigation", { name: "เมนูจัดการเว็บ" })
+    .getByRole("button", { name: "แชร์จอ", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "ยังเปิดใช้งานไม่ได้", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("button", { name: "เตรียมการตั้งค่าแชร์จอ", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "ปลดล็อกบริการ", exact: true }),
+  ).toBeEnabled();
+  expect(policies[0]!.locked).toBe(true);
+  await page.getByRole("button", { name: "ปลดล็อกบริการ", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "เปิดบริการสำหรับสมาชิกแล้ว" }),
+  ).toBeVisible();
+});
+
 test("admin saves manual feature locks without pretending unimplemented services work and can enter room tools", async ({
   page,
 }) => {

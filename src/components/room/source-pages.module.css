@@ -461,3 +461,114 @@
     padding-inline: 3px;
   }
 }
+.loadMore {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+}
+.favoriteControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+.collectionTrigger {
+  width: 32px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a6b4cb;
+  cursor: pointer;
+}
+.collectionTrigger:hover,
+.collectionTrigger[data-popup-open] {
+  background: #26394e;
+  color: #70edc7;
+}
+.collectionTrigger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.collectionMenu {
+  width: min(280px, calc(100vw - 32px));
+  max-height: min(360px, 70dvh);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid #344159;
+  border-radius: 12px;
+  background: #142135;
+  box-shadow: 0 12px 40px #0007;
+  z-index: 80;
+}
+.collectionMenu > p {
+  padding: 8px;
+  font-size: 12px;
+  color: #a6b4cb;
+}
+.collectionItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 8px;
+  color: #f4f8ff;
+  cursor: pointer;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.collectionItem[data-highlighted] {
+  background: #26394e;
+  outline: none;
+}
+.collectionItem[data-disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.collectionCheck {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid #6a819b;
+  border-radius: 4px;
+  color: #70edc7;
+}
+.collectionForm {
+  display: grid;
+  gap: 16px;
+}
+.collectionForm label {
+  display: grid;
+  gap: 8px;
+}
+.collectionForm input,
+.collectionFilter select {
+  min-height: 44px;
+  border: 1px solid #344159;
+  background: #0b1620;
+  color: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+.collectionForm p {
+  color: #a6b4cb;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.collectionFilter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  margin-block: 8px;
+}
+.collectionFilter select {
+  flex: 1;
+  max-width: 100%;
+}

@@ -27,13 +27,17 @@ export async function GET(request: Request) {
     (url.searchParams.has("mode") &&
       (!popular || url.searchParams.getAll("mode").length !== 1)) ||
     url.searchParams.getAll("q").length !== (popular ? 0 : 1) ||
-    url.searchParams.getAll("roomId").length !== 1
+    url.searchParams.getAll("roomId").length !== 1 ||
+    url.searchParams.getAll("pageToken").length > 1
   )
     return fail("คำขอค้นหาไม่ถูกต้อง", 400);
   const parsed = (popular ? youtubePopularInput : youtubeSearchInput).safeParse(
     {
       q: url.searchParams.get("q"),
       roomId: url.searchParams.get("roomId"),
+      ...(url.searchParams.has("pageToken")
+        ? { pageToken: url.searchParams.get("pageToken") }
+        : {}),
     },
   );
   if (!parsed.success) return fail("กรอกคำค้น 2–100 ตัว และระบุห้องให้ถูกต้อง", 400);
@@ -78,22 +82,23 @@ export async function GET(request: Request) {
             regionCode: "TH",
             videoCategoryId: "10",
             part: "snippet,contentDetails,statistics,status",
-            maxResults: "10",
+            maxResults: "50",
             fields:
-              "items(id,snippet(title,channelTitle),contentDetails/duration,statistics/viewCount,status/embeddable)",
+              "nextPageToken,items(id,snippet(title,channelTitle),contentDetails/duration,statistics/viewCount,status/embeddable)",
           }
         : {
             q: youtubeSearchInput.parse(parsed.data).q,
             part: "snippet",
             type: "video",
             videoEmbeddable: "true",
-            maxResults: "10",
-            relevanceLanguage: "th",
-            regionCode: "TH",
+            maxResults: "50",
             order: "relevance",
-            fields: "items(id/videoId,snippet(title,channelTitle))",
+            fields:
+              "nextPageToken,items(id/videoId,snippet(title,channelTitle))",
           },
     ).toString();
+    if (parsed.data.pageToken)
+      upstream.searchParams.set("pageToken", parsed.data.pageToken);
     // Only public provider results are cached, never membership decisions or our responses.
     // Keep the API key out of URLs/logs; Google's documented system header is supported.
     const response = await fetch(upstream, {
@@ -141,6 +146,9 @@ export async function GET(request: Request) {
       if (!result.success) return fail("ข้อมูลรายการจาก YouTube ไม่ถูกต้อง", 502);
       return Response.json(
         {
+          ...(result.data.nextPageToken
+            ? { nextPageToken: result.data.nextPageToken }
+            : {}),
           items: result.data.items
             .filter((item) => item.status.embeddable)
             .map((item) => ({
@@ -158,6 +166,9 @@ export async function GET(request: Request) {
     if (!result.success) return fail("ข้อมูลค้นหาจาก YouTube ไม่ถูกต้อง", 502);
     return Response.json(
       {
+        ...(result.data.nextPageToken
+          ? { nextPageToken: result.data.nextPageToken }
+          : {}),
         items: result.data.items.map((item) => ({
           videoId: item.id.videoId,
           title: readableTitle(item.snippet.title),

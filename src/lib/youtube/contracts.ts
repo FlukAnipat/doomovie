@@ -9,13 +9,23 @@ export const youtubeQuery = z
     (value) => !/[\u0000-\u001f\u007f]/.test(value),
     "คำค้นมีอักขระที่ไม่รองรับ",
   );
+export const youtubePageToken = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(/^[A-Za-z0-9_-]+={0,2}$/);
 export const youtubeSearchInput = z.object({
   roomId: z.uuid(),
   q: youtubeQuery,
+  pageToken: youtubePageToken.optional(),
 });
-export const youtubePopularInput = z.object({ roomId: z.uuid() });
+export const youtubePopularInput = z.object({
+  roomId: z.uuid(),
+  pageToken: youtubePageToken.optional(),
+});
 export const youtubeVideoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
 export const youtubeResults = z.object({
+  nextPageToken: youtubePageToken.optional(),
   items: z
     .array(
       z.object({
@@ -29,10 +39,11 @@ export const youtubeResults = z.object({
           .optional(),
       }),
     )
-    .max(10),
+    .max(50),
 });
 export type YouTubeResult = z.infer<typeof youtubeResults>["items"][number];
 export const upstreamResults = z.object({
+  nextPageToken: youtubePageToken.optional(),
   items: z
     .array(
       z.object({
@@ -43,9 +54,10 @@ export const upstreamResults = z.object({
         }),
       }),
     )
-    .max(10),
+    .max(50),
 });
 export const upstreamPopular = z.object({
+  nextPageToken: youtubePageToken.optional(),
   items: z
     .array(
       z.object({
@@ -64,8 +76,22 @@ export const upstreamPopular = z.object({
         status: z.object({ embeddable: z.boolean() }),
       }),
     )
-    .max(10),
+    .max(50),
 });
+/** Keep provider relevance order, deduplicate overlapping pages and bound DOM size. */
+export function mergeYouTubeResults(
+  previous: YouTubeResult[],
+  page: YouTubeResult[],
+) {
+  const seen = new Set<string>();
+  return [...previous, ...page]
+    .filter((item) => {
+      if (seen.has(item.videoId)) return false;
+      seen.add(item.videoId);
+      return true;
+    })
+    .slice(0, 500);
+}
 export function youtubeDuration(value?: string) {
   const match = value?.match(
     /^PT(?:(\d{1,5})H)?(?:(\d{1,5})M)?(?:(\d{1,5})S)?$/,

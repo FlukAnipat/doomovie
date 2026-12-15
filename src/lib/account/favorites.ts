@@ -5,7 +5,27 @@ import { youtubeResults, type YouTubeResult } from "@/lib/youtube/contracts";
 
 export const favoritesSchema = z.object({
   items: z.array(youtubeResults.shape.items.element).max(200),
+  collections: z
+    .array(z.object({ id: z.uuid(), name: z.string().min(1).max(40) }))
+    .max(20)
+    .default([]),
+  members: z
+    .array(
+      z.object({
+        collectionId: z.uuid(),
+        videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+      }),
+    )
+    .max(4000)
+    .default([]),
 });
+export type FavoriteLibrary = z.infer<typeof favoritesSchema>;
+export const collectionNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((value) => !/[\u0000-\u001f\u007f]/.test(value));
 const inputSchema = z
   .object({
     p_video_id: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
@@ -19,7 +39,10 @@ const inputSchema = z
       .nullable(),
   })
   .strict();
-export async function videoFavorites(item?: YouTubeResult, favorite?: boolean) {
+export async function videoFavoriteLibrary(
+  item?: YouTubeResult,
+  favorite?: boolean,
+) {
   const args = item
     ? inputSchema.safeParse({
         p_video_id: item.videoId,
@@ -45,5 +68,43 @@ export async function videoFavorites(item?: YouTubeResult, favorite?: boolean) {
   }
   const parsed = favoritesSchema.safeParse(result.data);
   if (!parsed.success) throw new Error("โหลดรายการโปรดไม่สำเร็จ กรุณาลองใหม่");
-  return parsed.data.items;
+  return parsed.data;
+}
+export async function videoFavorites(item?: YouTubeResult, favorite?: boolean) {
+  return (await videoFavoriteLibrary(item, favorite)).items;
+}
+export async function createFavoriteCollection(
+  name: string,
+): Promise<FavoriteLibrary> {
+  const args = { p_name: collectionNameSchema.parse(name) };
+  return collectionRpc("create_favorite_collection", args);
+}
+export async function setFavoriteCollection(
+  item: YouTubeResult,
+  collectionId: string,
+  selected: boolean,
+): Promise<FavoriteLibrary> {
+  const video = inputSchema.parse({
+    p_video_id: item.videoId,
+    p_title: item.title,
+    p_channel: item.channel,
+    p_favorite: selected,
+    p_duration: item.duration ?? null,
+    p_views: item.views ?? null,
+  });
+  const { p_favorite, ...metadata } = video;
+  return collectionRpc("set_favorite_collection_video", {
+    ...metadata,
+    p_collection_id: z.uuid().parse(collectionId),
+    p_selected: p_favorite,
+  });
+}
+async function collectionRpc(name: string, args: Record<string, unknown>) {
+  const result = await (getBrowserClient() as unknown as SupabaseClient)
+    .rpc(name, args)
+    .abortSignal(AbortSignal.timeout(10000));
+  if (result.error?.code === "54000")
+    throw new Error("เก็บได้สูงสุด 20 หมวดและ 200 วิดีโอ");
+  if (result.error) throw new Error("บันทึกหมวดรายการโปรดไม่สำเร็จ กรุณาลองใหม่");
+  return favoritesSchema.parse(result.data);
 }

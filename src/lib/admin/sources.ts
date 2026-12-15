@@ -14,6 +14,11 @@ export const sourceAccessSchema = z
   )
   .max(6);
 export type SourceAccess = z.infer<typeof sourceAccessSchema>;
+export const screenReadinessSchema = z.object({
+  policyPresent: z.boolean(),
+  signalingReady: z.boolean(),
+  statusReady: z.boolean(),
+});
 export const sourceManagement = {
   screen: {
     title: "แชร์จอ",

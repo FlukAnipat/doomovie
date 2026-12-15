@@ -9,6 +9,7 @@ import {
   youtubeThumbnail,
   youtubeDuration,
   youtubeViews,
+  mergeYouTubeResults,
 } from "@/lib/youtube/contracts";
 import { parseYoutubeKey } from "@/lib/youtube/key";
 const mocks = vi.hoisted(() => ({
@@ -105,6 +106,61 @@ describe("provider pages and safe result model", () => {
   });
 });
 describe("official YouTube Data API search boundary", () => {
+  it("paginates 50 globally relevant results through the fixed official API with a fresh authorization gate", async () => {
+    mocks.fetch.mockResolvedValueOnce(
+      Response.json({ ...googleBody, nextPageToken: "CBUQAA" }),
+    );
+    const response = await GET(
+      new Request(request("rock live").url + "&pageToken=CAUQAA", {
+        headers: { Authorization: "Bearer room-session" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect((await response.json()).nextPageToken).toBe("CBUQAA");
+    const url = new URL(String(mocks.fetch.mock.calls[0]![0]));
+    expect(url.searchParams.get("pageToken")).toBe("CAUQAA");
+    expect(url.searchParams.get("q")).toBe("rock live");
+    expect(url.searchParams.get("maxResults")).toBe("50");
+    expect(url.searchParams.has("regionCode")).toBe(false);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+  it("rejects duplicate, oversized and URL-like pagination tokens before provider access", async () => {
+    for (const token of [
+      "https://bad.test",
+      "a".repeat(513),
+      "CAUQAA&pageToken=CBUQAA",
+    ]) {
+      const suffix = token.includes("&") ? token : encodeURIComponent(token);
+      expect(
+        (
+          await GET(
+            new Request(request().url + `&pageToken=${suffix}`, {
+              headers: { Authorization: "Bearer room-session" },
+            }),
+          )
+        ).status,
+      ).toBe(400);
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+  it("preserves relevance order across overlapping pages without duplicate cards", () => {
+    const first = { videoId: "abcdefghijk", title: "first", channel: "artist" };
+    const second = { ...first, videoId: "lmnopqrstuv", title: "second" };
+    expect(mergeYouTubeResults([first], [first, second])).toEqual([
+      first,
+      second,
+    ]);
+    expect(
+      youtubeResults.safeParse({
+        items: Array.from({ length: 50 }, () => first),
+      }).success,
+    ).toBe(true);
+    expect(
+      youtubeResults.safeParse({
+        items: Array.from({ length: 51 }, () => first),
+      }).success,
+    ).toBe(false);
+  });
   it("loads real Thai music charts using official videos.list and filters non-embeddable results", async () => {
     const video = {
       id: "abcdefghijk",
@@ -190,7 +246,10 @@ describe("official YouTube Data API search boundary", () => {
     expect(url.pathname).toBe("/youtube/v3/search");
     expect(url.searchParams.get("type")).toBe("video");
     expect(url.searchParams.get("videoEmbeddable")).toBe("true");
-    expect(url.searchParams.get("maxResults")).toBe("10");
+    expect(url.searchParams.get("maxResults")).toBe("50");
+    expect(url.searchParams.get("order")).toBe("relevance");
+    expect(url.searchParams.has("regionCode")).toBe(false);
+    expect(url.searchParams.has("relevanceLanguage")).toBe(false);
     expect(url.searchParams.has("key")).toBe(false);
     expect(url.href).not.toContain("private-google-key");
     expect(options.headers).toEqual({
