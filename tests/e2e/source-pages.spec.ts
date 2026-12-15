@@ -284,6 +284,67 @@ test("locked source menus are dimmed disabled buttons, not navigable links", asy
   );
 });
 
+test("an absent optional source policy does not disable an unlocked YouTube menu", async ({
+  page,
+}) => {
+  await fixture(page, false, true, {
+    youtube: true,
+    movies: false,
+    netflix: false,
+    links: false,
+    uploads: false,
+  });
+  const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
+  await expect(
+    nav.getByRole("link", { name: "YouTube", exact: true }),
+  ).toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: "แชร์จอ", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("list", { name: "ผลค้นหา YouTube" }).getByRole("listitem"),
+  ).toHaveCount(4);
+});
+
+test("source policy read failures can be retried and are never mislabeled as an admin lock", async ({
+  page,
+}) => {
+  await fixture(page);
+  let failed = true;
+  await page.route("**/rest/v1/rpc/my_source_access", (route) =>
+    failed
+      ? route.fulfill({ status: 503, json: { code: "unavailable" } })
+      : route.fulfill({
+          json: {
+            youtube: true,
+            movies: false,
+            netflix: false,
+            links: false,
+            uploads: false,
+            screen: false,
+          },
+        }),
+  );
+  await page.reload();
+  const status = page.getByRole("region", { name: "สถานะการใช้งานฟังก์ชัน" });
+  await expect(status).toContainText("ตรวจสอบสถานะบริการไม่สำเร็จ");
+  await expect(
+    page
+      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+      .getByRole("button", { name: "YouTube", exact: true }),
+  ).toBeDisabled();
+  failed = false;
+  await page.getByRole("button", { name: "ตรวจสถานะอีกครั้ง" }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+      .getByRole("link", { name: "YouTube", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "ผลค้นหา YouTube" }).getByRole("listitem"),
+  ).toHaveCount(4);
+});
+
 test("real-room entry ignores another account's cached nickname and uses the current profile identity", async ({
   page,
 }) => {

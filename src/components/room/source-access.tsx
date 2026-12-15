@@ -7,22 +7,16 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { z } from "zod";
-import { getBrowserClient } from "@/lib/supabase/browser";
+import {
+  readSourceAccess,
+  type EffectiveSourceAccess,
+} from "@/lib/source/access";
+export { sourceAccessSchema } from "@/lib/source/access";
 import { sourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
+import { Button } from "@/components/ui/button";
 
-export const sourceAccessSchema = z.object({
-  youtube: z.boolean(),
-  movies: z.boolean(),
-  netflix: z.boolean(),
-  links: z.boolean(),
-  uploads: z.boolean(),
-  screen: z.boolean(),
-});
-type Access = z.infer<typeof sourceAccessSchema>;
-const denied: Access = {
+const denied: EffectiveSourceAccess = {
   youtube: false,
   movies: false,
   netflix: false,
@@ -30,32 +24,49 @@ const denied: Access = {
   uploads: false,
   screen: false,
 };
-const SourceAccess = createContext({ allowed: denied, ready: false });
+const SourceAccess = createContext({
+  allowed: denied,
+  ready: false,
+  failed: false,
+  retry: () => {},
+});
 export function SourceAccessProvider({ children }: { children: ReactNode }) {
-  const [value, setValue] = useState({ allowed: denied, ready: false });
+  const [value, setValue] = useState({
+    allowed: denied,
+    ready: false,
+    failed: false,
+  });
+  const [retryVersion, setRetryVersion] = useState(0);
   useEffect(() => {
     const abort = new AbortController();
     let busy = false;
-    const client = getBrowserClient() as unknown as SupabaseClient;
+    let dirty = false;
     async function refresh() {
-      if (busy || abort.signal.aborted) return;
+      if (abort.signal.aborted) return;
+      if (busy) {
+        dirty = true;
+        return;
+      }
       busy = true;
       try {
-        const result = await client
-          .rpc("my_source_access")
-          .abortSignal(
-            AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
-          );
-        const parsed = sourceAccessSchema.safeParse(result.data);
+        const allowed = await readSourceAccess(
+          AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
+        );
         if (!abort.signal.aborted)
           setValue({
-            allowed: !result.error && parsed.success ? parsed.data : denied,
+            allowed,
             ready: true,
+            failed: false,
           });
       } catch {
-        if (!abort.signal.aborted) setValue({ allowed: denied, ready: true });
+        if (!abort.signal.aborted)
+          setValue({ allowed: denied, ready: true, failed: true });
       } finally {
         busy = false;
+        if (dirty && !abort.signal.aborted) {
+          dirty = false;
+          void refresh();
+        }
       }
     }
     void refresh();
@@ -63,7 +74,7 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
       if (!document.hidden) void refresh();
     };
     const changed = () => {
-      setValue({ allowed: denied, ready: false });
+      setValue({ allowed: denied, ready: false, failed: false });
       void refresh();
     };
     const timer = window.setInterval(focus, 5000);
@@ -77,21 +88,40 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", focus);
       window.removeEventListener("doomovie:source-access-updated", changed);
     };
-  }, []);
+  }, [retryVersion]);
   return (
-    <SourceAccess.Provider value={value}>{children}</SourceAccess.Provider>
+    <SourceAccess.Provider
+      value={{
+        ...value,
+        retry: () => {
+          setValue({ allowed: denied, ready: false, failed: false });
+          setRetryVersion((version) => version + 1);
+        },
+      }}
+    >
+      {children}
+    </SourceAccess.Provider>
   );
 }
 export const useSourceAccess = () => useContext(SourceAccess);
 export function SourceAccessGate({ children }: { children: ReactNode }) {
   const section = sourceSection(usePathname());
-  const { allowed, ready } = useSourceAccess();
+  const { allowed, ready, failed, retry } = useSourceAccess();
   if (!allowed[section])
     return (
       <section className={styles.panel} aria-label="สถานะการใช้งานฟังก์ชัน">
         <p role="status" className={styles.notice}>
-          {ready ? "ฟังก์ชันนี้ไม่พร้อมใช้งานชั่วคราว" : "กำลังตรวจสอบการใช้งาน…"}
+          {!ready
+            ? "กำลังตรวจสอบการใช้งาน…"
+            : failed
+              ? "ตรวจสอบสถานะบริการไม่สำเร็จ กรุณาลองอีกครั้ง"
+              : "ฟังก์ชันนี้ไม่พร้อมใช้งานชั่วคราว"}
         </p>
+        {failed && (
+          <Button size="sm" variant="outline" onClick={retry}>
+            ตรวจสถานะอีกครั้ง
+          </Button>
+        )}
       </section>
     );
   return children;

@@ -71,3 +71,14 @@ reward tools until then. Current playback is not forcibly replaced by a menu loc
 The member-facing UI fails closed while policies are unknown or unavailable,
 removes direct-route forms and checks fresh protected access every five seconds
 while visible. This supersedes earlier admin-testing exceptions in 015/016 docs.
+
+## Independent service reads and verified unlocks (026)
+
+Apply `20261215002600_consistent_source_access.sql` after 025. The member RPC
+returns explicit known keys from the same source-access rows used by Admin.
+The client accepts partial policy payloads from older installations: an absent
+optional menu stays disabled without disabling an explicitly enabled YouTube menu.
+Empty/non-boolean responses fail closed as read errors, with a retry action,
+instead of falsely claiming the function is locked. Admin saves verify the
+effective member-facing permission before displaying an opened/closed success
+message; verification failure does not claim the saved write was rolled back.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sourceAccessSchema } from "@/components/room/source-access";
 describe("source access trust boundary", () => {
-  it("requires every server-verified boolean and rejects incomplete or string policies", () => {
+  it("requires actual booleans while missing optional services stay disabled independently", () => {
     const denied = {
       youtube: false,
       movies: false,
@@ -15,6 +15,10 @@ describe("source access trust boundary", () => {
     expect(
       sourceAccessSchema.safeParse({ ...denied, youtube: "true" }).success,
     ).toBe(false);
-    expect(sourceAccessSchema.safeParse({ youtube: true }).success).toBe(false);
+    expect(sourceAccessSchema.parse({ youtube: true })).toEqual({
+      ...denied,
+      youtube: true,
+    });
+    expect(sourceAccessSchema.safeParse({}).success).toBe(false);
   });
 });

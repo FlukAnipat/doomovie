@@ -17,6 +17,13 @@ test("app management includes every source menu with persisted URL and Netflix p
   await page.route("**/rest/v1/rpc/admin_source_access", (route) =>
     route.fulfill({ json: policies }),
   );
+  await page.route("**/rest/v1/rpc/my_source_access", (route) =>
+    route.fulfill({
+      json: Object.fromEntries(
+        policies.map((item) => [item.key, !item.locked]),
+      ),
+    }),
+  );
   let writes = 0;
   await page.route("**/rest/v1/rpc/save_admin_source_access", (route) => {
     const input = route.request().postDataJSON();

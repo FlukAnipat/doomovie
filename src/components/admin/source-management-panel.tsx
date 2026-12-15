@@ -9,6 +9,7 @@ import {
   type ManagementSourceKey,
 } from "@/lib/admin/sources";
 import styles from "./admin-dashboard.module.css";
+import { readSourceAccess } from "@/lib/source/access";
 
 export function SourceManagementPanel({
   section,
@@ -61,6 +62,18 @@ export function SourceManagementPanel({
       );
       if (!result.success) throw new Error("บันทึกไม่สำเร็จ กรุณาโหลดใหม่");
       setItems(result.data);
+      try {
+        const effective = await readSourceAccess(AbortSignal.timeout(8000));
+        if (effective[item.key] !== item.locked) {
+          setError(
+            "บันทึกการตั้งค่าแล้ว แต่สถานะในห้องยังไม่ตรงกัน กรุณาโหลดการตั้งค่าบริการใหม่",
+          );
+          return;
+        }
+      } catch {
+        setError("บันทึกการตั้งค่าแล้ว แต่ตรวจสถานะในห้องไม่สำเร็จ กรุณาตรวจสถานะอีกครั้ง");
+        return;
+      }
       setNotice(
         item.locked
           ? item.available
