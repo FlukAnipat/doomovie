@@ -20,6 +20,7 @@ import { TransportDock } from "./transport-dock";
 import { RoomPerson } from "./room-people";
 import { useSourceAccess } from "./source-access";
 import { useRoomRandom } from "@/hooks/use-room-random";
+import { useWaitingTrackTitle } from "@/hooks/use-waiting-track-title";
 import { PlaybackDiagnostics } from "./playback-diagnostics";
 export function LivePlayer({
   room,
@@ -135,6 +136,16 @@ export function LivePlayer({
   }
   const html5 = source?.provider === "html5";
   const isYouTube = source?.provider === "youtube";
+  useWaitingTrackTitle(
+    source?.title || "วิดีโอของห้อง",
+    isYouTube &&
+      canonical?.status === "playing" &&
+      !player.actualPlaying &&
+      youtubeConsent &&
+      !player.chatOnly &&
+      connected &&
+      !screenActive,
+  );
   function showYouTube() {
     youtubeRef.current?.scrollIntoView({
       block: "center",
@@ -188,6 +199,7 @@ export function LivePlayer({
     "chat-only": "โหมดแชทอย่างเดียว",
     "clock-pending": "กำลังตั้งเวลาให้ตรงกับห้อง…",
     "awaiting-gesture": "แตะเพื่ออนุญาตให้เล่น",
+    starting: "รอให้ตัวเล่นเริ่มเล่นในเครื่องนี้",
     "awaiting-visible": "เครื่องนี้ยังไม่เริ่มเพลง · กลับมาหน้าตัวเล่นเพื่อซิงก์กับห้อง",
     error: "ซิงก์ไม่สำเร็จ",
   }[player.sync.status];
@@ -421,6 +433,7 @@ export function LivePlayer({
                     youtubeConsent &&
                     !player.chatOnly &&
                     (player.audio.muted ||
+                      !player.actualPlaying ||
                       player.sync.status === "awaiting-gesture") &&
                     canonical?.status === "playing" && (
                       <Button

@@ -44,7 +44,7 @@ export function recordPlaybackDiagnostic(event: Event, details: Details = {}) {
   // Only engine status tokens, never arbitrary errors or provider text.
   if (
     details.status &&
-    /^(idle|loading|synced|limited|offline|chat-only|clock-pending|awaiting-gesture|awaiting-visible|error)$/.test(
+    /^(idle|loading|synced|limited|offline|chat-only|clock-pending|awaiting-gesture|awaiting-visible|starting|error)$/.test(
       details.status,
     )
   )

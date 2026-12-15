@@ -105,6 +105,73 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("fades visible local recovery only after PLAYING and preserves the desired volume", async () => {
+    const h = setup();
+    let now = 0;
+    let next = 0;
+    const frames = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal("performance", { now: () => now });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.set(++next, callback);
+      return next;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.adapter.setLocalAudio(60, false);
+    h.adapter.beginLocalRecovery();
+    expect(h.instances[0]!.volume).toBe(0);
+    expect(h.adapter.audioSnapshot().volume).toBe(60);
+    expect(frames.size).toBe(0);
+    await h.adapter.play(h.action);
+    const advance = (ms: number) => {
+      now = ms;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach((callback) => callback(now));
+    };
+    advance(200);
+    expect(h.instances[0]!.volume).toBe(30);
+    expect(h.adapter.audioSnapshot().volume).toBe(60);
+    advance(400);
+    expect(h.instances[0]!.volume).toBe(60);
+    expect(h.instances[0]!.muted).toBe(false);
+    h.adapter.dispose();
+  });
+  it("never unmutes a muted recovery or lets an old fade overwrite a new volume choice", async () => {
+    const h = setup();
+    const frames = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.set(++id, callback);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (key: number) => frames.delete(key));
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.adapter.setLocalAudio(40, true);
+    h.adapter.beginLocalRecovery();
+    expect(h.instances[0]!.muted).toBe(true);
+    expect(h.instances[0]!.volume).toBe(40);
+    h.adapter.setLocalAudio(40, false);
+    h.adapter.beginLocalRecovery();
+    await h.adapter.play(h.action);
+    expect(frames.size).toBe(1);
+    h.adapter.setLocalAudio(22, true);
+    expect(frames.size).toBe(0);
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 22, muted: true });
+    h.adapter.dispose();
+  });
   it("suppresses the local recovery PLAYING transition but preserves later native clicks", async () => {
     const h = setup();
     const load = h.adapter.load(

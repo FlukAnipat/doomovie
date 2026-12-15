@@ -1,5 +1,28 @@
 # Local waiting versus room playback
 
+## Waiting and gentle visible recovery
+
+The browser tab title now shows `⏸ รอเล่น: …` while a playing room has a local
+waiting source in a hidden tab. It restores its prior title on visible return or
+cleanup. No Media Session claim, cookie or persistent preference is added.
+
+New YouTube play requests must produce a real PLAYING snapshot before the sync
+engine seeks forward to room time or reports success. Otherwise status remains
+`starting`, with an explicit local start button if the provider needs a gesture.
+This avoids advancing a still-silent cued video's clock merely because
+`playVideo()` returned.
+
+Visible local recovery fades audio over 400ms only after the provider's PLAYING
+event. It never unmutes, never raises volume above the previously chosen target,
+and cancels/restores on pause, a different source, provider error/autoplay block,
+teardown or leaving visibility. A new volume/mute gesture overrides the fade.
+No fade occurs during hidden-tab playback requests. Provider controls remain
+unobstructed; only the adjacent status text changes.
+
+The default is still synchronized room time, not an automatic individual rewind.
+The existing explicit “เริ่มเพลงนี้ใหม่ทั้งห้อง” control remains the authorized
+way to restart the room together.
+
 The room's canonical playing state is shared; it does not prove that every
 participant's browser has started playback. The player hook now exposes actual
 local playing state from the adapter snapshot. Track details and the transport

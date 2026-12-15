@@ -239,6 +239,30 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("does not jump to the room's third minute merely because playVideo returned", async () => {
+    const h = setup();
+    h.adapter.supports = () => true;
+    vi.mocked(h.adapter.play).mockResolvedValue(undefined);
+    h.clock.mockReturnValue({ now: 1_180_000, uncertaintyMs: 10 });
+    h.engine.setConnected(true);
+    h.engine.accept(
+      state({
+        source: { provider: "youtube", ref: "abcdefghijk" },
+        position: 0,
+      }),
+    );
+    await h.engine.flush();
+    expect(h.adapter.play).toHaveBeenCalled();
+    expect(h.adapter.seek).not.toHaveBeenCalled();
+    expect(h.views.at(-1)?.status).toBe("starting");
+    // Only a real provider PLAYING snapshot permits alignment to room time.
+    h.setSnapshot(snapshot({ playing: true, position: 0, duration: 300 }));
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.seek).toHaveBeenCalledWith(180, expect.anything(), true);
+    expect(h.views.at(-1)?.status).toBe("synced");
+    h.engine.stop();
+  });
   it("does not resume a song paused by the owner before visible recovery", async () => {
     const h = setup();
     h.engine.setConnected(true);

@@ -33,6 +33,11 @@ export class YouTubeAdapter implements PlayerAdapter {
   private mutedAutoplayAttempted = false;
   private gestureRecovered = false;
   private recoveringLocally = false;
+  private recoveryFade: {
+    target: number;
+    applied: number;
+    frame: number | null;
+  } | null = null;
   private transport: { state: 1 | 2; at: number } | null = null;
   private lastStableState: 1 | 2 | 5 | null = null;
   private syncTransitionUntil = -Infinity;
@@ -75,7 +80,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   audioSnapshot() {
     const volume = this.apiReady ? this.player?.getVolume?.() : undefined;
     const muted = this.apiReady ? this.player?.isMuted?.() : undefined;
-    if (volume !== undefined && Number.isFinite(volume))
+    if (!this.recoveryFade && volume !== undefined && Number.isFinite(volume))
       this.localVolume = Math.max(0, Math.min(100, volume));
     if (muted !== undefined) this.localMuted = muted;
     return { volume: this.localVolume, muted: this.localMuted };
@@ -119,6 +124,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   setLocalAudio(volume: number, muted: boolean) {
     if (!Number.isFinite(volume)) return;
+    this.cancelRecoveryFade();
     recordPlaybackDiagnostic("audio", { volume, muted });
     this.localVolume = Math.max(0, Math.min(100, volume));
     this.localMuted = muted;
@@ -144,8 +150,63 @@ export class YouTubeAdapter implements PlayerAdapter {
   /** Marks subsequent provider transitions as local synchronization, never a
    * room control gesture. Does not play, seek, unmute or grant visibility. */
   beginLocalRecovery() {
-    if (this.apiReady && !this.snapshot().playing)
+    if (this.apiReady && !this.snapshot().playing && this.isVisible()) {
       this.recoveringLocally = true;
+      this.audioSnapshot();
+      if (
+        !this.recoveryFade &&
+        !this.localMuted &&
+        this.localVolume > 0 &&
+        this.player?.setVolume &&
+        typeof requestAnimationFrame === "function"
+      ) {
+        this.recoveryFade = {
+          target: this.localVolume,
+          applied: 0,
+          frame: null,
+        };
+        this.player.setVolume(0);
+      }
+    }
+  }
+  private cancelRecoveryFade(restore = true) {
+    const fade = this.recoveryFade;
+    this.recoveryFade = null;
+    if (!fade) return;
+    if (fade.frame !== null) cancelAnimationFrame(fade.frame);
+    if (restore) this.player?.setVolume?.(fade.target);
+  }
+  private finishRecoveryFade() {
+    const fade = this.recoveryFade;
+    if (!fade || fade.frame !== null) return;
+    const started = performance.now();
+    const tick = () => {
+      if (this.recoveryFade !== fade || this.disposed) return;
+      const actual = this.player?.getVolume?.();
+      if (actual !== undefined && Math.abs(actual - fade.applied) > 1) {
+        // A native provider volume gesture wins over our short transition.
+        this.cancelRecoveryFade(false);
+        this.localVolume = Math.max(0, Math.min(100, actual));
+        return;
+      }
+      if (
+        !this.isVisible() ||
+        this.player?.getPlayerState() !== 1 ||
+        this.player.isMuted?.()
+      ) {
+        this.cancelRecoveryFade();
+        return;
+      }
+      const progress = Math.min(1, (performance.now() - started) / 400);
+      fade.applied = Math.round(fade.target * progress);
+      this.player.setVolume?.(fade.applied);
+      if (progress >= 1) {
+        this.recoveryFade = null;
+        return;
+      }
+      fade.frame = requestAnimationFrame(tick);
+    };
+    fade.frame = requestAnimationFrame(tick);
   }
   private requestTransport(state: 1 | 2) {
     if (!this.apiReady || !this.player) return;
@@ -166,6 +227,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.error) throw new Error(this.error);
   }
   private clear() {
+    this.cancelRecoveryFade();
     // Preserve native YouTube audio choices too, including changes just before next.
     try {
       this.audioSnapshot();
@@ -203,6 +265,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     )
       throw new Error("รหัสวิดีโอ YouTube ไม่ถูกต้อง");
     recordPlaybackDiagnostic("cue", { reused: !!this.player && this.apiReady });
+    this.cancelRecoveryFade();
     if (
       this.player &&
       this.apiReady &&
@@ -351,6 +414,8 @@ export class YouTubeAdapter implements PlayerAdapter {
               }
               const appIssued =
                 this.transport !== null || this.recoveringLocally;
+              if (event.data === 1 && this.recoveringLocally)
+                this.finishRecoveryFade();
               if (event.data === 1) this.recoveringLocally = false;
               if (this.transport?.state === event.data) this.transport = null;
               if (event.data === 5 || event.data === 1 || event.data === 2)
@@ -378,6 +443,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;
               this.recoveringLocally = false;
+              this.cancelRecoveryFade();
               recordPlaybackDiagnostic("provider-error", { state: event.data });
               this.error = youtubeError(event.data);
               this.pendingCue?.(new Error(this.error));
@@ -387,6 +453,7 @@ export class YouTubeAdapter implements PlayerAdapter {
             onAutoplayBlocked: () => {
               if (this.disposed || generation !== this.generation) return;
               this.recoveringLocally = false;
+              this.cancelRecoveryFade();
               recordPlaybackDiagnostic(
                 "provider-autoplay-blocked",
                 this.audioSnapshot(),
@@ -477,6 +544,7 @@ export class YouTubeAdapter implements PlayerAdapter {
   }
   async pause(action: PlayerAction) {
     this.check(action);
+    this.cancelRecoveryFade();
     this.recoveringLocally = false;
     this.requestTransport(2);
   }

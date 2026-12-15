@@ -13,6 +13,7 @@ export type SyncStatus =
   | "clock-pending"
   | "awaiting-gesture"
   | "awaiting-visible"
+  | "starting"
   | "error";
 export type SyncView = {
   status: SyncStatus;
@@ -295,6 +296,16 @@ export class SyncEngine {
       switch (operation.type) {
         case "play":
           await this.adapter.play(action);
+          if (!action.isCurrent()) return;
+          if (
+            state.source.provider === "youtube" &&
+            !this.adapter.snapshot().playing
+          ) {
+            // playVideo() returns before playback actually starts. Do not move
+            // a still-cued/blocked player several minutes forward or claim sync.
+            this.report("starting", "รอให้ตัวเล่นเริ่มเล่นในเครื่องนี้");
+            return;
+          }
           break;
         case "pause":
           await this.adapter.pause(action);

@@ -789,6 +789,7 @@ test("a hidden next-song cue shows local waiting without claiming playback or re
   await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
   await expect.poll(() => room.state.source?.ref).toBe("lmnopqrstuv");
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "cued");
+  await expect(page).toHaveTitle(/^⏸ รอเล่น:/);
   await expect(
     page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
   ).toContainText("เครื่องนี้ยังไม่เล่น");
@@ -803,6 +804,7 @@ test("a hidden next-song cue shows local waiting without claiming playback or re
     .click();
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   expect(room.state.rev).toBe(revision);
+  await expect(page).not.toHaveTitle(/^⏸ รอเล่น:/);
   await expect(
     page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
   ).not.toContainText("เครื่องนี้ยังไม่เล่น");
