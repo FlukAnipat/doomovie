@@ -266,6 +266,9 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
       tapButton!.y >= videoBounds!.y + videoBounds!.height,
   ).toBe(true);
   const beforeScroll = writes;
+  // With the mini-player enabled the actual iframe remains visible. Disable it
+  // to continue verifying the original offscreen playback safety behavior.
+  await page.getByRole("button", { name: "ตัวเล่นลอย", exact: true }).click();
   await page.getByTestId("live-room-scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
