@@ -96,16 +96,22 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
       session = null;
       return route.fulfill({ json: true });
     });
-    await target
-      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
-      .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
-      .click();
+    if (target === page)
+      await target
+        .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+        .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+        .click();
   }
   const start = page.getByRole("button", { name: "เลือกแท็บเพื่อแชร์" });
   await expect(start).toBeEnabled();
   await start.click();
   await expect(page.getByRole("button", { name: "หยุดแชร์หน้าจอ" })).toBeVisible();
-  await guest.getByRole("button", { name: "ดูหน้าจอที่แชร์" }).click();
+  await expect(
+    guest
+      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+      .getByRole("link", { name: "YouTube", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await guest.getByRole("button", { name: "รับชมบนจอหลัก", exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -116,8 +122,14 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
     )
     .toBeGreaterThanOrEqual(2);
   await expect(
-    guest.getByRole("status").filter({ hasText: "เชื่อมต่อภาพแล้ว" }),
+    guest.getByText("หน้าจอที่เจ้าของห้องแชร์", { exact: true }),
   ).toBeVisible();
+  await guest
+    .getByRole("button", { name: "เปิดเสียงจอหลัก", exact: true })
+    .click();
+  await expect(
+    guest.getByLabel("ภาพหน้าจอที่แชร์", { exact: true }),
+  ).toHaveJSProperty("muted", false);
   await expect(
     guest
       .getByTestId("live-room-stage")
@@ -144,7 +156,11 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
     path: test.info().outputPath("screen-share-source-menu.png"),
     fullPage: false,
   });
-  await page.getByRole("button", { name: "หยุดแชร์หน้าจอ" }).click();
+  await page
+    .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+    .getByRole("link", { name: "YouTube", exact: true })
+    .click();
+  await page.getByRole("button", { name: "หยุดแชร์จอหลัก", exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -154,9 +170,13 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
       ),
     )
     .toBe(true);
+  await expect(guest.getByLabel("ภาพหน้าจอที่แชร์", { exact: true })).toHaveCount(
+    0,
+  );
   await expect(
-    guest.getByText("เจ้าของห้องเป็นผู้เริ่มแชร์หน้าจอ", { exact: true }),
-  ).toBeVisible();
+    guest.getByRole("button", { name: "รับชมบนจอหลัก", exact: true }),
+  ).toHaveCount(0);
+  await expect(guest.locator("iframe")).toHaveCount(1);
   expect(hostFixture.counts.joins).toBe(1);
   await guestContext.close();
 });

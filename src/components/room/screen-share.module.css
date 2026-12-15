@@ -156,3 +156,140 @@
 .panel .error {
   color: #ffc2cc;
 }
+.mainStage,
+.mainInvite {
+  --primary: #45d7ae;
+  --primary-foreground: #06281f;
+  --ring: #68e8c3;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050b12;
+  color: #edf7f4;
+}
+.stageVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.mainStage:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+}
+.stageToolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 9px 11px;
+  background: linear-gradient(#07121eed, #07121eb8, transparent);
+}
+.stageLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #a5eacb;
+}
+.stageToolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.stageToolbar button {
+  min-height: 32px;
+  font-size: 10px;
+  padding: 5px 9px;
+  background: #15283add;
+  border-color: #3a4c60;
+  color: #e2ecef;
+}
+.connecting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #a7c7ca;
+  font-size: 13px;
+  background: #07131acc;
+  pointer-events: none;
+}
+.stageError {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 46px;
+  border: 1px solid #7c4551;
+  border-radius: 8px;
+  padding: 10px;
+  color: #ffd2da;
+  background: #341c28e6;
+  font-size: 11px;
+}
+.mainInvite {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  padding: 18px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at top, #173d3455, transparent 75%), #091321;
+  overflow-y: auto;
+}
+.mainInvite h2 {
+  font-size: clamp(14px, 1.5vw, 20px);
+  color: #edf8f5;
+  font-weight: 600;
+}
+.mainInvite p {
+  font-size: 11px;
+  color: #9fb9c6;
+}
+.mainInvite small {
+  font-size: 9px;
+  color: #8faabb;
+  line-height: 1.6;
+}
+.mainInvite > button {
+  min-height: 38px;
+  font-size: 12px;
+  margin-block: 3px;
+}
+.inviteIcon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: #194435;
+  border: 1px solid #3a7159;
+  border-radius: 15px;
+  color: #9ce8c6;
+}
+@media (max-width: 700px), (max-height: 600px) {
+  .mainInvite {
+    gap: 6px;
+    padding: 12px;
+  }
+  .inviteIcon {
+    display: none;
+  }
+  .stageToolbar {
+    padding: 6px;
+  }
+  .stageLabel {
+    font-size: 9px;
+  }
+  .stageToolbar button {
+    min-height: 30px;
+    font-size: 9px;
+    padding: 4px 7px;
+  }
+}

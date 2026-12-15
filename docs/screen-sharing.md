@@ -44,6 +44,11 @@ claiming production readiness.
   controls are disabled while the screen session is active; a database trigger
   also rejects attempts to play an ordinary source over screen-share audio.
   Empty rooms can start sharing without a pre-existing URL/YouTube source.
+- On an active share, other members see a main-stage invitation even while on
+  another source menu. **รับชมบนจอหลัก** is an explicit receive action; audio
+  permissions still depend on the browser. The main-stage toolbar exposes audio,
+  fullscreen and stop/leave actions without requiring a return to the screen tab.
+  Local sender preview remains muted to avoid feedback.
 - No third-party playback page is fetched, parsed or extracted. Screen capture
   does not bypass DRM, subscription rights or capture protection. Protected video
   can appear black; no bypass is offered.

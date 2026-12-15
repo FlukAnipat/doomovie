@@ -36,6 +36,7 @@ export function ScreenShare({
   const selected = pathname.endsWith("/screen");
   const { screenTarget, setScreenActive } = useRoomSource();
   const video = useRef<HTMLVideoElement>(null);
+  const mainScreenRoot = useRef<HTMLDivElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const receivedStream = useRef<MediaStream | null>(null);
   const peers = useRef(new Map<string, RTCPeerConnection>());
@@ -427,6 +428,106 @@ export function ScreenShare({
       setError("ขอรับชมไม่สำเร็จ กรุณาลองใหม่");
     }
   }
+  function playWithAudio() {
+    setMuted(false);
+    if (video.current) {
+      video.current.muted = false;
+      void video.current.play().catch(() => setError("กดเล่นที่ภาพเพื่อเปิดเสียง"));
+    }
+  }
+  function showFullscreen() {
+    const target = mainScreenRoot.current ?? video.current;
+    if (!target?.requestFullscreen) {
+      setError("ใช้ปุ่มเต็มจอที่วิดีโอบนอุปกรณ์นี้");
+      return;
+    }
+    void target
+      .requestFullscreen()
+      .catch(() => setError("เปิดเต็มจอไม่ได้ ลองใช้ปุ่มเต็มจอที่วิดีโอ"));
+  }
+  const mainScreen =
+    sharing || viewing ? (
+      <div
+        ref={mainScreenRoot}
+        className={styles.mainStage}
+        role="region"
+        aria-label="จอหลักสำหรับแชร์หน้าจอ"
+      >
+        <video
+          ref={attachVideo}
+          autoPlay
+          playsInline
+          controls
+          muted={sharing || muted}
+          className={styles.stageVideo}
+          aria-label="ภาพหน้าจอที่แชร์"
+        />
+        <div className={styles.stageToolbar}>
+          <span className={styles.stageLabel}>
+            <Radio size={13} aria-hidden="true" />
+            {sharing ? "คุณกำลังแชร์หน้าจอ" : "หน้าจอที่เจ้าของห้องแชร์"}
+          </span>
+          <div>
+            {!sharing && (
+              <Button size="sm" variant="ghost" onClick={playWithAudio}>
+                เปิดเสียงจอหลัก
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="ขยายจอหลัก"
+              onClick={showFullscreen}
+            >
+              <Maximize size={15} aria-hidden="true" />
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => void stop()}>
+              {sharing ? "หยุดแชร์จอหลัก" : "หยุดดูจอหลัก"}
+            </Button>
+          </div>
+        </div>
+        {viewing && status === "กำลังเชื่อมต่อภาพ…" && (
+          <div className={styles.connecting}>กำลังเชื่อมต่อภาพและเสียง…</div>
+        )}
+        {!selected && error && (
+          <p role="alert" className={styles.stageError}>
+            {error}
+          </p>
+        )}
+      </div>
+    ) : available ? (
+      <div
+        className={styles.mainInvite}
+        role="region"
+        aria-label="รับชมหน้าจอที่แชร์บนจอหลัก"
+      >
+        <span className={styles.inviteIcon}>
+          <MonitorPlay size={30} aria-hidden="true" />
+        </span>
+        <span className={styles.liveBadge}>
+          <Radio size={12} aria-hidden="true" />
+          กำลังแชร์สด
+        </span>
+        <h2>
+          {host === self ? "มีการแชร์จากบัญชีของคุณ" : "เจ้าของห้องกำลังแชร์หน้าจอ"}
+        </h2>
+        <p>รับชมภาพและเสียงด้วยกันในจอหลักของห้องนี้</p>
+        {host === self ? (
+          <Button onClick={() => void stop()}>ยุติการแชร์เดิม</Button>
+        ) : (
+          <Button disabled={!connected} onClick={() => void watch()}>
+            <MonitorPlay size={16} aria-hidden="true" />
+            รับชมบนจอหลัก
+          </Button>
+        )}
+        <small>ไม่มีการบันทึกวิดีโอ · การเปิดเสียงอาจต้องกดอนุญาตอีกครั้ง</small>
+        {!selected && error && (
+          <p role="alert" className={styles.stageError}>
+            {error}
+          </p>
+        )}
+      </div>
+    ) : null;
   return (
     <section
       hidden={!selected}
@@ -497,31 +598,8 @@ export function ScreenShare({
             <small>เมื่อเริ่มแชร์ คุณจะกดรับชมได้จากหน้านี้</small>
           </div>
         )}
-        {(sharing || viewing) &&
-          (screenTarget ? (
-            createPortal(
-              <video
-                ref={attachVideo}
-                autoPlay
-                playsInline
-                controls
-                muted={sharing || muted}
-                className={styles.video}
-                aria-label="ภาพหน้าจอที่แชร์"
-              />,
-              screenTarget,
-            )
-          ) : (
-            <video
-              ref={attachVideo}
-              autoPlay
-              playsInline
-              controls
-              muted={sharing || muted}
-              className={styles.video}
-              aria-label="ภาพหน้าจอที่แชร์"
-            />
-          ))}
+        {mainScreen &&
+          (screenTarget ? createPortal(mainScreen, screenTarget) : mainScreen)}
         {(sharing || viewing) && (
           <p className={styles.mainPlayerNotice}>
             <MonitorPlay size={16} aria-hidden="true" />
@@ -530,18 +608,7 @@ export function ScreenShare({
         )}
         {viewing && (
           <div className={styles.controls}>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setMuted(false);
-                if (video.current) {
-                  video.current.muted = false;
-                  void video.current
-                    .play()
-                    .catch(() => setError("กดเล่นที่ภาพเพื่อเปิดเสียง"));
-                }
-              }}
-            >
+            <Button variant="outline" onClick={playWithAudio}>
               เล่นภาพและเสียง
             </Button>
             <Button variant="outline" onClick={() => void stop()}>
@@ -554,15 +621,7 @@ export function ScreenShare({
           <Button
             variant="outline"
             className={styles.fullscreen}
-            onClick={() => {
-              if (!video.current?.requestFullscreen) {
-                setError("ใช้ปุ่มเต็มจอที่วิดีโอบนอุปกรณ์นี้");
-                return;
-              }
-              void video.current
-                .requestFullscreen()
-                .catch(() => setError("เปิดเต็มจอไม่ได้ ลองใช้ปุ่มเต็มจอที่วิดีโอ"));
-            }}
+            onClick={showFullscreen}
           >
             <Maximize size={15} aria-hidden="true" />
             ดูเต็มหน้าจอ
