@@ -738,61 +738,71 @@ test("favorites dropdown creates private custom categories and checks a song int
   await expect(favorites.getByRole("listitem")).toHaveCount(1);
 });
 
-test("scrolling the room keeps the same official player visible in a dismissible in-page mini-player", async ({
+test("the room has no PiP help or floating player controls and retains its main iframe", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await fixture(page);
   const iframe = await page.locator("iframe").elementHandle();
-  const host = page.locator("[data-floating]");
-  await expect(host).toHaveAttribute("data-floating", "false");
+  await expect(
+    page.getByRole("button", { name: "ตัวเล่นลอย", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "วิธีเปิดภาพลอย PiP", exact: true }),
+  ).toHaveCount(0);
   await page.getByTestId("live-room-scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(host).toHaveAttribute("data-floating", "true");
-  const bounds = await page.locator("iframe").boundingBox();
-  expect(bounds!.width).toBeGreaterThanOrEqual(200);
-  expect(bounds!.height).toBeGreaterThanOrEqual(198);
-  expect(bounds!.x).toBeGreaterThanOrEqual(0);
-  expect(bounds!.y).toBeGreaterThanOrEqual(0);
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-  expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
-  await page
-    .getByRole("button", { name: "กลับไปตัวเล่นหลัก", exact: true })
-    .click();
-  await expect(host).toHaveAttribute("data-floating", "false");
-  await page.getByTestId("live-room-scroll").evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(host).toHaveAttribute("data-floating", "true");
-  await page.getByRole("button", { name: "ปิดตัวเล่นลอย", exact: true }).click();
-  await expect(host).toHaveAttribute("data-floating", "false");
+  await expect(
+    page.getByRole("button", { name: "ปิดตัวเล่นลอย", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page
+      .locator("iframe")
+      .evaluate((element) => getComputedStyle(element.parentElement!).position),
+  ).not.toBe("fixed");
   expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
-test("browser PiP guidance is explicit about limitations and never opens another tab", async ({
+test("a hidden next-song cue shows local waiting without claiming playback or resetting the shared room", async ({
   page,
 }) => {
-  await fixture(page);
-  const count = page.context().pages().length;
-  const frame = await page.locator("iframe").elementHandle();
+  const { room } = await fixture(page);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  await expect(queue.locator("li")).toHaveCount(1);
+  // Local test-only document visibility double; production never overrides it.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
+  await expect.poll(() => room.state.source?.ref).toBe("lmnopqrstuv");
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "cued");
+  await expect(
+    page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
+  ).toContainText("เครื่องนี้ยังไม่เล่น");
+  const revision = room.state.rev;
+  expect(room.state.status).toBe("playing");
+  await page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   await page
-    .getByRole("button", { name: "วิธีเปิดภาพลอย PiP", exact: true })
+    .getByRole("button", { name: "กลับไปที่ตัวเล่น YouTube", exact: true })
     .click();
-  const dialog = page.getByRole("dialog", { name: "ภาพลอยของเบราว์เซอร์ (PiP)" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("เว็บยังไม่สั่งเล่นเพลงใหม่ในแท็บซ่อน");
-  await expect(dialog).toContainText("Chrome / Edge");
-  await page.setViewportSize({ width: 320, height: 640 });
-  expect(
-    await dialog.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
-  await dialog.getByRole("button", { name: "กลับไปตัวเล่น", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  expect(page.context().pages()).toHaveLength(count);
-  expect(await frame!.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  expect(room.state.rev).toBe(revision);
+  await expect(
+    page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
+  ).not.toContainText("เครื่องนี้ยังไม่เล่น");
 });
 
 async function fixture(

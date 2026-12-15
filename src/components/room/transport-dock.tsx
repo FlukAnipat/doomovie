@@ -20,6 +20,8 @@ import styles from "./live-room.module.css";
 export function TransportDock({
   source,
   playing,
+  localPlaying,
+  localStatus,
   position,
   duration,
   canControl,
@@ -38,6 +40,8 @@ export function TransportDock({
 }: {
   source: PlaybackState["source"];
   playing: boolean;
+  localPlaying: boolean;
+  localStatus: string;
   position: number;
   duration: number;
   canControl: boolean;
@@ -179,6 +183,11 @@ export function TransportDock({
               {playbackTime(draft ?? position)} / {playbackTime(duration)}
               {!canControl && " · เจ้าของห้องควบคุม"}
             </span>
+            {playing && !localPlaying && (
+              <span role="status" className={styles.dockLocalStatus}>
+                เครื่องนี้ยังไม่เล่น · {localStatus || "รอตัวเล่นพร้อม"}
+              </span>
+            )}
           </div>
         </div>
         <Button

@@ -12,6 +12,7 @@ export type SyncStatus =
   | "chat-only"
   | "clock-pending"
   | "awaiting-gesture"
+  | "awaiting-visible"
   | "error";
 export type SyncView = {
   status: SyncStatus;
@@ -154,6 +155,11 @@ export class SyncEngine {
           this.report("awaiting-gesture", "แตะเพื่ออนุญาตให้เล่นวิดีโอในเบราว์เซอร์นี้");
         } else if (
           error instanceof Error &&
+          error.name === "PlayerTabHiddenError"
+        ) {
+          this.report("awaiting-visible", error.message);
+        } else if (
+          error instanceof Error &&
           error.name === "PlayerNotVisibleError"
         ) {
           this.report("limited", error.message);
@@ -274,7 +280,17 @@ export class SyncEngine {
       this.monotonicNow() - this.lastSeek,
       this.adapter.syncPolicy,
     );
-    for (const operation of plan.operations) {
+    // Check whether a new YouTube play is permitted before seeking a cued,
+    // silent player to the room clock. Hidden playback stays pending locally;
+    // returning to visibility still rejoins the authoritative room position.
+    const operations =
+      state.source.provider === "youtube" && !snapshot.playing
+        ? [
+            ...plan.operations.filter((operation) => operation.type === "play"),
+            ...plan.operations.filter((operation) => operation.type !== "play"),
+          ]
+        : plan.operations;
+    for (const operation of operations) {
       if (!action.isCurrent()) return;
       switch (operation.type) {
         case "play":

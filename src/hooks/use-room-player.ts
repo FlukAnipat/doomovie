@@ -59,6 +59,7 @@ export function useRoomPlayer(
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [mediaReady, setMediaReady] = useState(false);
+  const [actualPlaying, setActualPlaying] = useState(false);
   const [endedRevision, setEndedRevision] = useState<number | null>(null);
   const [audio, setAudio] = useState({ volume: 80, muted: false });
   const commandPending = useRef(false);
@@ -184,6 +185,9 @@ export function useRoomPlayer(
     const update = () => {
       if (stop.signal.aborted) return;
       const snapshot = adapter.snapshot();
+      setActualPlaying(
+        snapshot.ready && snapshot.playing && !loading && !failedMedia,
+      );
       const nextAudio = youtubeAdapter.audioSnapshot();
       setAudio((previous) =>
         previous.volume === nextAudio.volume &&
@@ -483,6 +487,7 @@ export function useRoomPlayer(
     position,
     duration,
     mediaReady,
+    actualPlaying,
     command,
     unlock,
     retry,

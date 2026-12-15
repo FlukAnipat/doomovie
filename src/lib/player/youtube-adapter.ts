@@ -428,6 +428,11 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.autoplayBlocked)
       throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
     if (!this.apiReady) return;
+    if (document.visibilityState !== "visible") {
+      const error = new Error("เครื่องนี้ยังไม่เริ่มเพลง: รอให้กลับมาหน้าตัวเล่น");
+      error.name = "PlayerTabHiddenError";
+      throw error;
+    }
     if (!this.isVisible()) {
       const error = new Error(
         "เลื่อนกลับมาที่ตัวเล่น YouTube เพื่อเล่นต่อ ระบบหยุดเมื่อมองไม่เห็นตัวเล่น",

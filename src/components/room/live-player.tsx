@@ -2,15 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import {
-  Film,
-  Plus,
-  SquarePlay,
-  MonitorPlay,
-  Volume2,
-  X,
-  Pin,
-} from "lucide-react";
+import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -28,7 +20,6 @@ import { TransportDock } from "./transport-dock";
 import { RoomPerson } from "./room-people";
 import { useSourceAccess } from "./source-access";
 import { useRoomRandom } from "@/hooks/use-room-random";
-import { BrowserPlaybackHelp } from "./browser-playback-help";
 export function LivePlayer({
   room,
   self,
@@ -115,22 +106,6 @@ export function LivePlayer({
   });
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [floatEnabled, setFloatEnabled] = useState(true);
-  const [stageAway, setStageAway] = useState(false);
-  useEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        // This is a visible in-page mini-player, not hidden-tab playback.
-        if (document.visibilityState === "visible" && entry)
-          setStageAway(entry.intersectionRatio < 0.55);
-      },
-      { threshold: [0, 0.55, 1] },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
   const [localNotice, setLocalNotice] = useState("");
   useEffect(() => {
     const changed = () =>
@@ -159,16 +134,6 @@ export function LivePlayer({
   }
   const html5 = source?.provider === "html5";
   const isYouTube = source?.provider === "youtube";
-  const floating =
-    floatEnabled &&
-    stageAway &&
-    isYouTube &&
-    youtubeConsent &&
-    !player.chatOnly &&
-    !sourceOpen &&
-    !screenActive &&
-    !fullscreen &&
-    connected;
   function showYouTube() {
     youtubeRef.current?.scrollIntoView({
       block: "center",
@@ -212,12 +177,17 @@ export function LivePlayer({
     idle: "รอเลือกวิดีโอ",
     loading: "กำลังโหลดวิดีโอ…",
     synced:
-      isYouTube && canonical?.status === "paused" ? "ห้องหยุดอยู่" : "ซิงก์กับห้องแล้ว",
+      isYouTube && canonical?.status === "paused"
+        ? "ห้องหยุดอยู่"
+        : isYouTube && !player.actualPlaying
+          ? "รอตัวเล่นเริ่มในเครื่องนี้"
+          : "ซิงก์กับห้องแล้ว",
     limited: player.sync.message || "กำลังรอความพร้อมของวิดีโอ",
     offline: "รอเชื่อมต่อห้อง",
     "chat-only": "โหมดแชทอย่างเดียว",
     "clock-pending": "กำลังตั้งเวลาให้ตรงกับห้อง…",
     "awaiting-gesture": "แตะเพื่ออนุญาตให้เล่น",
+    "awaiting-visible": "เครื่องนี้ยังไม่เริ่มเพลง · กลับมาหน้าตัวเล่นเพื่อซิงก์กับห้อง",
     error: "ซิงก์ไม่สำเร็จ",
   }[player.sync.status];
   return (
@@ -294,8 +264,7 @@ export function LivePlayer({
                 </video>
                 <div
                   ref={youtubeRef}
-                  className={`${styles.youtubeFrame} ${floating ? styles.floatingYouTube : ""}`}
-                  data-floating={floating}
+                  className={styles.youtubeFrame}
                   hidden={
                     !isYouTube ||
                     player.chatOnly ||
@@ -303,32 +272,6 @@ export function LivePlayer({
                     sourceOpen
                   }
                 />
-                {floating && (
-                  <div
-                    className={styles.floatingBar}
-                    aria-label="ควบคุมตัวเล่นลอย"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        stage.current?.scrollIntoView({
-                          block: "center",
-                          behavior: "instant",
-                        })
-                      }
-                    >
-                      <SquarePlay size={16} aria-hidden="true" />
-                      กลับไปตัวเล่นหลัก
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="ปิดตัวเล่นลอย"
-                      onClick={() => setFloatEnabled(false)}
-                    >
-                      <X size={18} aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
                 {(!source ||
                   (!html5 && !isYouTube) ||
                   player.chatOnly ||
@@ -438,10 +381,41 @@ export function LivePlayer({
                       ? "เลือกเพลงจากรายการด้านข้าง"
                       : player.sync.status === "synced"
                         ? canonical?.status === "playing"
-                          ? "กำลังเล่น"
+                          ? player.actualPlaying
+                            ? "กำลังเล่นในเครื่องนี้"
+                            : "ห้องกำลังเล่น · เครื่องนี้กำลังรอเริ่ม"
                           : "หยุดชั่วคราว"
                         : statusText}
                   </p>
+                  {isYouTube &&
+                    source &&
+                    canonical?.status === "playing" &&
+                    !player.actualPlaying && (
+                      <div className={styles.localPlaybackNotice}>
+                        <p>
+                          เครื่องนี้ยังไม่เล่นเสียง กลับมาที่ตัวเล่นเพื่อซิงก์ตามห้อง
+                          หากเบราว์เซอร์ขอ ให้แตะเล่นที่วิดีโอ
+                        </p>
+                        {canControl && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={player.busy || queue.busy || !connected}
+                            onClick={() => {
+                              showYouTube();
+                              void player.command(
+                                "playing",
+                                0,
+                                undefined,
+                                source.ref,
+                              );
+                            }}
+                          >
+                            เริ่มเพลงนี้ใหม่ทั้งห้อง
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   {isYouTube &&
                     youtubeConsent &&
                     !player.chatOnly &&
@@ -462,16 +436,6 @@ export function LivePlayer({
                       </Button>
                     )}
                   <div className={styles.trackButtons}>
-                    {isYouTube && <BrowserPlaybackHelp />}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-pressed={floatEnabled}
-                      onClick={() => setFloatEnabled(!floatEnabled)}
-                    >
-                      <Pin size={14} aria-hidden="true" />
-                      ตัวเล่นลอย
-                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -608,6 +572,12 @@ export function LivePlayer({
         </aside>
         {(isYouTube || !source) && (
           <TransportDock
+            localPlaying={player.actualPlaying}
+            localStatus={
+              canonical?.status === "playing" && !player.actualPlaying
+                ? statusText
+                : ""
+            }
             key={source?.ref ?? "empty"}
             source={source ?? null}
             playing={canonical?.status === "playing"}

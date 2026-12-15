@@ -142,7 +142,7 @@ describe("YouTube official API adapter", () => {
     expect(h.adapter.snapshot().playing).toBe(true);
     Object.assign(document, { visibilityState: "hidden" });
     await expect(h.adapter.play(h.action)).rejects.toMatchObject({
-      name: "PlayerNotVisibleError",
+      name: "PlayerTabHiddenError",
     });
     h.adapter.dispose();
   });
@@ -168,7 +168,7 @@ describe("YouTube official API adapter", () => {
     });
     expect(h.adapter.audioSnapshot()).toEqual({ volume: 63, muted: false });
     await expect(h.adapter.play(h.action)).rejects.toMatchObject({
-      name: "PlayerNotVisibleError",
+      name: "PlayerTabHiddenError",
     });
     expect(player.playVideo).toHaveBeenCalledTimes(plays);
     Object.assign(document, { visibilityState: "visible" });
@@ -281,7 +281,7 @@ describe("YouTube official API adapter", () => {
     expect(h.adapter.snapshot().playing).toBe(true);
     expect(document.visibilityState).toBe("hidden");
     await expect(h.adapter.play(h.action)).rejects.toMatchObject({
-      name: "PlayerNotVisibleError",
+      name: "PlayerTabHiddenError",
     });
     expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
     await h.adapter.pause(h.action);
@@ -325,7 +325,7 @@ describe("YouTube official API adapter", () => {
     expect(h.instances[0]!.playVideo).toHaveBeenCalledOnce();
     Object.assign(document, { visibilityState: "hidden" });
     await expect(h.adapter.play(h.action)).rejects.toMatchObject({
-      name: "PlayerNotVisibleError",
+      name: "PlayerTabHiddenError",
     });
     Object.assign(document, { visibilityState: "visible" });
     h.host.getBoundingClientRect = () =>

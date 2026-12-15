@@ -221,6 +221,21 @@
 .trackSync {
   color: var(--primary);
 }
+.localPlaybackNotice {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.dockTrack .dockLocalStatus {
+  color: #ffe1a6;
+  font-size: 10px;
+  white-space: normal;
+}
 .trackOverview > span.trackSync {
   font-size: 11px;
   line-height: 1.4;

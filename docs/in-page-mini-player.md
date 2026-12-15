@@ -1,5 +1,8 @@
 # In-page mini-player
 
+**Removed at user request:** the room no longer offers the floating-player toggle
+or automatic floating. The description below documents the former behavior only.
+
 The room automatically floats its existing official YouTube iframe when less
 than 55% of the main stage is visible while scrolling inside the room.
 The iframe is moved using CSS positioning, not recreated, copied or reparented.

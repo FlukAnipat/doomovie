@@ -239,6 +239,37 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("reports a silent hidden source as pending before any clock seek and rejoins only on visible recovery", async () => {
+    const h = setup();
+    h.adapter.supports = () => true;
+    let hidden = true;
+    vi.mocked(h.adapter.play).mockImplementation(async () => {
+      if (hidden) {
+        const error = new Error("waiting for visibility");
+        error.name = "PlayerTabHiddenError";
+        throw error;
+      }
+      h.setSnapshot(snapshot({ playing: true, position: 0 }));
+    });
+    h.clock.mockReturnValue({ now: 1_060_000, uncertaintyMs: 10 });
+    h.engine.setConnected(true);
+    h.engine.accept(
+      state({
+        source: { provider: "youtube", ref: "abcdefghijk" },
+        position: 0,
+      }),
+    );
+    await h.engine.flush();
+    expect(h.views.at(-1)?.status).toBe("awaiting-visible");
+    expect(h.adapter.seek).not.toHaveBeenCalled();
+    expect(h.engine.canonical()?.status).toBe("playing");
+    hidden = false;
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.seek).toHaveBeenCalledWith(60, expect.anything(), true);
+    expect(h.views.at(-1)?.status).toBe("synced");
+    h.engine.stop();
+  });
   it("retries autoplay for a new song without retrying a blocked song on every revision", async () => {
     const h = setup();
     vi.mocked(h.adapter.play).mockRejectedValueOnce(
