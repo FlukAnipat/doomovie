@@ -1,5 +1,5 @@
 "use client";
-import { ListMusic, SkipForward, X, Music2, UserRound } from "lucide-react";
+import { ListMusic, SkipForward, X, Music2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { QueueItem, QueueCurrent } from "@/lib/room/queue";
 import styles from "./live-room.module.css";
@@ -7,6 +7,7 @@ import Image from "next/image";
 import type { PlaybackState } from "@/lib/player/state";
 import { youtubeThumbnail } from "@/lib/youtube/contracts";
 import { playbackTime } from "./playback-controls";
+import { RoomPerson } from "./room-people";
 export function QueuePanel({
   items,
   canControl,
@@ -70,8 +71,11 @@ export function QueuePanel({
             <p>{current.title || `YouTube · ${current.ref}`}</p>
             <span>{playing ? "กำลังเล่น" : "หยุดชั่วคราว"} · YouTube</span>
             <span className={styles.queueAdder}>
-              <UserRound size={11} aria-hidden="true" />
-              เพิ่มโดย {attribution?.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+              เพิ่มโดย{" "}
+              <RoomPerson
+                userId={attribution?.addedBy ?? null}
+                fallback={attribution?.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+              />
               {attribution?.addedBy === self && " · คุณ"}
             </span>
           </div>
@@ -127,8 +131,11 @@ export function QueuePanel({
               <div>
                 <p>{item.source.title || `YouTube · ${item.source.ref}`}</p>
                 <span className={styles.queueAdder}>
-                  <UserRound size={11} aria-hidden="true" />
-                  เพิ่มโดย {item.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+                  เพิ่มโดย{" "}
+                  <RoomPerson
+                    userId={item.addedBy ?? null}
+                    fallback={item.addedName || "ไม่ทราบผู้เพิ่ม (รายการเดิม)"}
+                  />
                   {item.addedBy === self && " · คุณ"}
                 </span>
               </div>

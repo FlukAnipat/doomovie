@@ -24,26 +24,19 @@ export const screenIceSchema = z.object({
   sdpMLineIndex: z.number().int().min(0).max(64).nullable().optional(),
   usernameFragment: z.string().max(256).nullable().optional(),
 });
-export const screenQualities = {
-  balanced: {
-    label: "คมชัด 1080p / 30 เฟรม",
-    width: 1920,
-    height: 1080,
-    frameRate: 30,
-    bitrate: 5000000,
-  },
-  smooth: {
-    label: "ลื่นขึ้น 720p / 30 เฟรม",
-    width: 1280,
-    height: 720,
-    frameRate: 30,
-    bitrate: 2500000,
-  },
-  high: {
-    label: "เคลื่อนไหว 1080p / 60 เฟรม",
-    width: 1920,
-    height: 1080,
-    frameRate: 60,
-    bitrate: 8000000,
-  },
+// Keep the capture surface's native dimensions rather than forcing 720p/1080p.
+// The encoder still adapts to the actual CPU/network; these are ceilings, not
+// a promise that every source or connection delivers sixty frames per second.
+export const screenCaptureQuality = {
+  frameRate: 60,
+  bitrate: 30000000,
 } as const;
+export const screenCaptureOptions = {
+  video: {
+    frameRate: {
+      ideal: screenCaptureQuality.frameRate,
+      max: screenCaptureQuality.frameRate,
+    },
+  },
+  audio: true,
+} satisfies DisplayMediaStreamOptions;

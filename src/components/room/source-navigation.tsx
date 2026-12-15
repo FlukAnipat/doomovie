@@ -20,7 +20,7 @@ const items = [
   { section: "movies", label: "ข้อมูลหนัง", Icon: Film },
   { section: "netflix", label: "Netflix", Icon: LockKeyhole },
   { section: "links", label: "ลิงก์อื่น ๆ", Icon: Link2 },
-  { section: "screen", label: "แชร์หน้าจอ", Icon: MonitorUp },
+  { section: "screen", label: "แชร์จอ", Icon: MonitorUp },
   { section: "uploads", label: "อัปโหลดไฟล์", Icon: Upload },
 ] as const;
 export function SourceNavigation({ code }: { code: string }) {
@@ -29,7 +29,10 @@ export function SourceNavigation({ code }: { code: string }) {
   useEffect(() => {
     const abort = new AbortController();
     const client = getBrowserClient() as unknown as SupabaseClient;
+    let refreshing = false;
     async function refresh() {
+      if (refreshing || abort.signal.aborted) return;
+      refreshing = true;
       try {
         const result = await client
           .rpc("my_source_access")
@@ -46,10 +49,12 @@ export function SourceNavigation({ code }: { code: string }) {
             screen: z.boolean(),
           })
           .safeParse(result.data);
-        if (!abort.signal.aborted)
-          setAccess(!result.error && parsed.success ? parsed.data : null);
+        if (!abort.signal.aborted && !result.error && parsed.success)
+          setAccess(parsed.data);
       } catch {
-        if (!abort.signal.aborted) setAccess(null);
+        // A failed refresh must never re-enable a previously locked menu.
+      } finally {
+        refreshing = false;
       }
     }
     void refresh();
@@ -57,8 +62,12 @@ export function SourceNavigation({ code }: { code: string }) {
       void refresh();
     }
     window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 5000);
     return () => {
       abort.abort();
+      window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, [code]);
@@ -71,11 +80,10 @@ export function SourceNavigation({ code }: { code: string }) {
             type="button"
             disabled
             className={styles.locked}
-            aria-label={`${label} · ล็อก`}
+            aria-label={label}
           >
             <Icon size={18} aria-hidden="true" />
             <span>{label}</span>
-            <small>ล็อก</small>
           </button>
         ) : (
           <Link
@@ -87,9 +95,6 @@ export function SourceNavigation({ code }: { code: string }) {
           >
             <Icon size={18} aria-hidden="true" />
             <span>{label}</span>
-            {(section === "netflix" || section === "uploads") && (
-              <small>เร็ว ๆ นี้</small>
-            )}
           </Link>
         ),
       )}

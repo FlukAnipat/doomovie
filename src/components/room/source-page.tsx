@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   Flame,
   ListMusic,
+  Heart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomSource } from "./room-source-context";
@@ -28,6 +29,7 @@ import { playbackTime } from "./playback-controls";
 import { ensureSession } from "@/lib/supabase/browser";
 import type { SourceSection } from "@/lib/source/sections";
 import styles from "./source-pages.module.css";
+import { videoFavorites } from "@/lib/account/favorites";
 
 function YouTubeSearch() {
   const searchParams = useSearchParams();
@@ -41,6 +43,62 @@ function YouTubeSearch() {
   const [searched, setSearched] = useState(false);
   const [mode, setMode] = useState<"popular" | "search">("popular");
   const [error, setError] = useState("");
+  const [favorites, setFavorites] = useState<YouTubeResult[] | null>(null);
+  const [favoriteView, setFavoriteView] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [favoriteError, setFavoriteError] = useState("");
+  const favoriteRequest = useRef(0);
+  const favoriteSaving = useRef(false);
+  const loadFavorites = useCallback(async () => {
+    if (favoriteSaving.current) return;
+    const own = ++favoriteRequest.current;
+    try {
+      const result = await videoFavorites();
+      if (own === favoriteRequest.current) {
+        setFavorites(result);
+        setFavoriteError("");
+      }
+    } catch {
+      if (own === favoriteRequest.current) setFavorites(null);
+    }
+  }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void loadFavorites();
+    });
+    const refresh = () => {
+      void loadFavorites();
+    };
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [loadFavorites]);
+  async function favorite(item: YouTubeResult) {
+    if (!favorites || favoriteBusy) return;
+    favoriteRequest.current++;
+    favoriteSaving.current = true;
+    setFavoriteBusy(true);
+    setFavoriteError("");
+    try {
+      setFavorites(
+        await videoFavorites(
+          item,
+          !favorites.some((entry) => entry.videoId === item.videoId),
+        ),
+      );
+    } catch (error) {
+      setFavoriteError(
+        error instanceof Error ? error.message : "บันทึกรายการโปรดไม่สำเร็จ",
+      );
+    } finally {
+      favoriteSaving.current = false;
+      setFavoriteBusy(false);
+    }
+  }
+  const visibleItems = favoriteView ? (favorites ?? []) : items;
   const pending = useRef<AbortController | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composing = useRef(false);
@@ -84,6 +142,7 @@ function YouTubeSearch() {
     async (next: "popular" | "search", input = query) => {
       if (!canLoad || configured !== true) return;
       invalidate();
+      setFavoriteView(false);
       const parsed = youtubeQuery.safeParse(input);
       if (next === "search" && !parsed.success) {
         setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
@@ -160,6 +219,7 @@ function YouTubeSearch() {
     };
   }, [canLoad, configured, initialQuery, load, roomId]);
   function searchWhileTyping(value: string) {
+    setFavoriteView(false);
     invalidate();
     setQuery(value);
     if (composing.current || !canLoad || configured !== true) return;
@@ -221,7 +281,7 @@ function YouTubeSearch() {
         <Button
           size="sm"
           variant={mode === "popular" ? "outline" : "ghost"}
-          aria-pressed={mode === "popular"}
+          aria-pressed={!favoriteView && mode === "popular"}
           disabled={!canLoad || configured !== true || busy}
           onClick={() => {
             void load("popular");
@@ -230,12 +290,25 @@ function YouTubeSearch() {
           <Flame size={15} aria-hidden="true" />
           เพลงยอดนิยมไทย
         </Button>
+        <Button
+          size="sm"
+          variant={favoriteView ? "outline" : "ghost"}
+          aria-pressed={favoriteView}
+          onClick={() => {
+            invalidate();
+            setFavoriteView(true);
+            void loadFavorites();
+          }}
+        >
+          <Heart size={15} aria-hidden="true" />
+          รายการโปรดของฉัน
+        </Button>
         <span>
           <ListMusic size={14} aria-hidden="true" />
           ค้นหาผ่าน YouTube
         </span>
       </div>
-      {configured === false && (
+      {configured === false && !favoriteView && (
         <p className={styles.notice} role="status">
           การค้นหายังไม่พร้อม คุณยังวางลิงก์ YouTube ด้านล่างได้ตามปกติ
         </p>
@@ -258,6 +331,16 @@ function YouTubeSearch() {
           {error}
         </p>
       )}
+      {favoriteError && (
+        <p className="error-text" role="alert">
+          {favoriteError}
+        </p>
+      )}
+      {favoriteView && favorites === null && (
+        <p className={styles.notice} role="status">
+          รายการโปรดยังไม่พร้อม กรุณาลองเปิดใหม่อีกครั้ง
+        </p>
+      )}
       {busy && (
         <p className={styles.loading} role="status">
           <LoaderCircle
@@ -268,14 +351,21 @@ function YouTubeSearch() {
           กำลังดึงข้อมูลจาก YouTube…
         </p>
       )}
-      {searched && (
+      {searched && !favoriteView && (
         <p className={styles.resultCount} role="status">
           {items.length
             ? `${mode === "popular" ? "เพลงยอดนิยมไทย" : "ผลค้นหา"} · ${items.length} วิดีโอ`
             : "ไม่พบวิดีโอ ลองเปลี่ยนคำค้นหรือวางลิงก์แทน"}
         </p>
       )}
-      {!searched && !busy && !error && (
+      {favoriteView && favorites?.length === 0 && (
+        <div className={styles.empty}>
+          <Heart size={30} aria-hidden="true" />
+          <p>ยังไม่มีรายการโปรด</p>
+          <span>กดหัวใจที่วิดีโอเพื่อเก็บไว้ดูหรือฟังภายหลัง</span>
+        </div>
+      )}
+      {!favoriteView && !searched && !busy && !error && (
         <div className={styles.empty}>
           <SquarePlay size={32} aria-hidden="true" />
           <p>หาเพลงที่ใช่ แล้วเปิดไปด้วยกัน</p>
@@ -286,10 +376,16 @@ function YouTubeSearch() {
           </span>
         </div>
       )}
-      <ul className={styles.results} aria-label="ผลค้นหา YouTube">
-        {items.map((item) => {
+      <ul
+        className={styles.results}
+        aria-label={favoriteView ? "รายการโปรดของฉัน" : "ผลค้นหา YouTube"}
+      >
+        {visibleItems.map((item) => {
           const duration = youtubeDuration(item.duration);
           const views = youtubeViews(item.views);
+          const saved = !!favorites?.some(
+            (entry) => entry.videoId === item.videoId,
+          );
           return (
             <li key={item.videoId} className={styles.result}>
               <a
@@ -324,25 +420,41 @@ function YouTubeSearch() {
                 </p>
                 <span className={styles.provider}>YouTube</span>
               </div>
-              <Button
-                size="sm"
-                className={styles.choose}
-                disabled={!canLoad}
-                onClick={() =>
-                  void enqueue(
-                    `https://www.youtube.com/watch?v=${item.videoId}`,
-                    item.title,
-                  )
-                }
-              >
-                + เข้าคิว
-                <ArrowRight size={14} aria-hidden="true" />
-              </Button>
+              <div className={styles.resultActions}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={styles.favoriteHeart}
+                  aria-pressed={saved}
+                  aria-label={`${saved ? "นำออกจาก" : "บันทึก"}รายการโปรด: ${item.title}`}
+                  disabled={favorites === null || favoriteBusy}
+                  onClick={() => void favorite(item)}
+                >
+                  <Heart
+                    aria-hidden="true"
+                    fill={saved ? "currentColor" : "none"}
+                  />
+                </Button>
+                <Button
+                  size="sm"
+                  className={styles.choose}
+                  disabled={!canLoad}
+                  onClick={() =>
+                    void enqueue(
+                      `https://www.youtube.com/watch?v=${item.videoId}`,
+                      item.title,
+                    )
+                  }
+                >
+                  + เข้าคิว
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Button>
+              </div>
             </li>
           );
         })}
       </ul>
-      {items.length > 0 && (
+      {visibleItems.length > 0 && (
         <p className={styles.resultCount}>
           กดเข้าคิวได้ทันที · ห้องว่างเริ่มเล่นอัตโนมัติ · แชร์เฉพาะวิดีโอที่คุณมีสิทธิ์
         </p>

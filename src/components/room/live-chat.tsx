@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Member, ReceivedMessage } from "@/lib/room/realtime-model";
 import styles from "./live-room.module.css";
+import { RoomPerson } from "./room-people";
 
 export function LiveChat({
   messages,
@@ -78,8 +79,14 @@ export function LiveChat({
           >
             <div>
               <b>
-                {members.find((member) => member.user_id === message.senderId)
-                  ?.nickname ?? "สมาชิกที่ออกแล้ว"}
+                <RoomPerson
+                  userId={message.senderId}
+                  fallback={
+                    members.find(
+                      (member) => member.user_id === message.senderId,
+                    )?.nickname ?? "สมาชิกที่ออกแล้ว"
+                  }
+                />
               </b>
               <time dateTime={new Date(message.receivedAt).toISOString()}>
                 {new Intl.DateTimeFormat("th-TH", {

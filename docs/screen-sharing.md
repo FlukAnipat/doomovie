@@ -20,9 +20,16 @@ claiming production readiness.
   contain network connection metadata, never print it to logs. Google STUN is used
   for network discovery. There is currently **no TURN relay or SFU**; restrictive
   NAT/firewalls may not connect. Do not promise universal connectivity.
-- Presets target 1080p30 at 5 Mbps, 720p30 at 2.5 Mbps, or 1080p60 at 8 Mbps
-  **per viewer**, capped at four connections. Actual quality depends on capture,
-  network, CPU and browser bandwidth adaptation. No guarantee of zero jitter.
+- The UI is simply **แชร์จอ**, without a quality selector. Capture requests native
+  source dimensions (no forced 720p/1080p downscale), up to 60 fps, with a
+  30 Mbps **per viewer** encoder ceiling and `scaleResolutionDownBy=1`. Capture
+  detail hints prioritize clear imagery. Four viewers can require up to 120 Mbps
+  upload; the browser still adapts to bandwidth, source and CPU constraints.
+  These are quality targets, not guaranteed delivered resolution/fps or zero jitter.
+- Member source menus show only their normal labels. Locked items are dimmed
+  disabled buttons without lock/coming-soon badges. Effective access refreshes
+  every five seconds while the page is visible and on focus; a failed refresh
+  retains the last confirmed policy instead of reopening a locked item.
 - Host source audio is paused transactionally when screen sharing begins; it is
   not automatically resumed when sharing stops. Local preview is muted.
 - Stop, browser stop-capture, room component teardown or connection loss stops
@@ -31,10 +38,10 @@ claiming production readiness.
   cannot indefinitely renew a stale broadcaster session.
   Screenshare is separate from the canonical URL/YouTube source, so room queue and
   chat are not replaced.
-- Admin has a separate **แชร์หน้าจอ** source policy; member locks are enforced on
+- Admin has a separate **แชร์จอ** source policy; member locks are enforced on
   capture start and signaling. Admin exceptions do not bypass room membership or
   host ownership.
-- The room source navigation now includes **แชร์หน้าจอ**, alongside YouTube and
+- The room source navigation now includes **แชร์จอ**, alongside YouTube and
   links, at `/room/[code]/screen`. Capture survives tab navigation; returning to
   the menu retains the same video/peers. Every status read supplies the authorized
   roster; the host closes peers for departed or newly locked members. A failed

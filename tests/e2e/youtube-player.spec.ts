@@ -223,7 +223,10 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
   await page.getByTestId("live-room-scroll").evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await page.getByRole("button", { name: "แตะเพื่อเล่นต่อ", exact: true }).click();
+  await page
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Play test video" })
+    .click();
   await expect.poll(() => writes).toBeGreaterThan(before);
   await expect.poll(() => room.state.status).toBe("playing");
   await expect(
@@ -231,7 +234,7 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
   ).toBeDisabled();
   await expect(
     viewer.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",
     "playing",
@@ -253,9 +256,9 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     "playing",
   );
   expect(writes).toBe(beforeNativeToggle);
-  // The app button lives outside the provider rectangle.
+  // No overlay or redundant tap button obstructs the official provider controls.
   const tapButton = await page
-    .getByRole("button", { name: "แตะเพื่อหยุด", exact: true })
+    .getByRole("button", { name: "หยุดทั้งห้อง", exact: true })
     .boundingBox();
   const videoBounds = await page.locator("iframe").boundingBox();
   expect(
@@ -282,7 +285,10 @@ test("YouTube direct queue, automatic connection, start time, host controls and 
     .click();
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   expect(writes).toBe(beforeScroll);
-  await page.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }).click();
+  await page
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Play test video" })
+    .click();
   await expect.poll(() => room.state.status).toBe("paused");
   await expect(viewer.locator("iframe")).toHaveAttribute(
     "data-state",

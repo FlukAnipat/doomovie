@@ -63,6 +63,13 @@ export function useRoomPlayer(
   const [audio, setAudio] = useState({ volume: 80, muted: false });
   const commandPending = useRef(false);
   const lastCommand = useRef(-Infinity);
+  const nativeCommand = useRef<
+    (status: "playing" | "paused", at: number, ref: string) => Promise<boolean>
+  >(async () => false);
+  useEffect(() => {
+    nativeCommand.current = (status, at, ref) =>
+      command(status, at, undefined, ref);
+  });
   useEffect(() => {
     context.current = { room, self, connected, recovering };
   }, [room, self, connected, recovering]);
@@ -82,19 +89,57 @@ export function useRoomPlayer(
       (source, signal) => resolveHtml5Source(client, source, roomId, signal),
       () => engine.reload(),
     );
-    const youtubeAdapter = new YouTubeAdapter(youtubeHost, (resync) => {
-      if (stop.signal.aborted) return;
-      const failure = youtubeAdapter.failure();
-      if (failure) {
-        failedMedia = true;
-        setError(failure);
-        onReadiness(false);
-        engine.setCanPlay(false);
-      } else if (youtubeAdapter.consumeGestureRecovery())
-        engine.retryAfterGesture();
-      else if (resync) engine.tick();
-      update();
-    });
+    const youtubeAdapter = new YouTubeAdapter(
+      youtubeHost,
+      (resync, nativeStatus) => {
+        if (stop.signal.aborted) return;
+        const canonical = engine.canonical();
+        const latest = context.current;
+        const snapshot = youtubeAdapter.snapshot();
+        const mayPublishNative =
+          nativeStatus &&
+          !loading &&
+          !commandPending.current &&
+          latest.connected &&
+          !latest.recovering &&
+          (!latest.room.host_only_control ||
+            latest.room.host_id === latest.self) &&
+          access.current.youtubeConsent &&
+          !access.current.suspended &&
+          !access.current.chatOnly &&
+          canonical?.source?.provider === "youtube" &&
+          canonical.status !== nativeStatus &&
+          !(
+            nativeStatus === "paused" &&
+            snapshot.duration !== null &&
+            snapshot.position >= snapshot.duration - 0.25
+          );
+        if (mayPublishNative && canonical?.source && nativeStatus) {
+          const ref = canonical.source.ref;
+          queueMicrotask(() => {
+            if (stop.signal.aborted || runtime.current?.engine !== engine)
+              return;
+            void nativeCommand
+              .current(nativeStatus, snapshot.position, ref)
+              .then((applied) => {
+                if (!applied && !stop.signal.aborted) engine.tick();
+              });
+          });
+          update();
+          return;
+        }
+        const failure = youtubeAdapter.failure();
+        if (failure) {
+          failedMedia = true;
+          setError(failure);
+          onReadiness(false);
+          engine.setCanPlay(false);
+        } else if (youtubeAdapter.consumeGestureRecovery())
+          engine.retryAfterGesture();
+        else if (resync) engine.tick();
+        update();
+      },
+    );
     const adapter = new RoomAdapter(html5, youtubeAdapter);
     const engine = new SyncEngine(
       adapter,

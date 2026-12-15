@@ -2,15 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import {
-  Film,
-  Plus,
-  SquarePlay,
-  MonitorPlay,
-  Volume2,
-  Play,
-  Pause,
-} from "lucide-react";
+import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -25,6 +17,7 @@ import { sourceMenu, sourceSection } from "@/lib/source/sections";
 import { useRoomQueue } from "@/hooks/use-room-queue";
 import { QueuePanel } from "./queue-panel";
 import { TransportDock } from "./transport-dock";
+import { RoomPerson } from "./room-people";
 export function LivePlayer({
   room,
   self,
@@ -99,6 +92,7 @@ export function LivePlayer({
   const [muted, setMuted] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [cinema, setCinema] = useState(false);
   const [localNotice, setLocalNotice] = useState("");
   useEffect(() => {
     const changed = () =>
@@ -217,7 +211,9 @@ export function LivePlayer({
           <section className={styles.player} aria-label="เครื่องเล่นวิดีโอ">
             <div
               className={
-                isYouTube || !source ? styles.compactPlayer : undefined
+                isYouTube || !source
+                  ? `${styles.compactPlayer} ${cinema ? styles.cinema : ""}`
+                  : undefined
               }
             >
               <div
@@ -231,6 +227,7 @@ export function LivePlayer({
                   className={styles.video}
                   playsInline
                   preload="metadata"
+                  onClick={html5 ? toggleSharedPlayback : undefined}
                   muted={muted}
                   disablePictureInPicture
                   disableRemotePlayback
@@ -336,6 +333,15 @@ export function LivePlayer({
                   <h2>
                     {source?.title || (source ? "วิดีโอของห้อง" : "เพลงของค่ำคืนนี้")}
                   </h2>
+                  {queue.current && (
+                    <p className={styles.queueAdder}>
+                      ขอโดย{" "}
+                      <RoomPerson
+                        userId={queue.current.addedBy}
+                        fallback={queue.current.addedName || "สมาชิก"}
+                      />
+                    </p>
+                  )}
                   <h3 className="sr-only">ควบคุม YouTube ทั้งห้อง</h3>
                   <p className="sr-only">
                     {canonical?.status === "paused"
@@ -345,32 +351,11 @@ export function LivePlayer({
                       : "ห้องกำลังเล่น · ระบบเริ่มให้อัตโนมัติ"}
                   </p>
                   {isYouTube && (
-                    <div className={styles.sharedTapControl}>
-                      <Button
-                        className={styles.sharedTapButton}
-                        disabled={
-                          !canControl || !ready || player.busy || queue.busy
-                        }
-                        onClick={toggleSharedPlayback}
-                        title={
-                          canControl
-                            ? "ควบคุมการเล่นพร้อมกันทั้งห้อง"
-                            : "เฉพาะเจ้าของห้องหรือผู้มีสิทธิ์ควบคุม"
-                        }
-                      >
-                        {canonical?.status === "playing" ? (
-                          <Pause size={18} aria-hidden="true" />
-                        ) : (
-                          <Play size={18} aria-hidden="true" />
-                        )}
-                        {canonical?.status === "playing"
-                          ? "แตะเพื่อหยุด"
-                          : "แตะเพื่อเล่นต่อ"}
-                      </Button>
-                      <span>
-                        {canControl ? "พร้อมกันทั้งห้อง" : "เจ้าของห้องควบคุม"}
-                      </span>
-                    </div>
+                    <p className={styles.snapshot}>
+                      {canControl
+                        ? "คลิกที่วิดีโอเพื่อเล่นหรือหยุดทั้งห้อง"
+                        : "เจ้าของห้องเป็นผู้ควบคุมการเล่น"}
+                    </p>
                   )}
                   <p className={styles.trackSync} role="status">
                     {!source
@@ -401,6 +386,16 @@ export function LivePlayer({
                       </Button>
                     )}
                   <div className={styles.trackButtons}>
+                    {isYouTube && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-pressed={cinema}
+                        onClick={() => setCinema(!cinema)}
+                      >
+                        {cinema ? "ภาพพอดีจอ" : "ขยายภาพ MV"}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -420,6 +415,12 @@ export function LivePlayer({
                       {player.chatOnly ? "กลับไปดูวิดีโอ" : "โหมดแชทอย่างเดียว"}
                     </Button>
                   </div>
+                  {isYouTube && (
+                    <p className={styles.snapshot}>
+                      เลือกความละเอียดที่ปุ่มตั้งค่าในตัวเล่น YouTube ·
+                      ใช้ความละเอียดที่วิดีโอมีจริง
+                    </p>
+                  )}
                 </div>
               )}
             </div>

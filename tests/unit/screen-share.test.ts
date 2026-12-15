@@ -3,7 +3,8 @@ import {
   screenStatusSchema,
   screenDescriptionSchema,
   screenIceSchema,
-  screenQualities,
+  screenCaptureQuality,
+  screenCaptureOptions,
 } from "@/lib/screen/contracts";
 describe("screen sharing protocol", () => {
   it("requires authenticated session-shaped status and bounded signal batches", () => {
@@ -47,14 +48,14 @@ describe("screen sharing protocol", () => {
       }).success,
     ).toBe(true);
   });
-  it("bounds video frame rates and bandwidth presets for a five-person room", () => {
-    expect(screenQualities.smooth.bitrate).toBeLessThan(
-      screenQualities.balanced.bitrate,
-    );
-    expect(screenQualities.high.frameRate).toBe(60);
-    for (const quality of Object.values(screenQualities)) {
-      expect(quality.width).toBeLessThanOrEqual(1920);
-      expect(quality.bitrate).toBeLessThanOrEqual(8000000);
-    }
+  it("uses native capture resolution and a high-quality automatic encoder budget", () => {
+    expect(screenCaptureOptions.video).not.toHaveProperty("width");
+    expect(screenCaptureOptions.video).not.toHaveProperty("height");
+    expect(screenCaptureOptions.video.frameRate).toEqual({
+      ideal: 60,
+      max: 60,
+    });
+    expect(screenCaptureOptions.audio).toBe(true);
+    expect(screenCaptureQuality.bitrate).toBe(30000000);
   });
 });

@@ -39,7 +39,10 @@ export class YouTubeAdapter implements PlayerAdapter {
   private observer: IntersectionObserver | null = null;
   constructor(
     private host: HTMLElement,
-    private onChange: (resync?: boolean) => void = () => {},
+    private onChange: (
+      resync?: boolean,
+      nativeStatus?: "playing" | "paused",
+    ) => void = () => {},
     private apiLoader: () => Promise<YouTubeApi> = loadYouTubeApi,
   ) {}
 
@@ -227,7 +230,7 @@ export class YouTubeAdapter implements PlayerAdapter {
           height: "100%",
           playerVars: {
             playsinline: 1,
-            controls: 0,
+            controls: 1,
             disablekb: 1,
             autoplay: 0,
             origin: window.location.origin,
@@ -258,14 +261,23 @@ export class YouTubeAdapter implements PlayerAdapter {
                 this.gestureRecovered ||= this.autoplayBlocked;
                 this.autoplayBlocked = false;
               }
+              const appIssued = this.transport !== null;
               if (this.transport?.state === event.data) this.transport = null;
               if (event.data === 5 || event.data === 1 || event.data === 2)
                 finish();
-              // Native iframe toggles are local, never room-authority writes.
-              // Reconcile immediately instead of leaving a one-second split
-              // between the widget and the canonical room transport.
-              // ENDED must remain untouched for queue advancement.
-              this.onChange(event.data === 1 || event.data === 2);
+              // Report unmatched native toggles separately. The controller hook
+              // verifies room permission before publishing; viewers still resync.
+              // App-issued transitions and ENDED never become user commands.
+              const nativeStatus =
+                !appIssued && this.cued && this.isVisible()
+                  ? event.data === 1
+                    ? "playing"
+                    : event.data === 2
+                      ? "paused"
+                      : undefined
+                  : undefined;
+              if (nativeStatus) this.onChange(true, nativeStatus);
+              else this.onChange(event.data === 1 || event.data === 2);
             },
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;

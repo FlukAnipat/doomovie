@@ -17,7 +17,8 @@ import {
   screenStatusSchema,
   screenDescriptionSchema,
   screenIceSchema,
-  screenQualities,
+  screenCaptureQuality,
+  screenCaptureOptions,
 } from "@/lib/screen/contracts";
 import styles from "./screen-share.module.css";
 
@@ -53,8 +54,6 @@ export function ScreenShare({
   const [viewing, setViewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [quality, setQuality] =
-    useState<keyof typeof screenQualities>("balanced");
   const [muted, setMuted] = useState(false);
   const [status, setStatus] = useState("");
   const client = useRef(getBrowserClient() as unknown as SupabaseClient);
@@ -230,8 +229,9 @@ export function ScreenShare({
                 if (params.encodings?.length) {
                   params.encodings = params.encodings.map((encoding) => ({
                     ...encoding,
-                    maxBitrate: screenQualities[quality].bitrate,
-                    maxFramerate: screenQualities[quality].frameRate,
+                    maxBitrate: screenCaptureQuality.bitrate,
+                    maxFramerate: screenCaptureQuality.frameRate,
+                    scaleResolutionDownBy: 1,
                   }));
                   await sender.setParameters(params).catch(() => {});
                 }
@@ -340,7 +340,6 @@ export function ScreenShare({
     clear,
     connected,
     createPeer,
-    quality,
     roomId,
     self,
     signal,
@@ -359,15 +358,8 @@ export function ScreenShare({
     let capture: MediaStream | null = null;
     let started: string | null = null;
     try {
-      const settings = screenQualities[quality];
-      capture = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          width: { ideal: settings.width },
-          height: { ideal: settings.height },
-          frameRate: { ideal: settings.frameRate, max: settings.frameRate },
-        },
-        audio: true,
-      });
+      capture =
+        await navigator.mediaDevices.getDisplayMedia(screenCaptureOptions);
       if (!mounted.current || generation.current !== own) {
         capture.getTracks().forEach((t) => t.stop());
         return;
@@ -381,7 +373,7 @@ export function ScreenShare({
       session.current = { id: result, owner: self };
       stream.current = capture;
       capture.getVideoTracks().forEach((track) => {
-        track.contentHint = "motion";
+        track.contentHint = "detail";
         track.onended = () => void stop();
       });
       if (video.current) {
@@ -540,7 +532,7 @@ export function ScreenShare({
             <MonitorUp size={21} aria-hidden="true" />
           </span>
           <div>
-            <h2>แชร์แท็บ / หน้าจอ</h2>
+            <h2>แชร์จอ</h2>
             <span>ภาพและเสียง ส่งตรงให้คนในห้อง</span>
           </div>
           {available && (
@@ -551,37 +543,15 @@ export function ScreenShare({
           )}
         </div>
         <p className={styles.intro}>
-          เลือกแท็บ Chrome แล้วเปิด “แชร์เสียงแท็บ” ทุกคนในห้องจึงได้ยินเสียงด้วย ·
-          แชร์เฉพาะเนื้อหาที่คุณมีสิทธิ์
+          เลือกจอที่ต้องการแชร์ · หากต้องการเสียง ให้เลือกแท็บและเปิดแชร์เสียง
         </p>
         {self === host && (
           <div className={styles.controls}>
-            <label>
-              คุณภาพ
-              <select
-                aria-label="คุณภาพการแชร์"
-                value={quality}
-                disabled={sharing || busy}
-                onChange={(event) =>
-                  setQuality(event.target.value as keyof typeof screenQualities)
-                }
-              >
-                {Object.entries(screenQualities).map(([key, value]) => (
-                  <option key={key} value={key}>
-                    {value.label}
-                  </option>
-                ))}
-              </select>
-            </label>
             <Button
               disabled={!connected || busy || !allowed}
               onClick={() => void (sharing ? stop() : start())}
             >
-              {sharing
-                ? "หยุดแชร์หน้าจอ"
-                : busy
-                  ? "กำลังเปิดการแชร์…"
-                  : "เลือกแท็บเพื่อแชร์"}
+              {sharing ? "หยุดแชร์หน้าจอ" : busy ? "กำลังเปิดการแชร์…" : "เริ่มแชร์จอ"}
             </Button>
           </div>
         )}
@@ -635,9 +605,8 @@ export function ScreenShare({
         <div className={styles.guidance}>
           <ShieldCheck size={15} aria-hidden="true" />
           <small>
-            1080p ส่งให้ 4 คนอาจใช้อัปโหลดราว 20–32 Mbps · ถ้ากระตุกเลือก 720p ·
-            บางเครือข่ายยังเชื่อมต่อไม่ได้เมื่อไม่มีเซิร์ฟเวอร์ถ่ายทอด ·
-            เนื้อหาป้องกันการจับภาพอาจเป็นจอดำและไม่สามารถข้ามได้ · ไม่มีการบันทึกวิดีโอ
+            คุณภาพสูงสุดอัตโนมัติตามจอต้นทางและเครือข่าย · ไม่มีการบันทึกวิดีโอ ·
+            เนื้อหาป้องกันการจับภาพอาจเป็นจอดำ
           </small>
         </div>
       </div>

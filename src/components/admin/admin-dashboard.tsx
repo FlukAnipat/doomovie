@@ -62,7 +62,7 @@ const navigation = [
   ["links", "URL / ลิงก์วิดีโอ", Link2],
   ["uploads", "อัปโหลดวิดีโอ", Upload],
   ["movies", "ข้อมูลภาพยนตร์", Film],
-  ["screen", "แชร์หน้าจอ", MonitorUp],
+  ["screen", "แชร์จอ", MonitorUp],
 ] as const;
 const metrics = [
   { key: "accounts", label: "สมาชิกทั้งหมด", Icon: Users },

@@ -268,6 +268,38 @@
   border-radius: 8px;
   border-bottom: 1px solid rgb(166 180 203 / 8%);
 }
+.resultActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.resultActions .favoriteHeart {
+  width: 40px;
+  min-height: 40px;
+  height: 40px;
+  border-radius: 999px;
+  color: #9caec5;
+}
+.resultActions .favoriteHeart[aria-pressed="true"] {
+  color: #fa93ad;
+  background: #65304430;
+}
+.resultActions .favoriteHeart:hover {
+  color: #ffc0d0;
+  background: #65304440;
+}
+.resultActions .favoriteHeart:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 1199px) and (min-width: 1024px) {
+  .resultActions {
+    grid-column: 2;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
 .result:hover,
 .result:focus-within {
   background: var(--secondary);

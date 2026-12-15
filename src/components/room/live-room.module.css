@@ -115,6 +115,21 @@
   padding: 14px;
   align-items: start;
 }
+.compactPlayer.cinema {
+  grid-template-columns: minmax(0, 1fr);
+}
+.page:has(.transportDock) .compactPlayer.cinema .stage {
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  height: auto;
+}
+.page:has(.transportDock) .compactPlayer.cinema .youtubeFrame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
 .compactPlayer .stage {
   min-height: 200px;
   aspect-ratio: auto;

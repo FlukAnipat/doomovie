@@ -24,7 +24,12 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
       };
       Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
         configurable: true,
-        value: async () => {
+        value: async (options: DisplayMediaStreamOptions) => {
+          (
+            window as unknown as {
+              testCaptureOptions: DisplayMediaStreamOptions;
+            }
+          ).testCaptureOptions = options;
           const canvas = document.createElement("canvas");
           canvas.width = 640;
           canvas.height = 360;
@@ -99,12 +104,28 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
     if (target === page)
       await target
         .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
-        .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+        .getByRole("link", { name: "แชร์จอ", exact: true })
         .click();
   }
-  const start = page.getByRole("button", { name: "เลือกแท็บเพื่อแชร์" });
+  const start = page.getByRole("button", { name: "เริ่มแชร์จอ" });
+  await expect(page.getByRole("combobox", { name: "คุณภาพการแชร์" })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByRole("heading", { name: "แชร์จอ", exact: true }),
+  ).toBeVisible();
   await expect(start).toBeEnabled();
   await start.click();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { testCaptureOptions: DisplayMediaStreamOptions })
+          .testCaptureOptions,
+    ),
+  ).toEqual({
+    video: { frameRate: { ideal: 60, max: 60 } },
+    audio: true,
+  });
   await expect(page.getByRole("button", { name: "หยุดแชร์หน้าจอ" })).toBeVisible();
   await expect(
     guest
@@ -149,7 +170,7 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
   ).toBe("live");
   await page
     .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
-    .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+    .getByRole("link", { name: "แชร์จอ", exact: true })
     .click();
   await expect(page.getByRole("button", { name: "หยุดแชร์หน้าจอ" })).toBeVisible();
   await page.screenshot({
@@ -205,9 +226,9 @@ test("denied Chrome capture permission never publishes a room screen session", a
   });
   await page
     .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
-    .getByRole("link", { name: "แชร์หน้าจอ", exact: true })
+    .getByRole("link", { name: "แชร์จอ", exact: true })
     .click();
-  const button = page.getByRole("button", { name: "เลือกแท็บเพื่อแชร์" });
+  const button = page.getByRole("button", { name: "เริ่มแชร์จอ" });
   await expect(button).toBeEnabled();
   await button.click();
   await expect(
@@ -222,18 +243,19 @@ test("denied Chrome capture permission never publishes a room screen session", a
 test("locked source menus are dimmed disabled buttons, not navigable links", async ({
   page,
 }) => {
-  await fixture(page, false, true, {
+  const access = {
     youtube: true,
     movies: true,
     netflix: false,
     links: false,
     uploads: false,
     screen: true,
-  });
+  };
+  await fixture(page, false, true, access);
   const nav = page.getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" });
   for (const name of ["Netflix", "ลิงก์อื่น ๆ", "อัปโหลดไฟล์"]) {
     const button = nav.getByRole("button", {
-      name: `${name} · ล็อก`,
+      name,
       exact: true,
     });
     await expect(button).toBeDisabled();
@@ -242,8 +264,169 @@ test("locked source menus are dimmed disabled buttons, not navigable links", asy
     ).toBeLessThan(0.6);
   }
   await expect(
-    nav.getByRole("link", { name: "แชร์หน้าจอ", exact: true }),
+    nav.getByRole("link", { name: "แชร์จอ", exact: true }),
   ).toBeVisible();
+  await expect(nav).not.toContainText(/ล็อก|ล็อค|เร็ว|ยังไม่เปิด/);
+  access.links = true;
+  await expect(
+    nav.getByRole("link", { name: "ลิงก์อื่น ๆ", exact: true }),
+  ).toBeVisible({ timeout: 12000 });
+  access.links = false;
+  await expect(
+    nav.getByRole("button", { name: "ลิงก์อื่น ๆ", exact: true }),
+  ).toBeDisabled({ timeout: 12000 });
+});
+
+test("real-room entry ignores another account's cached nickname and uses the current profile identity", async ({
+  page,
+}) => {
+  const { room } = await fixture(page);
+  await page.route("**/rest/v1/rpc/my_profile", (route) =>
+    route.fulfill({
+      json: {
+        username: "source_host",
+        displayName: "Fluk",
+        role: "user",
+        avatarPath: null,
+        avatarUpload: true,
+        announcement: "",
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/join_room", (route) => {
+    expect(route.request().postDataJSON().p_nickname).toBe("Fluk");
+    return route.fulfill({ json: room });
+  });
+  await page.route("**/rest/v1/room_members?**", (route) =>
+    route.fulfill({
+      json: [
+        {
+          room_id: room.id,
+          user_id: room.host_id,
+          nickname: "Fluk",
+          can_play: true,
+          joined_at: new Date().toISOString(),
+          last_seen_at: new Date().toISOString(),
+          left_at: null,
+        },
+      ],
+    }),
+  );
+  await page.evaluate(() => localStorage.setItem("doomovie.nickname", "test"));
+  await page.reload();
+  await expect(page.getByText("คุณคือ Fluk", { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "คนในห้อง" }),
+  ).toContainText("Fluk");
+  await expect(
+    page.getByRole("complementary", { name: "คนในห้อง" }),
+  ).not.toContainText("test");
+  await page.getByLabel("ข้อความแชท", { exact: true }).fill("ทดสอบชื่อบัญชี");
+  await page.getByRole("button", { name: "ส่งข้อความ", exact: true }).click();
+  await expect(page.getByRole("log", { name: "ข้อความในห้อง" })).toContainText(
+    "Fluk",
+  );
+});
+
+test("heart bookmarks persist per account without queuing and favorites can later be enqueued or removed", async ({
+  page,
+}) => {
+  let favorites: { videoId: string; title: string; channel: string }[] = [];
+  const { counts } = await fixture(page);
+  await page.route("**/rest/v1/rpc/my_video_favorites", (route) =>
+    route.fulfill({ json: { items: favorites } }),
+  );
+  await page.route("**/rest/v1/rpc/set_video_favorite", (route) => {
+    const input = route.request().postDataJSON();
+    expect(input).not.toHaveProperty("user_id");
+    favorites = input.p_favorite
+      ? [
+          {
+            videoId: input.p_video_id,
+            title: input.p_title,
+            channel: input.p_channel,
+          },
+        ]
+      : [];
+    return route.fulfill({ json: { items: favorites } });
+  });
+  await page.reload();
+  const results = page.getByRole("list", { name: "ผลค้นหา YouTube" });
+  const heart = results
+    .getByRole("button", { name: /^บันทึกรายการโปรด:/ })
+    .first();
+  await expect(heart).toBeEnabled();
+  const before = counts.writes;
+  await heart.click();
+  await expect(
+    results.getByRole("button", { name: /^นำออกจากรายการโปรด:/ }),
+  ).toHaveCount(1);
+  expect(counts.writes).toBe(before);
+  await page
+    .getByRole("button", { name: "รายการโปรดของฉัน", exact: true })
+    .click();
+  const saved = page.getByRole("list", {
+    name: "รายการโปรดของฉัน",
+    exact: true,
+  });
+  await expect(saved.getByRole("listitem")).toHaveCount(1);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "รายการโปรดของฉัน", exact: true })
+    .click();
+  await expect(saved.getByRole("listitem")).toHaveCount(1);
+  await saved.getByRole("button", { name: "+ เข้าคิว", exact: true }).click();
+  await expect.poll(() => counts.writes).toBeGreaterThan(before);
+  await saved.getByRole("button", { name: /^นำออกจากรายการโปรด:/ }).click();
+  await expect(saved.getByRole("listitem")).toHaveCount(0);
+});
+
+test("queued song requesters use shared display name, avatar and equipped effects", async ({
+  page,
+}) => {
+  const { room } = await fixture(page);
+  await page.route("**/rest/v1/rpc/room_account_profiles", (route) =>
+    route.fulfill({
+      json: [
+        {
+          userId: room.host_id,
+          displayName: "Fluk",
+          avatarPath: `${room.host_id}/avatar.webp`,
+          color: "mint",
+          frame: "gold",
+          effect: "glow",
+        },
+      ],
+    }),
+  );
+  await page.route("**/storage/v1/object/sign/avatars/**", (route) =>
+    route.fulfill({
+      json: { signedURL: "/object/sign/avatars/avatar.webp?token=local" },
+    }),
+  );
+  await page.route(
+    "**/storage/v1/object/sign/avatars/avatar.webp?**",
+    (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#326747"/></svg>',
+      }),
+  );
+  await page.reload();
+  await page
+    .getByRole("list", { name: "ผลค้นหา YouTube" })
+    .getByRole("button", { name: "+ เข้าคิว", exact: true })
+    .first()
+    .click();
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง" });
+  await expect(queue).toContainText("Fluk");
+  const person = queue.getByText("Fluk", { exact: true });
+  expect(
+    await person.evaluate((el) => getComputedStyle(el).textShadow),
+  ).not.toBe("none");
+  expect(await person.evaluate((el) => getComputedStyle(el).color)).toBe(
+    "rgb(112, 237, 199)",
+  );
 });
 
 async function fixture(

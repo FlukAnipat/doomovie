@@ -16,7 +16,7 @@ export function RoomEntry({
     <AccountGate next={accountNext(pathname)}>
       {(user) => (
         <LiveRoom
-          key={code}
+          key={`${code}:${user.id}`}
           code={code}
           initialNickname={
             typeof user.user_metadata.username === "string"

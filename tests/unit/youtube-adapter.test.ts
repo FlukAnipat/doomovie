@@ -235,7 +235,7 @@ describe("YouTube official API adapter", () => {
     await h.ready();
     await load;
     expect(h.options().playerVars).toEqual({
-      controls: 0,
+      controls: 1,
       disablekb: 1,
       autoplay: 0,
       playsinline: 1,

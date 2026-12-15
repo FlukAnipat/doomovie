@@ -1,0 +1,62 @@
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #748397;
+  border-radius: 50%;
+  background: #27364a;
+  color: #c1d0dc;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.name {
+  color: #fff;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.name.mint {
+  color: #70edc7;
+}
+.avatar.mint {
+  border-color: #56c4a0;
+}
+.name.sky {
+  color: #91d4ff;
+}
+.avatar.sky {
+  border-color: #6bbce9;
+}
+.name.gold {
+  color: #ffe39a;
+}
+.avatar.gold {
+  border-color: #ceae60;
+}
+.name.violet {
+  color: #dbb6ff;
+}
+.avatar.violet {
+  border-color: #aa80d8;
+}
+.name.glow {
+  text-shadow: 0 0 10px #7be8cc99;
+}
+.name.shine {
+  text-decoration: underline;
+  text-decoration-color: #7be8cc;
+  text-underline-offset: 4px;
+}

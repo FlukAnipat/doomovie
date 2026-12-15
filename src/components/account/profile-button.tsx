@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   ChevronDown,
   Coins,
@@ -73,14 +73,31 @@ export function ProfileButton() {
     )?.style;
     return style ? rewardStyles[style] : "";
   }
-  async function loadRewards() {
+  const rewardLoading = useRef(false);
+  const loadRewards = useCallback(async () => {
+    if (rewardLoading.current) return;
+    rewardLoading.current = true;
     try {
       const result = rewardsSchema.safeParse(await rewardRpc("my_rewards"));
       setRewards(result.success ? result.data : null);
     } catch {
       setRewards(null);
+    } finally {
+      rewardLoading.current = false;
     }
-  }
+  }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const refresh = () => {
+      if (!document.hidden) void loadRewards();
+    };
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [menuOpen, loadRewards]);
   const request = useRef(0);
   useEffect(() => {
     let active = true;
@@ -102,7 +119,7 @@ export function ProfileButton() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadRewards]);
   async function load() {
     void loadRewards();
     const own = ++request.current;
@@ -154,6 +171,7 @@ export function ProfileButton() {
       );
       if (!saved.success) throw new Error("บันทึกโปรไฟล์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
       setProfile(saved.data);
+      window.dispatchEvent(new Event("doomovie:profile-updated"));
       await load();
       setMessage("บันทึกโปรไฟล์แล้ว");
     } catch (error) {
@@ -265,7 +283,6 @@ export function ProfileButton() {
               >
                 <ListChecks aria-hidden="true" />
                 <span>ภารกิจประจำวัน</span>
-                {!rewards?.access.daily && <small>ล็อก</small>}
               </Menu.Item>
               <Menu.Item
                 disabled={!rewards?.access.achievements}
@@ -274,7 +291,6 @@ export function ProfileButton() {
               >
                 <Trophy aria-hidden="true" />
                 <span>ความสำเร็จและรางวัล</span>
-                {!rewards?.access.achievements && <small>ล็อก</small>}
               </Menu.Item>
               <Menu.Item
                 disabled={!rewards?.access.shop}
@@ -283,7 +299,6 @@ export function ProfileButton() {
               >
                 <Sparkles aria-hidden="true" />
                 <span>ร้านค้าของตกแต่ง</span>
-                {!rewards?.access.shop && <small>ล็อก</small>}
               </Menu.Item>
               <Menu.Item
                 disabled={!rewards?.access.wallet}
@@ -292,7 +307,6 @@ export function ProfileButton() {
               >
                 <Coins aria-hidden="true" />
                 <span>เหรียญและสถิติ</span>
-                {!rewards?.access.wallet && <small>ล็อก</small>}
               </Menu.Item>
               {profile?.role === "admin" && (
                 <>

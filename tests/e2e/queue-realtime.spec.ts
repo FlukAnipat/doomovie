@@ -179,7 +179,7 @@ test("member attribution, private realtime updates, owner cross removal and auto
       await expect(page.locator("iframe")).toHaveCount(1);
       await expect(panel(page).locator("time")).toHaveText("2:00");
       await expect(
-        page.getByRole("button", { name: "แตะเพื่อหยุด", exact: true }),
+        page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }),
       ).toBeDisabled();
       await expect(
         page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
