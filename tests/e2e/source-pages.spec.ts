@@ -556,6 +556,51 @@ test("queued song requesters use shared display name, avatar and equipped effect
   ).toBe(true);
 });
 
+test("long song details fit without an inner scrollbar and borrow height from the queue", async ({
+  page,
+}) => {
+  const { room } = await fixture(page);
+  const title =
+    "Medley รวมมิตรเพลงช้า PALMY - ศิลปิน โจอี้ ภูวศิษฐ์, Instinct, เล็ก พงษธร, Uefa Hari [#genieSeason]";
+  room.state = {
+    ...room.state,
+    source: { provider: "youtube", ref: "abcdefghijk", title },
+  };
+  await page.reload();
+  const heading = page.getByRole("heading", { name: title, exact: true });
+  const details = heading.locator("..");
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  for (const width of [1920, 1440, 1366, 1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(heading).toBeVisible();
+    const geometry = await details.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return {
+        overflow: getComputedStyle(element).overflowY,
+        fits: element.scrollHeight <= element.clientHeight + 1,
+        actionsFit: [...element.querySelectorAll("button")].every((button) => {
+          const rect = button.getBoundingClientRect();
+          return rect.top >= bounds.top && rect.bottom <= bounds.bottom + 1;
+        }),
+        bottom: bounds.bottom,
+      };
+    });
+    expect(geometry.overflow, `details at ${width}px`).toBe("visible");
+    expect(geometry.fits).toBe(true);
+    expect(geometry.actionsFit).toBe(true);
+    const queued = await queue.boundingBox();
+    expect(queued!.y).toBeGreaterThanOrEqual(geometry.bottom);
+    await expect(
+      details.getByRole("button", { name: "ดูเต็มจอ", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
 async function fixture(
   page: Page,
   guest = false,

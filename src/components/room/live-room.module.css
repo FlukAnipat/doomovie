@@ -1595,8 +1595,10 @@
   }
   .page:has(.transportDock) .trackOverview {
     gap: 6px;
-    max-height: 200px;
-    overflow-y: auto;
+    /* Let the auto-sized player row borrow space from the queue below.
+       Song details and actions should never have their own scroll area. */
+    max-height: none;
+    overflow: visible;
   }
   .page:has(.transportDock) .trackOverview h2 {
     font-size: 16px;
@@ -1755,8 +1757,5 @@
 @media (min-width: 1200px) and (max-width: 1399px) and (min-height: 900px) {
   .page:has(.transportDock) .compactPlayer {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .page:has(.transportDock) .trackOverview {
-    max-height: 140px;
   }
 }
