@@ -1042,6 +1042,153 @@ test("the room has no PiP help or floating player controls and retains its main 
   expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
 });
 
+// Headless browsers vary in native PiP support. Use a real second document
+// for layout, events and teardown, and keep both provider scripts local.
+async function playerWindowFixture(page: Page, guest = false) {
+  await page.context().route("https://www.youtube.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `window.__blockAutoplayOnce = true;\n${apiDouble}`,
+    }),
+  );
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "documentPictureInPicture", {
+      configurable: true,
+      value: {
+        requestWindow: async () =>
+          window.open("about:blank", "_blank", "popup,width=512,height=332"),
+      },
+    });
+  });
+  const result = await fixture(page, guest, false);
+  await page.getByText("ข้อมูลและการใช้งาน", { exact: true }).click();
+  return {
+    ...result,
+    open: async () => {
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("button", { name: "เล่นในหน้าต่างแยก" }).click();
+      const view = await popup;
+      const shell = view.frameLocator('iframe[title="ตัวเล่น doomovie"]');
+      const player = shell.locator("main iframe");
+      await expect(player).toHaveCount(1);
+      await expect(page.locator("iframe")).toHaveCount(0);
+      return { view, shell, player };
+    },
+  };
+}
+
+test("a visible player window advances with sound after one click while the room tab is hidden, then clears the queue", async ({
+  page,
+}) => {
+  const { open, room, counts } = await playerWindowFixture(page);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  for (const [index, id] of ["lmnopqrstuv", "123456789ab"].entries()) {
+    await panel
+      .getByLabel("วางลิงก์ YouTube", { exact: true })
+      .fill(`https://youtu.be/${id}`);
+    await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+    await expect(queue.locator("li")).toHaveCount(index + 1);
+  }
+  await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const { view, shell, player } = await open();
+  await expect(shell.getByRole("status")).toContainText("แตะเพื่ออนุญาต");
+  await shell.getByRole("button", { name: "เล่นพร้อมเสียง" }).click();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  await expect(player).toHaveAttribute("data-muted", "false");
+  const first = await player.elementHandle();
+  // A document too small to show the official player must pause locally,
+  // and expanding it should restore playback without a shared pause.
+  const surface = view.locator('iframe[title="ตัวเล่น doomovie"]');
+  await surface.evaluate((el) => (el.style.height = "205px"));
+  await expect(shell.getByText("ขยายหน้าต่างเพื่อดูต่อ")).toBeVisible();
+  await expect(player).toHaveAttribute("data-state", "paused");
+  expect(room.state.status).toBe("playing");
+  await surface.evaluate((el) => (el.style.height = "100vh"));
+  await expect(player).toHaveAttribute("data-state", "playing");
+  const finish = () =>
+    player.evaluate((el) => {
+      const win = el.ownerDocument.defaultView as unknown as {
+        __youtubePlayers: { finish(): void }[];
+      };
+      win.__youtubePlayers[0]!.finish();
+    });
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await finish();
+  await expect(player).toHaveAttribute("data-video-id", "123456789ab");
+  await expect(player).toHaveAttribute("data-state", "playing");
+  await expect(player).toHaveAttribute("data-muted", "false");
+  expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(room.state.rev).toBe(2);
+  expect(counts.joins).toBe(1);
+  await finish();
+  await expect.poll(() => room.state.source).toBeNull();
+  await expect.poll(() => view.isClosed()).toBe(true);
+  expect(counts.writes).toBe(3);
+});
+
+test("refusing the player window or losing its API keeps the playing room intact", async ({
+  page,
+}) => {
+  const { room, counts } = await playerWindowFixture(page);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  const original = await frame.elementHandle();
+  const button = page.getByRole("button", { name: "เล่นในหน้าต่างแยก" });
+  await page.evaluate(() => {
+    const api = (
+      window as unknown as {
+        documentPictureInPicture: { requestWindow: () => Promise<Window> };
+      }
+    ).documentPictureInPicture;
+    const open = api.requestWindow;
+    api.requestWindow = async () => {
+      api.requestWindow = open;
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+  });
+  await button.click();
+  await expect(page.getByText(/เปิดหน้าต่างแยกไม่ได้/)).toBeVisible();
+  await page
+    .context()
+    .route("https://www.youtube.com/iframe_api", (route) => route.abort());
+  const popup = page.waitForEvent("popup");
+  await button.click();
+  const failed = await popup;
+  await expect.poll(() => failed.isClosed()).toBe(true);
+  await expect(button).toBeEnabled();
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(room.state.status).toBe("playing");
+  expect(counts.writes).toBe(1);
+});
+
+test("closing a guest's player window restores the main player and consent withdrawal closes both without room commands", async ({
+  page,
+}) => {
+  const { open, counts } = await playerWindowFixture(page, true);
+  const first = await open();
+  await expect(first.player).toHaveAttribute("data-state", "cued");
+  await first.view.close({ runBeforeUnload: true });
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "cued");
+  const second = await open();
+  await page
+    .getByRole("button", { name: "หยุดเชื่อมต่อ YouTube", exact: true })
+    .click();
+  await expect.poll(() => second.view.isClosed()).toBe(true);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  expect(counts.writes).toBe(0);
+  expect(counts.joins).toBe(1);
+});
+
 test("a hidden next-song cue shows local waiting without claiming playback or resetting the shared room", async ({
   page,
 }) => {

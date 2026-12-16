@@ -43,15 +43,18 @@ declare global {
     onYouTubeIframeAPIReady?: () => void;
   }
 }
-let pending: Promise<YouTubeApi> | null = null;
+// Each embed must receive the provider's messages in its own window.
+const pending = new WeakMap<Document, Promise<YouTubeApi>>();
 
 /** Shared lazy script; caller cancellation must not abort other players' loader. */
-export function loadYouTubeApi(): Promise<YouTubeApi> {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (pending) return pending;
-  pending = new Promise<YouTubeApi>((resolve, reject) => {
-    const previous = window.onYouTubeIframeAPIReady;
-    const script = document.createElement("script");
+export function loadYouTubeApi(doc: Document = document): Promise<YouTubeApi> {
+  const view = doc.defaultView ?? window;
+  if (view.YT?.Player) return Promise.resolve(view.YT);
+  const existing = pending.get(doc);
+  if (existing) return existing;
+  const loading = new Promise<YouTubeApi>((resolve, reject) => {
+    const previous = view.onYouTubeIframeAPIReady;
+    const script = doc.createElement("script");
     script.src = "https://www.youtube.com/iframe_api";
     script.async = true;
     script.referrerPolicy = "strict-origin-when-cross-origin";
@@ -59,9 +62,10 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
     const cleanup = () => {
       clearTimeout(timer);
       script.removeEventListener("error", failed);
-      if (window.onYouTubeIframeAPIReady === ready) {
-        if (previous) window.onYouTubeIframeAPIReady = previous;
-        else delete window.onYouTubeIframeAPIReady;
+      view.removeEventListener?.("pagehide", failed);
+      if (view.onYouTubeIframeAPIReady === ready) {
+        if (previous) view.onYouTubeIframeAPIReady = previous;
+        else delete view.onYouTubeIframeAPIReady;
       }
     };
     const failed = () => {
@@ -78,18 +82,20 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
       } catch {
         /* An unrelated callback must not break this loader. */
       }
-      if (window.YT?.Player) resolve(window.YT);
+      if (view.YT?.Player) resolve(view.YT);
       else failed();
     };
     const timer = setTimeout(failed, 15_000);
-    window.onYouTubeIframeAPIReady = ready;
+    view.onYouTubeIframeAPIReady = ready;
+    view.addEventListener?.("pagehide", failed, { once: true });
     script.addEventListener("error", failed, { once: true });
-    document.head.appendChild(script);
+    doc.head.appendChild(script);
   }).catch((error: unknown) => {
-    pending = null;
+    pending.delete(doc);
     throw error;
   });
-  return pending;
+  pending.set(doc, loading);
+  return loading;
 }
 export function youtubeError(code: number): string {
   switch (code) {

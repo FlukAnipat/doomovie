@@ -97,8 +97,9 @@ export class SyncEngine {
     this.gestureBlocked = false;
     this.tick();
   }
-  reload() {
+  reload({ newPlayer = false } = {}) {
     if (this.stopped) return;
+    if (newPlayer) this.gestureBlocked = false;
     this.loaded = null;
     this.sourceLoad?.abort.abort();
     this.invalidate();

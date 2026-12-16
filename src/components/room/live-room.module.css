@@ -150,6 +150,30 @@
 .compactPlayer .stageContent h2 {
   font-size: 20px;
 }
+.compactPlayer .stageContent button {
+  margin-top: 12px;
+}
+.windowOption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  margin-block: 6px 12px;
+  border: 1px solid #35685c;
+  border-radius: 10px;
+  background: #102f2c;
+  color: #d9f5ec;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.windowOption p {
+  flex: 1 1 200px;
+}
+.windowOption [role="status"] {
+  flex-basis: 100%;
+  color: #ffe1a6;
+}
 .compactPlayer .stageIcon {
   width: 46px;
   height: 46px;

@@ -1,5 +1,40 @@
 # Official player continuity
 
+## Separate video window on desktop
+
+With YouTube active, open **ข้อมูลและการใช้งาน → เล่นในหน้าต่างแยก** on
+a browser offering [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture).
+Leave the small video window visible when changing tabs or minimizing the
+main window. If prompted, click **เล่นพร้อมเสียง** inside the new window.
+Closing it returns playback to the room. The choice is local to this visit.
+No SQL or browser setting changes are needed.
+
+The separate window contains a same-origin `/player-window.html` shell, so
+the official IFrame API has a real site origin and normal referrer. Opening
+that static file directly has no room, script or playback. The room loads the
+API in the target document before switching the single adapter to it. A
+handoff creates a fresh iframe and may briefly buffer; subsequent queue items
+reuse it. Only the original room owns membership, transport, the server clock
+and the host's revision-checked ENDED transaction.
+
+Visibility and clipping are checked in the document displaying the video.
+Below the 200×200 player minimum, expand the window to resume. The detached
+player waits for a local gesture on autoplay rejection instead of retrying
+muted. A closed or unavailable window, screen lock, ads or provider/network
+delays can interrupt playback. This is not audio-only or gapless playback.
+
+Manual check: start two embeddable videos in a local room, move the player
+mid-song, switch tabs and minimize the main window through the natural end.
+Verify a single queue advance and PLAYING with the previous volume/mute on
+the next video. Return to the room and close the small window; check that
+the room revision has not changed. This passed with the official YouTube
+player on desktop Edge and local Auth/room/queue doubles: the room document
+was hidden and the video document visible. The check observes player events,
+not speaker output. Headless Playwright uses a second document and provider
+doubles for failure, resize, guest, consent and queue cleanup checks.
+
+## In-room playback
+
 YouTube-to-YouTube transitions now cue the next video on the existing ready,
 healthy official iframe instead of destroying it. This preserves local volume,
 mute settings and iframe/fullscreen identity without fetching media or using

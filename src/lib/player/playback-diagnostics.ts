@@ -18,6 +18,8 @@ type Details = {
   muted?: boolean;
   reused?: boolean;
   applied?: boolean;
+  separateWindow?: boolean;
+  playerVisible?: boolean;
   reason?: "tab-hidden" | "offscreen" | "autoplay";
   status?: string;
 };
@@ -34,7 +36,13 @@ export function recordPlaybackDiagnostic(event: Event, details: Details = {}) {
     const value = details[key];
     if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
   }
-  for (const key of ["muted", "reused", "applied"] as const)
+  for (const key of [
+    "muted",
+    "reused",
+    "applied",
+    "separateWindow",
+    "playerVisible",
+  ] as const)
     if (typeof details[key] === "boolean") safe[key] = details[key];
   if (
     details.reason &&

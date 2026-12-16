@@ -19,6 +19,9 @@ callbacks; timestamps document observation times, not guaranteed server event ti
 
 Interpretation:
 
+- `visibility` is the room tab's state. On `provider-state`, `separateWindow`
+  identifies the optional video window and `playerVisible` reflects the
+  visibility and clipping of the actual player in its own document.
 - `app-play-blocked` with `reason: tab-hidden`: the app stopped the request before
   calling the provider. This is **not evidence of Chrome autoplay rejection**.
 - `provider-autoplay-blocked`: the official widget reported an autoplay block.
@@ -26,8 +29,7 @@ Interpretation:
   but local audio is muted/zero; this is not a failed cue.
 - `provider-error`: the provider returned an error code.
 
-This is needed because isolated automated Chromium sessions could not decode
-the live video, while an Edge session could play but did not expose native hidden
-visibility in this environment. Those sessions did not prove the user's real
-hidden-tab next-track behavior. Local doubles test the recorder and privacy
-boundary only; a real Chrome report is still required for this reproduction.
+Playwright normally emulates tab focus. For a real-device test, check the
+reported visibility values rather than assuming a minimized window means a
+hidden document. See [player continuity](player-continuity.md) for the
+separate-window test and its limits.

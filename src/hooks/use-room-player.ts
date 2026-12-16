@@ -46,6 +46,7 @@ export function useRoomPlayer(
 ) {
   const video = useRef<HTMLVideoElement>(null);
   const youtube = useRef<HTMLDivElement>(null);
+  const windowHost = useRef<HTMLElement | null>(null);
   const runtime = useRef<Runtime | null>(null);
   const context = useRef({ room, self, connected, recovering });
   const [sync, setSync] = useState(initial);
@@ -79,7 +80,7 @@ export function useRoomPlayer(
 
   useEffect(() => {
     const element = video.current;
-    const youtubeHost = youtube.current;
+    const youtubeHost = windowHost.current ?? youtube.current;
     if (!element || !youtubeHost) return;
     const client = getBrowserClient();
     const clock = new ServerClock();
@@ -247,6 +248,7 @@ export function useRoomPlayer(
       if (document.visibilityState === "visible") {
         const state = engine.canonical();
         if (
+          !windowHost.current &&
           state?.status === "playing" &&
           state.source?.provider === "youtube" &&
           context.current.connected &&
@@ -487,6 +489,14 @@ export function useRoomPlayer(
     const parsed = playbackStateSchema.safeParse(input);
     if (parsed.success) runtime.current?.engine.accept(parsed.data);
   }, []);
+  const setYouTubeHost = useCallback((target: HTMLElement | null) => {
+    windowHost.current = target;
+    const host = target ?? youtube.current;
+    const instance = runtime.current;
+    if (!instance || !host || !instance.adapter.youtube.setHost(host)) return;
+    if (instance.engine.canonical()?.source?.provider === "youtube")
+      instance.engine.reload({ newPlayer: true });
+  }, []);
   const setLocalAudio = useCallback((volume: number, muted: boolean) => {
     runtime.current?.adapter.youtube.setLocalAudio(volume, muted);
     if (
@@ -508,6 +518,7 @@ export function useRoomPlayer(
     endedRevision,
     video,
     youtube,
+    setYouTubeHost,
     sync,
     playback,
     chatOnly,

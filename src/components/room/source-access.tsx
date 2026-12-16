@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
+import { playerWindowVisible } from "@/hooks/use-player-window";
 import {
   readSourceAccess,
   type EffectiveSourceAccess,
@@ -71,7 +72,7 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
     }
     void refresh();
     const focus = () => {
-      if (!document.hidden) void refresh();
+      if (!document.hidden || playerWindowVisible()) void refresh();
     };
     const changed = () => {
       setValue({ allowed: denied, ready: false, failed: false });

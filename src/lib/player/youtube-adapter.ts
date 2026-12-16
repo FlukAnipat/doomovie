@@ -49,9 +49,25 @@ export class YouTubeAdapter implements PlayerAdapter {
       resync?: boolean,
       nativeStatus?: "playing" | "paused",
     ) => void = () => {},
-    private apiLoader: () => Promise<YouTubeApi> = loadYouTubeApi,
+    private apiLoader: (doc: Document) => Promise<YouTubeApi> = loadYouTubeApi,
   ) {}
 
+  /** Switching documents requires a new official iframe, never a second player. */
+  setHost(host: HTMLElement) {
+    if (this.disposed || host === this.host) return false;
+    this.clear();
+    this.host = host;
+    return true;
+  }
+  private get playerDocument() {
+    return this.host.ownerDocument ?? document;
+  }
+  private readonly handleVisibility = () => {
+    if (this.playerDocument.visibilityState === "visible") {
+      if (this.player?.getPlayerState() !== 3) this.playAttemptToken = null;
+      this.onChange(true);
+    }
+  };
   snapshot() {
     const player = this.apiReady ? this.player : null;
     const state = player?.getPlayerState() ?? -1;
@@ -82,19 +98,24 @@ export class YouTubeAdapter implements PlayerAdapter {
     return { volume: this.localVolume, muted: this.localMuted };
   }
   private isVisible() {
-    if (document.visibilityState !== "visible") return false;
+    const doc = this.playerDocument;
+    if (doc.visibilityState !== "visible") return false;
+    if (doc !== document && (!this.host.isConnected || !doc.defaultView))
+      return false;
+    const view = doc.defaultView ?? window;
+    if (view.closed) return false;
     // React can reveal/resize the host between observer delivery and play().
     // Recheck real clipping, not a stale offscreen entry; never spoof visibility.
     if (typeof this.host.getBoundingClientRect !== "function")
       return this.visible;
     const rect = this.host.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return false;
+    if (doc !== document && (rect.width < 200 || rect.height < 200))
+      return false;
     let left = Math.max(0, rect.left);
-    let right = Math.min(window.innerWidth, rect.right);
+    let right = Math.min(view.innerWidth, rect.right);
     let top = Math.max(0, rect.top);
-    let bottom = Math.min(window.innerHeight, rect.bottom);
-    // The in-page mini-player is fixed to the viewport, outside the original
-    // stage's scroll clipping. Use its real screen rectangle, not that slot.
+    let bottom = Math.min(view.innerHeight, rect.bottom);
     const viewportFixed = getComputedStyle(this.host).position === "fixed";
     for (
       let parent = viewportFixed ? null : this.host.parentElement;
@@ -184,10 +205,17 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.pendingCue = null;
     this.observer?.disconnect();
     this.observer = null;
+    if (this.playerDocument !== document)
+      this.playerDocument.removeEventListener(
+        "visibilitychange",
+        this.handleVisibility,
+      );
     const player = this.player;
     this.player = null;
     try {
       player?.destroy();
+    } catch {
+      // A user-closed document may already have discarded the provider.
     } finally {
       this.host.replaceChildren();
     }
@@ -274,7 +302,7 @@ export class YouTubeAdapter implements PlayerAdapter {
       const abort = () => reject(abortError());
       this.pendingCancel = abort;
       action.signal.addEventListener("abort", abort, { once: true });
-      this.apiLoader()
+      this.apiLoader(this.playerDocument)
         .then(resolve, reject)
         .finally(() => {
           action.signal.removeEventListener("abort", abort);
@@ -282,7 +310,8 @@ export class YouTubeAdapter implements PlayerAdapter {
         });
     });
     if (!current()) throw abortError();
-    const mount = document.createElement("div");
+    const doc = this.playerDocument;
+    const mount = doc.createElement("div");
     this.host.replaceChildren(mount);
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -339,8 +368,11 @@ export class YouTubeAdapter implements PlayerAdapter {
             onStateChange: (event) => {
               if (this.disposed || generation !== this.generation) return;
               const audio = this.audioSnapshot();
+              const visible = this.isVisible();
               recordPlaybackDiagnostic("provider-state", {
                 state: event.data,
+                separateWindow: doc !== document,
+                playerVisible: visible,
                 position: this.player?.getCurrentTime() ?? 0,
                 duration: this.player?.getDuration() ?? 0,
                 ...audio,
@@ -355,6 +387,16 @@ export class YouTubeAdapter implements PlayerAdapter {
               if (event.data === 1) {
                 this.gestureRecovered ||= this.autoplayBlocked;
                 this.autoplayBlocked = false;
+                // Resizing while buffering can finish after the intersection
+                // event. A too-small window must not become an audio-only player.
+                if (
+                  doc !== document &&
+                  doc.visibilityState === "visible" &&
+                  !visible
+                ) {
+                  this.requestTransport(2);
+                  return;
+                }
               }
               const appIssued =
                 this.transport !== null || this.recoveringLocally;
@@ -369,7 +411,7 @@ export class YouTubeAdapter implements PlayerAdapter {
                 !appIssued &&
                 performance.now() >= this.syncTransitionUntil &&
                 this.cued &&
-                this.isVisible() &&
+                visible &&
                 ((event.data === 2 && previousStable === 1) ||
                   (event.data === 1 &&
                     (previousStable === 2 || previousStable === 5)))
@@ -402,9 +444,10 @@ export class YouTubeAdapter implements PlayerAdapter {
               );
               this.autoplayBlocked = true;
               this.transport = null;
-              // Muted autoplay is browser-supported, not a permission bypass.
-              // Try once, only for a visible player; never silently unmute later.
+              // In a new player window, wait for its own click instead of
+              // silently advancing the queue with audio disabled.
               if (
+                doc === document &&
                 !this.mutedAutoplayAttempted &&
                 this.isVisible() &&
                 this.player?.mute &&
@@ -424,18 +467,20 @@ export class YouTubeAdapter implements PlayerAdapter {
           },
         });
         this.player = player;
-        this.observer = new IntersectionObserver(
+        if (doc !== document)
+          doc.addEventListener("visibilitychange", this.handleVisibility);
+        const Observer =
+          doc.defaultView?.IntersectionObserver ?? IntersectionObserver;
+        this.observer = new Observer(
           (entries) => {
             if (generation !== this.generation || this.disposed) return;
             // Tab occlusion can produce a zero-intersection notification.
             // Do not turn a browser visibility transition into an app pause.
             // New play/autoplay attempts remain subject to the visible-player gate.
-            if (document.visibilityState !== "visible") return;
+            if (doc.visibilityState !== "visible") return;
             const wasVisible = this.visible;
             this.visible = Boolean(
-              entries[0] &&
-              entries[0].intersectionRatio > 0.5 &&
-              document.visibilityState === "visible",
+              entries[0] && entries[0].intersectionRatio > 0.5,
             );
             if (typeof this.host.getBoundingClientRect === "function")
               this.visible = this.isVisible();
@@ -474,7 +519,7 @@ export class YouTubeAdapter implements PlayerAdapter {
       throw new DOMException("แตะเล่นที่ตัวเล่น YouTube", "NotAllowedError");
     }
     if (!this.apiReady) return;
-    if (document.visibilityState !== "visible") {
+    if (this.playerDocument.visibilityState !== "visible") {
       recordPlaybackDiagnostic("app-play-blocked", { reason: "tab-hidden" });
       const error = new Error("เครื่องนี้ยังไม่เริ่มเพลง: รอให้กลับมาหน้าตัวเล่น");
       error.name = "PlayerTabHiddenError";
