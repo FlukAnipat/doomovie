@@ -79,6 +79,11 @@
   color: #b9cbd5;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  flex: 0 0 28px;
+  min-width: 28px;
+  height: 28px;
+  margin-top: 12px;
+  font-size: 12px;
 }
 .podium {
   color: #8bf2ce;
@@ -96,9 +101,10 @@
   gap: 8px;
 }
 .profileVisual {
-  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
   flex: 0 0 56px;
-  padding-bottom: 12px;
 }
 .avatar {
   display: grid;
@@ -117,17 +123,34 @@
   height: 100%;
   object-fit: cover;
 }
-.profileVisual .rank {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 26px;
-  height: 24px;
-  padding-inline: 5px;
-  border: 2px solid #101f2e;
-  border-radius: 8px;
+.xpProgress {
+  margin-top: 10px;
+  max-width: 420px;
+}
+.xpLabels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
   font-size: 11px;
+  color: #b4cbd1;
+}
+.xpLabels > span:first-child {
+  color: #8eeaca;
+  font-variant-numeric: tabular-nums;
+}
+.xpTrack {
+  margin-top: 6px;
+  height: 6px;
+  background: #071b25;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.xpTrack > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #34b495, #8ae9c6);
+  border-radius: inherit;
 }
 .member[data-rank="1"] {
   background: linear-gradient(115deg, #302d20, #142832 65%);

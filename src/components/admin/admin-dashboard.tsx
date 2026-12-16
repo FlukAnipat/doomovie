@@ -1,4 +1,5 @@
 "use client";
+import { MemberEditor } from "./member-editor";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -489,6 +490,9 @@ function AdminDirectory({
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [accounts, setAccounts] = useState<AccountList | null>(null);
+  const [editingMember, setEditingMember] = useState<
+    AccountList["items"][number] | null
+  >(null);
   const [rooms, setRooms] = useState<RoomList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -652,6 +656,14 @@ function AdminDirectory({
               >
                 เปลี่ยนสิทธิ์
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading}
+                onClick={() => setEditingMember(account)}
+              >
+                แก้ไขผู้เล่น
+              </Button>
             </li>
           ))}
         </ul>
@@ -700,6 +712,13 @@ function AdminDirectory({
             ถัดไป
           </Button>
         </div>
+      )}
+      {editingMember && (
+        <MemberEditor
+          id={editingMember.id}
+          username={editingMember.username}
+          onClose={() => setEditingMember(null)}
+        />
       )}
       <Modal
         open={selected !== null}

@@ -62,3 +62,14 @@ grant fake decorations. Legacy responses without presentation still work.
 Rank 1–3 badges are visual rank indicators, not purchased cosmetic frames.
 Name effects use the same subtle glow/underline appearance as account cosmetics,
 without flashing or mandatory animation. Default names remain white.
+
+## Level progress (036)
+
+Apply `20261216003600_statistics_level_progress.sql` after 035. Rank is now
+before the photo, level below it. Progress uses real reward-wallet XP and the
+administrator's existing base/step settings; it does not grant XP or change levels.
+With defaults, Lv.1→2 requires 100 XP, Lv.2→3 another 150, then 200, 250, etc.
+The bar shows XP within this level, not lifetime XP against a per-level target.
+Level 100 is the existing cap. Older payloads show no fabricated progress.
+The directory now intentionally includes public cumulative XP/level thresholds;
+coins, ledger and private authorization data remain unexposed.

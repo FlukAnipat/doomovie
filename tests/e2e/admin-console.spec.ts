@@ -346,6 +346,86 @@ test("dedicated console has real overview, no personal-name editor, responsive s
   });
 });
 
+test("admin edits player coins and level through XP with confirmation and stale-write protection", async ({
+  page,
+}) => {
+  let values = {
+    displayName: "สมาชิก",
+    coins: 50,
+    xp: 20,
+    checkins: 1,
+    genre: "",
+    artist: "",
+  };
+  let writes = 0;
+  let stale = true;
+  await page.route("**/rest/v1/rpc/admin_accounts", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: target,
+            username: "member_one",
+            role: "user",
+            createdAt: new Date().toISOString(),
+            rooms: 0,
+          },
+        ],
+        total: 1,
+        page: 1,
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_member_details", (route) =>
+    route.fulfill({
+      json: {
+        values,
+        level: 1,
+        levelBase: 100,
+        levelStep: 50,
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_save_member_details", (route) => {
+    writes++;
+    const input = route.request().postDataJSON();
+    expect(input.p_user_id).toBe(target);
+    expect(input.p_expected).toEqual(values);
+    expect(input.p_values.coins).toBe(500);
+    expect(input.p_values.xp).toBe(250);
+    expect(input.p_reason).toBe("แก้ไขตามคำขอสมาชิก");
+    if (stale) return route.fulfill({ status: 409, json: { code: "40001" } });
+    values = input.p_values;
+    return route.fulfill({
+      json: { values, level: 3, levelBase: 100, levelStep: 50 },
+    });
+  });
+  await consoleFixture(page);
+  await page
+    .getByRole("navigation", { name: "เมนูจัดการเว็บ" })
+    .getByRole("button", { name: "สมาชิก", exact: true })
+    .click();
+  await page.getByRole("button", { name: "แก้ไขผู้เล่น", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "แก้ไขสมาชิก @member_one" });
+  await expect(dialog.getByLabel("เหรียญ", { exact: true })).toHaveValue("50");
+  await dialog.getByLabel("เหรียญ", { exact: true }).fill("500");
+  await dialog.getByLabel("Level", { exact: true }).fill("3");
+  await expect(dialog.getByLabel("XP สะสม", { exact: true })).toHaveValue(
+    "250",
+  );
+  await dialog
+    .getByLabel("เหตุผลการแก้ไข", { exact: true })
+    .fill("แก้ไขตามคำขอสมาชิก");
+  await dialog.getByRole("button", { name: "ตรวจสอบก่อนบันทึก" }).click();
+  expect(writes).toBe(0);
+  await dialog.getByRole("button", { name: "ยืนยันบันทึกข้อมูลสมาชิก" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("ข้อมูลเปลี่ยนแล้ว");
+  stale = false;
+  await dialog.getByRole("button", { name: "ยืนยันบันทึกข้อมูลสมาชิก" }).click();
+  await expect(dialog).toContainText("บันทึกข้อมูลและประวัติการแก้ไขแล้ว");
+  expect(writes).toBe(2);
+});
+
 test("console searches members and confirms role changes without editing its own privilege or exposing private data", async ({
   page,
 }) => {

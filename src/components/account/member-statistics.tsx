@@ -12,6 +12,7 @@ import {
   preferencesSchema,
   parseMemberStatistics,
   usageTime,
+  levelProgress,
 } from "@/lib/account/statistics";
 import styles from "./statistics.module.css";
 import { StatisticsAvatar, useStatisticsPhotos } from "./statistics-avatar";
@@ -162,6 +163,12 @@ function StatisticsContent() {
                   className={`${styles.member} ${item.self ? styles.self : ""}`}
                   data-rank={offset + index + 1}
                 >
+                  <span
+                    className={`${styles.rank} ${offset + index < 3 ? styles.podium : ""}`}
+                    aria-label={`อันดับ ${offset + index + 1}`}
+                  >
+                    {offset + index + 1}
+                  </span>
                   <div className={styles.profileVisual}>
                     <StatisticsAvatar
                       name={item.displayName}
@@ -172,12 +179,11 @@ function StatisticsContent() {
                       }
                       frame={item.presentation?.frame}
                     />
-                    <span
-                      className={`${styles.rank} ${offset + index < 3 ? styles.podium : ""}`}
-                      aria-label={`อันดับ ${offset + index + 1}`}
-                    >
-                      {offset + index + 1}
-                    </span>
+                    {item.presentation && (
+                      <span className={styles.level}>
+                        Lv. {item.presentation.level}
+                      </span>
+                    )}
                   </div>
                   <div className={styles.memberBody}>
                     <div className={styles.memberHeading}>
@@ -189,12 +195,13 @@ function StatisticsContent() {
                         {item.displayName}
                       </h3>
                       {item.self && <span className={styles.you}>คุณ</span>}
-                      {item.presentation && (
-                        <span className={styles.level}>
-                          Lv. {item.presentation.level}
-                        </span>
-                      )}
                     </div>
+                    {item.presentation && (
+                      <MemberLevelProgress
+                        presentation={item.presentation}
+                        name={item.displayName}
+                      />
+                    )}
                     <div className={styles.metrics}>
                       <span>
                         <Clock3 size={14} aria-hidden="true" />
@@ -300,6 +307,51 @@ function StatisticsContent() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function MemberLevelProgress({
+  presentation,
+  name,
+}: {
+  presentation: NonNullable<
+    z.infer<typeof statisticsSchema>["items"][number]["presentation"]
+  >;
+  name: string;
+}) {
+  const progress = levelProgress(presentation);
+  if (!progress) return null;
+  return (
+    <div className={styles.xpProgress}>
+      <div className={styles.xpLabels}>
+        <span>
+          {progress.max
+            ? "ระดับสูงสุดแล้ว"
+            : `${progress.earned.toLocaleString("th-TH")} / ${progress.required.toLocaleString("th-TH")} XP`}
+        </span>
+        {!progress.max && (
+          <span>
+            อีก {progress.remaining.toLocaleString("th-TH")} XP → Lv.{" "}
+            {presentation.level + 1}
+          </span>
+        )}
+      </div>
+      <div
+        role="progressbar"
+        aria-label={`ความคืบหน้าระดับของ ${name}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress.percent)}
+        aria-valuetext={
+          progress.max
+            ? "ระดับสูงสุด"
+            : `${progress.earned} จาก ${progress.required} XP`
+        }
+        className={styles.xpTrack}
+      >
+        <span style={{ width: `${progress.percent}%` }} />
+      </div>
     </div>
   );
 }

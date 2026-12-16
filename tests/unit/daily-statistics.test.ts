@@ -6,9 +6,42 @@ import {
   parseMemberStatistics,
   usageTime,
   statisticsPresentationSchema,
+  levelProgress,
 } from "@/lib/account/statistics";
 import { accountNext } from "@/lib/account/contracts";
 describe("daily music and member statistics contracts", () => {
+  it("shows per-level progress and larger thresholds without guessing legacy XP", () => {
+    const base = { avatarPath: null, color: null, frame: null, effect: null };
+    expect(levelProgress({ ...base, level: 1 })).toBeNull();
+    expect(
+      levelProgress({
+        ...base,
+        level: 1,
+        progress: { xp: 20, levelStartXp: 0, nextLevelXp: 100 },
+      }),
+    ).toMatchObject({ earned: 20, required: 100, remaining: 80, percent: 20 });
+    expect(
+      levelProgress({
+        ...base,
+        level: 2,
+        progress: { xp: 120, levelStartXp: 100, nextLevelXp: 250 },
+      }),
+    ).toMatchObject({ earned: 20, required: 150, remaining: 130 });
+    expect(
+      levelProgress({
+        ...base,
+        level: 100,
+        progress: { xp: 999999, levelStartXp: 252450, nextLevelXp: null },
+      })?.max,
+    ).toBe(true);
+    expect(
+      levelProgress({
+        ...base,
+        level: 2,
+        progress: { xp: 20, levelStartXp: 100, nextLevelXp: 250 },
+      }),
+    ).toBeNull();
+  });
   it("accepts canonical avatar paths and only known cosmetic styles", () => {
     const path = "b3500000-0000-4000-8000-000000000001/avatar.webp";
     const value = statisticsPresentationSchema.parse({

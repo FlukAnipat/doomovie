@@ -49,6 +49,7 @@ test("statistics show real private avatars and equipped cosmetics, with safe fal
               frame: "gold",
               effect: "glow",
               level: 5,
+              progress: { xp: 800, levelStartXp: 700, nextLevelXp: 1000 },
             },
           },
           {
@@ -118,6 +119,21 @@ test("statistics show real private avatars and equipped cosmetics, with safe fal
     member.getByRole("heading", { name: "Fluk", exact: true }),
   ).toHaveAttribute("data-effect", "glow");
   await expect(member).toContainText("Lv. 5");
+  await expect(member).toContainText("100 / 300 XP");
+  await expect(member).toContainText("อีก 200 XP");
+  await expect(member.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "33",
+  );
+  const rankBox = await member
+    .getByLabel("อันดับ 1", { exact: true })
+    .boundingBox();
+  const avatarBox = await member.locator('[data-frame="gold"]').boundingBox();
+  expect(rankBox!.x + rankBox!.width).toBeLessThanOrEqual(avatarBox!.x);
+  const levelBox = await member
+    .getByText("Lv. 5", { exact: true })
+    .boundingBox();
+  expect(levelBox!.y).toBeGreaterThanOrEqual(avatarBox!.y + avatarBox!.height);
   await expect(
     dialog.getByRole("img", { name: "รูปโปรไฟล์ของ สมาชิกภาพเสีย" }),
   ).toHaveCount(0);

@@ -21,7 +21,38 @@ export const statisticsPresentationSchema = z.object({
   frame: cosmeticStyle,
   effect: cosmeticStyle,
   level: z.number().int().min(1).max(100).catch(1),
+  progress: z
+    .object({
+      xp: z.number().int().nonnegative(),
+      levelStartXp: z.number().int().nonnegative(),
+      nextLevelXp: z.number().int().positive().nullable(),
+    })
+    .optional(),
 });
+export function levelProgress(
+  presentation: z.infer<typeof statisticsPresentationSchema>,
+) {
+  const progress = presentation.progress;
+  if (!progress) return null;
+  if (presentation.level === 100 && progress.nextLevelXp === null)
+    return { earned: 0, required: 0, remaining: 0, percent: 100, max: true };
+  if (
+    progress.nextLevelXp === null ||
+    progress.nextLevelXp <= progress.levelStartXp ||
+    progress.xp < progress.levelStartXp ||
+    progress.xp >= progress.nextLevelXp
+  )
+    return null;
+  const earned = progress.xp - progress.levelStartXp;
+  const required = progress.nextLevelXp - progress.levelStartXp;
+  return {
+    earned,
+    required,
+    remaining: required - earned,
+    percent: (earned / required) * 100,
+    max: false,
+  };
+}
 export const statisticsSchema = z.object({
   preferences: z
     .object({
