@@ -60,10 +60,6 @@ function YouTubeSearch() {
   >({ collections: [], members: [] });
   const [collectionFilter, setCollectionFilter] = useState("all");
   const [editingCollections, setEditingCollections] = useState(false);
-  function editCollections() {
-    setFavoriteError("");
-    setEditingCollections(true);
-  }
   const applyLibrary = useCallback((value: FavoriteLibrary) => {
     setFavorites(value.items);
     setLibrary({ collections: value.collections, members: value.members });
@@ -71,6 +67,10 @@ function YouTubeSearch() {
   const [favoriteView, setFavoriteView] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteError, setFavoriteError] = useState("");
+  function editCollections() {
+    setFavoriteError("");
+    setEditingCollections(true);
+  }
   const favoriteRequest = useRef(0);
   const favoriteSaving = useRef(false);
   const loadFavorites = useCallback(async () => {
