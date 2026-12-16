@@ -33,7 +33,7 @@ import {
 } from "@/lib/account/rewards";
 import { RewardsDialog } from "./rewards-dialog";
 import { MemberStatisticsDialog } from "./member-statistics";
-import rewardStyles from "./rewards.module.css";
+import { cosmeticClass as sharedCosmeticClass } from "./cosmetic-style";
 import {
   statisticsRpc,
   statisticsAccessSchema,
@@ -79,7 +79,7 @@ export function ProfileButton() {
     const style = rewards?.items.find(
       (item) => item.code === rewards.equipped[kind],
     )?.style;
-    return style ? rewardStyles[style] : "";
+    return sharedCosmeticClass(kind, style);
   }
   const rewardLoading = useRef(false);
   const loadRewards = useCallback(async () => {
@@ -510,6 +510,8 @@ export function ProfileButton() {
           key={rewardSection}
           section={rewardSection}
           data={rewards}
+          displayName={profile?.displayName || "doomovie"}
+          photo={photo}
           onClose={() => setRewardSection(null)}
           onUpdate={setRewards}
         />

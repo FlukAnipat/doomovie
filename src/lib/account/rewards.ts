@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { cosmeticStyleSchema } from "./cosmetics";
 
 const count = z.number().int().min(0).max(2000000000);
 const code = z.string().regex(/^[a-z_]{3,40}$/);
@@ -9,7 +10,7 @@ const item = z.object({
   code,
   name: z.string().min(1).max(60),
   kind: cosmeticKind,
-  style: z.enum(["mint", "sky", "gold", "violet", "glow", "shine"]),
+  style: cosmeticStyleSchema,
   price: count,
   minLevel: z.number().int().min(1).max(100),
   active: z.boolean(),

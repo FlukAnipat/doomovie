@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Image from "next/image";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -31,6 +32,8 @@ import {
 } from "@/lib/account/rewards";
 import styles from "./rewards.module.css";
 import { DailyMusic } from "./daily-music";
+import { cosmeticClass } from "./cosmetic-style";
+import type { CosmeticStyle } from "@/lib/account/cosmetics";
 
 const kindNames = { color: "สีชื่อ", frame: "กรอบโปรไฟล์", effect: "เอฟเฟกต์" };
 const descriptions = {
@@ -40,11 +43,23 @@ const descriptions = {
   wallet: "ติดตามความก้าวหน้าและเหรียญของคุณ",
 };
 
-function ItemPreview({ item }: { item: Rewards["items"][number] }) {
+function ItemPreview({
+  item,
+  name = "doomovie",
+  photo = "",
+  outfit = {},
+}: {
+  item?: Rewards["items"][number] | undefined;
+  name?: string;
+  photo?: string;
+  outfit?: Partial<Record<"color" | "frame" | "effect", CosmeticStyle>>;
+}) {
+  const [failedPhoto, setFailedPhoto] = useState("");
+  const look = item ? { ...outfit, [item.kind]: item.style } : outfit;
   return (
     <div
-      className={`${styles.preview} ${styles[`preview_${item.kind}`]}`}
-      aria-label={`ตัวอย่าง ${item.name}`}
+      className={`${styles.preview} ${item ? styles[`preview_${item.kind}`] : styles.outfitPreview}`}
+      aria-label={item ? `ตัวอย่าง ${item.name}` : "ตัวอย่างโปรไฟล์ที่เลือกใช้"}
     >
       <div className={styles.previewDots} aria-hidden="true">
         <i />
@@ -52,14 +67,26 @@ function ItemPreview({ item }: { item: Rewards["items"][number] }) {
         <i />
       </div>
       <span
-        className={`${styles.sampleAvatar} ${item.kind === "frame" ? styles[item.style] : ""}`}
+        className={`${styles.sampleAvatar} ${cosmeticClass("frame", look.frame)}`}
       >
-        <UserRound size={22} aria-hidden="true" />
+        {photo && failedPhoto !== photo ? (
+          <Image
+            unoptimized
+            src={photo}
+            alt=""
+            width={48}
+            height={48}
+            onError={() => setFailedPhoto(photo)}
+          />
+        ) : (
+          <UserRound size={22} aria-hidden="true" />
+        )}
       </span>
       <strong
-        className={item.kind !== "frame" ? styles[item.style] : undefined}
+        className={`${cosmeticClass("color", look.color)} ${cosmeticClass("effect", look.effect)}`}
       >
-        doomovie<span className={styles.sampleCaption}>โปรไฟล์ของคุณ</span>
+        {name}
+        <span className={styles.sampleCaption}>โปรไฟล์ของคุณ</span>
       </strong>
       <span className={styles.previewSpark} aria-hidden="true">
         ✧
@@ -73,11 +100,15 @@ export function RewardsDialog({
   data,
   onClose,
   onUpdate,
+  displayName = "doomovie",
+  photo = "",
 }: {
   section: RewardSection;
   data: Rewards;
   onClose: () => void;
   onUpdate: (data: Rewards) => void;
+  displayName?: string;
+  photo?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -86,6 +117,9 @@ export function RewardsDialog({
     null,
   );
   const [tab, setTab] = useState<"shop" | "inventory">("shop");
+  const [trying, setTrying] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("level");
   const [filter, setFilter] = useState<"all" | "color" | "frame" | "effect">(
     "all",
   );
@@ -112,11 +146,34 @@ export function RewardsDialog({
   }
   const completed = data.achievements.filter((item) => item.claimed).length;
   const owned = data.items.filter((item) => item.owned).length;
-  const visibleItems = data.items.filter(
+  const outfit: Partial<Record<"color" | "frame" | "effect", CosmeticStyle>> =
+    {};
+  for (const kind of ["color", "frame", "effect"] as const) {
+    const selected = data.items.find(
+      (item) => item.code === data.equipped[kind] && item.owned,
+    );
+    if (selected) outfit[kind] = selected.style;
+  }
+  const tried = data.items.find(
     (item) =>
-      (tab === "inventory" ? item.owned : item.active) &&
-      (filter === "all" || item.kind === filter),
+      item.code === trying && (tab === "shop" ? item.active : item.owned),
   );
+  const visibleItems = data.items
+    .filter(
+      (item) =>
+        (tab === "inventory" ? item.owned : item.active) &&
+        (filter === "all" || item.kind === filter) &&
+        item.name
+          .toLocaleLowerCase()
+          .includes(search.trim().toLocaleLowerCase()),
+    )
+    .sort((a, b) =>
+      sort === "price"
+        ? a.price - b.price || a.minLevel - b.minLevel
+        : sort === "name"
+          ? a.name.localeCompare(b.name, "th")
+          : a.minLevel - b.minLevel || a.price - b.price,
+    );
   const access = data.access[section];
   return (
     <Modal
@@ -353,6 +410,39 @@ export function RewardsDialog({
             )}
             {section === "shop" && (
               <>
+                <section className={styles.atelier} aria-label="ห้องลองของตกแต่ง">
+                  <div className={styles.atelierHeading}>
+                    <span>
+                      <Sparkles size={15} aria-hidden="true" />
+                      แต่งสไตล์ของคุณ
+                    </span>
+                    <small>
+                      {data.items.filter((item) => item.active).length}{" "}
+                      แบบให้เลือก
+                    </small>
+                  </div>
+                  <ItemPreview
+                    item={tried}
+                    name={displayName}
+                    photo={photo}
+                    outfit={outfit}
+                  />
+                  <div className={styles.tryCaption}>
+                    <span>
+                      {tried ? `กำลังลอง: ${tried.name}` : "สไตล์ที่คุณเลือกใช้อยู่"}
+                    </span>
+                    {tried && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setTrying(null)}
+                      >
+                        เลิกลอง
+                      </Button>
+                    )}
+                  </div>
+                  <p>ลองดูก่อนได้โดยไม่เสียเหรียญ · มีผลจริงเมื่อซื้อและเลือกใช้เท่านั้น</p>
+                </section>
                 <div className={styles.shopToolbar}>
                   <div
                     className={styles.tabs}
@@ -365,6 +455,7 @@ export function RewardsDialog({
                       onClick={() => {
                         setTab("shop");
                         setPurchase(null);
+                        setTrying(null);
                       }}
                     >
                       <ShoppingBag size={15} aria-hidden="true" />
@@ -377,6 +468,7 @@ export function RewardsDialog({
                       onClick={() => {
                         setTab("inventory");
                         setPurchase(null);
+                        setTrying(null);
                       }}
                     >
                       ของของฉัน
@@ -396,7 +488,12 @@ export function RewardsDialog({
                   >
                     <span className={styles.eyebrow}>ตรวจสอบก่อนซื้อ</span>
                     <h3>ยืนยันซื้อ {purchase.name}</h3>
-                    <ItemPreview item={purchase} />
+                    <ItemPreview
+                      item={purchase}
+                      name={displayName}
+                      photo={photo}
+                      outfit={outfit}
+                    />
                     <div className={styles.receipt}>
                       <span>
                         ราคาสินค้า<strong>{purchase.price} เหรียญ</strong>
@@ -453,6 +550,28 @@ export function RewardsDialog({
                         ),
                       )}
                     </div>
+                    <div className={styles.catalogTools}>
+                      <label>
+                        ค้นหาของตกแต่ง
+                        <input
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                          maxLength={60}
+                          placeholder="เช่น ออโรร่า / มงกุฎ / ประกาย"
+                        />
+                      </label>
+                      <label>
+                        เรียงสินค้า
+                        <select
+                          value={sort}
+                          onChange={(event) => setSort(event.target.value)}
+                        >
+                          <option value="level">ระดับเริ่มต้นก่อน</option>
+                          <option value="price">ราคาน้อยไปมาก</option>
+                          <option value="name">ชื่อสินค้า</option>
+                        </select>
+                      </label>
+                    </div>
                     {tab === "inventory" && (
                       <div className={styles.resetRow}>
                         <span>กลับไปใช้สไตล์เริ่มต้น</span>
@@ -489,9 +608,16 @@ export function RewardsDialog({
                           item.price - data.coins,
                         );
                         return (
-                          <article key={item.code} className={styles.product}>
+                          <article
+                            key={item.code}
+                            className={`${styles.product} ${trying === item.code ? styles.tryingProduct : ""}`}
+                          >
                             <div className={styles.productPreview}>
-                              <ItemPreview item={item} />
+                              <ItemPreview
+                                item={item}
+                                name={displayName}
+                                photo={photo}
+                              />
                               {item.owned && (
                                 <span className={styles.ownedBadge}>
                                   <Check size={11} aria-hidden="true" />
@@ -504,6 +630,15 @@ export function RewardsDialog({
                                 {kindNames[item.kind]}
                               </span>
                               <h3>{item.name}</h3>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-pressed={trying === item.code}
+                                onClick={() => setTrying(item.code)}
+                                aria-label={`ลอง ${item.name}`}
+                              >
+                                ลองกับโปรไฟล์ของฉัน
+                              </Button>
                               <div className={styles.productPrice}>
                                 <strong>
                                   <Coins size={14} aria-hidden="true" />

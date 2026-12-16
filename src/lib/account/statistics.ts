@@ -1,14 +1,12 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
+import { cosmeticStyleSchema } from "./cosmetics";
 export const statisticsAccessSchema = z.object({
   statistics: z.boolean(),
   appTime: z.boolean(),
 });
-const cosmeticStyle = z
-  .enum(["mint", "sky", "gold", "violet", "glow", "shine"])
-  .nullable()
-  .catch(null);
+const cosmeticStyle = cosmeticStyleSchema.nullable().catch(null);
 export const statisticsPresentationSchema = z.object({
   avatarPath: z
     .string()

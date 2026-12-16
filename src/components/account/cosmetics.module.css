@@ -1,0 +1,245 @@
+.color {
+  --ink: #fff;
+  color: var(--ink) !important;
+}
+.color_mint {
+  color: #70edc7 !important;
+}
+.color_sky {
+  color: #91d4ff !important;
+}
+.color_gold {
+  color: #ffe39a !important;
+}
+.color_violet {
+  color: #dbb6ff !important;
+}
+.color_rose {
+  color: #ffb5df !important;
+}
+.color_amber {
+  color: #ffda8f !important;
+}
+.color_coral {
+  color: #ffb6aa !important;
+}
+.color_ice {
+  color: #b8f4ff !important;
+}
+.color_emerald {
+  color: #8af2c2 !important;
+}
+.color_midnight {
+  color: #c1c8ff !important;
+}
+.color_aurora {
+  color: #a2f6df !important;
+}
+.color_sunset {
+  color: #ffd0b9 !important;
+}
+.color_royal {
+  color: #dec4ff !important;
+}
+.color_ruby {
+  color: #ffbbcd !important;
+}
+.color_frost {
+  color: #d1f6ff !important;
+}
+.color_celestial {
+  color: #e4d9ff !important;
+}
+.color_ember {
+  color: #ffd4a8 !important;
+}
+.color_ripple {
+  color: #aff5e7 !important;
+}
+.color_starlight {
+  color: #fff0bb !important;
+}
+.color_prism {
+  color: #e7d8ff !important;
+}
+.rose {
+  --ink: #ffb5df;
+  --edge: #f37dbc;
+}
+.amber {
+  --ink: #ffda8f;
+  --edge: #f1b84e;
+}
+.coral {
+  --ink: #ffb6aa;
+  --edge: #f28c83;
+}
+.ice {
+  --ink: #b8f4ff;
+  --edge: #83deef;
+}
+.emerald {
+  --ink: #8af2c2;
+  --edge: #4ed4a2;
+}
+.midnight {
+  --ink: #c1c8ff;
+  --edge: #98a1ef;
+}
+.aurora {
+  --ink: #a2f6df;
+  --edge: #78dbc7;
+  --edge2: #a995ed;
+}
+.sunset {
+  --ink: #ffd0b9;
+  --edge: #ffb482;
+  --edge2: #ed87bc;
+}
+.royal {
+  --ink: #dec4ff;
+  --edge: #bc98f0;
+  --edge2: #f4d28c;
+}
+.ruby {
+  --ink: #ffbbcd;
+  --edge: #f16d98;
+  --edge2: #ffc6d4;
+}
+.frost {
+  --ink: #d1f6ff;
+  --edge: #b3edff;
+  --edge2: #75a9e0;
+}
+.celestial {
+  --ink: #e4d9ff;
+  --edge: #c4b6ff;
+  --edge2: #8edeee;
+}
+.ember {
+  --ink: #ffd4a8;
+  --edge: #f2a05e;
+  --edge2: #f77f87;
+}
+.ripple {
+  --ink: #aff5e7;
+  --edge: #6fdbc4;
+}
+.starlight {
+  --ink: #fff0bb;
+  --edge: #e6d38c;
+}
+.prism {
+  --ink: #e7d8ff;
+  --edge: #c3a3f2;
+  --edge2: #82d6e5;
+}
+.mint {
+  --ink: #70edc7;
+  --edge: #56c4a0;
+}
+.sky {
+  --ink: #91d4ff;
+  --edge: #6bbce9;
+}
+.gold {
+  --ink: #ffe39a;
+  --edge: #ceae60;
+}
+.violet {
+  --ink: #dbb6ff;
+  --edge: #aa80d8;
+}
+.frame {
+  position: relative;
+  border: 2px solid var(--edge, #b8d5cd) !important;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--edge, #b8d5cd) 22%, transparent),
+    0 0 13px color-mix(in srgb, var(--edge, #b8d5cd) 24%, transparent) !important;
+}
+.frame:is(.aurora, .sunset, .royal, .ruby, .frost, .celestial, .ember, .prism) {
+  border: 3px solid transparent !important;
+  background:
+    linear-gradient(#172c3c, #172c3c) padding-box,
+    conic-gradient(
+        from 35deg,
+        var(--edge),
+        var(--edge2),
+        #edfaff,
+        var(--edge2),
+        var(--edge)
+      )
+      border-box !important;
+  box-shadow:
+    0 0 0 1px var(--edge2),
+    0 0 15px color-mix(in srgb, var(--edge) 28%, transparent) !important;
+}
+.effect {
+  --spark: var(--ink, #c4f9e8);
+}
+.effect.glow {
+  text-shadow:
+    0 0 12px #7be8cc99,
+    0 0 2px #7be8cc;
+}
+.effect.shine {
+  text-decoration: underline;
+  text-decoration-color: #7be8cc;
+  text-underline-offset: 5px;
+}
+.effect.aurora {
+  text-shadow:
+    -2px 0 8px #6be5bd77,
+    2px 0 10px #af92ee99;
+}
+.effect.ember {
+  text-shadow:
+    0 1px 2px #ed8d4d,
+    0 0 10px #e7835155;
+}
+.effect.frost {
+  text-shadow:
+    0 0 2px #d4f5ff,
+    0 0 12px #73bada88;
+}
+.effect.royal {
+  text-shadow: 0 0 9px #c29be68a;
+  text-decoration: underline double #ceb675;
+  text-underline-offset: 5px;
+}
+.effect.starlight {
+  text-shadow: 0 0 8px #e5d89a88;
+  text-decoration: underline dotted #e6d38c;
+  text-underline-offset: 5px;
+}
+.effect.prism {
+  text-shadow:
+    -1px 0 #bd94e888,
+    1px 0 #75d8cf88;
+}
+.effect.ripple {
+  text-decoration: underline wavy #7be8c999;
+  text-underline-offset: 5px;
+}
+.effect.celestial {
+  text-shadow: 0 0 12px #b5b2ff99;
+  animation: breathe 4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    text-shadow: 0 0 4px #c4b6ff66;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .effect {
+    animation: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .color {
+    color: CanvasText !important;
+  }
+  .frame {
+    border-color: CanvasText !important;
+  }
+}

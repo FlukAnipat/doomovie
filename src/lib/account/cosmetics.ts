@@ -1,0 +1,26 @@
+import { z } from "zod";
+export const cosmeticStyleSchema = z.enum([
+  "mint",
+  "sky",
+  "gold",
+  "violet",
+  "glow",
+  "shine",
+  "rose",
+  "amber",
+  "coral",
+  "ice",
+  "emerald",
+  "midnight",
+  "aurora",
+  "sunset",
+  "royal",
+  "ruby",
+  "frost",
+  "celestial",
+  "ember",
+  "ripple",
+  "starlight",
+  "prism",
+]);
+export type CosmeticStyle = z.infer<typeof cosmeticStyleSchema>;

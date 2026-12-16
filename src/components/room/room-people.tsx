@@ -14,10 +14,10 @@ import { UserRound } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import styles from "./room-people.module.css";
 import { subscribeQueueInvalidation } from "@/lib/room/queue-updates";
+import { cosmeticStyleSchema } from "@/lib/account/cosmetics";
+import { cosmeticClass } from "@/components/account/cosmetic-style";
 
-const style = z
-  .enum(["mint", "sky", "gold", "violet", "glow", "shine"])
-  .nullable();
+const style = cosmeticStyleSchema.nullable().catch(null);
 export const roomPeopleSchema = z
   .array(
     z.object({
@@ -131,7 +131,7 @@ export function RoomPerson({
     <span className={styles.person}>
       {avatar && <RoomAvatar userId={userId ?? null} />}
       <span
-        className={`${styles.name} ${person?.color ? styles[person.color] : ""} ${person?.effect ? styles[person.effect] : ""}`}
+        className={`${styles.name} ${cosmeticClass("color", person?.color)} ${cosmeticClass("effect", person?.effect)}`}
       >
         {person?.displayName || fallback}
       </span>
@@ -149,7 +149,7 @@ export function RoomAvatar({
   const [failedPhoto, setFailedPhoto] = useState("");
   return (
     <span
-      className={`${styles.avatar} ${size === 36 ? styles.largeAvatar : ""} ${person?.frame ? styles[person.frame] : ""}`}
+      className={`${styles.avatar} ${size === 36 ? styles.largeAvatar : ""} ${cosmeticClass("frame", person?.frame)}`}
       aria-hidden="true"
     >
       {person?.photo && failedPhoto !== person.photo ? (

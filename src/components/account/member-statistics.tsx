@@ -16,6 +16,7 @@ import {
 } from "@/lib/account/statistics";
 import styles from "./statistics.module.css";
 import { StatisticsAvatar, useStatisticsPhotos } from "./statistics-avatar";
+import { cosmeticClass } from "./cosmetic-style";
 
 /** Legacy bookmarks still work; normal entry opens in-place from ProfileButton. */
 export function MemberStatistics() {
@@ -188,7 +189,7 @@ function StatisticsContent() {
                   <div className={styles.memberBody}>
                     <div className={styles.memberHeading}>
                       <h3
-                        className={`${styles.memberName} ${item.presentation?.color ? styles[item.presentation.color] : ""} ${item.presentation?.effect ? styles[item.presentation.effect] : ""}`}
+                        className={`${styles.memberName} ${cosmeticClass("color", item.presentation?.color)} ${cosmeticClass("effect", item.presentation?.effect)}`}
                         data-color={item.presentation?.color ?? "none"}
                         data-effect={item.presentation?.effect ?? "none"}
                       >

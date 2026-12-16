@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import type { statisticsSchema } from "@/lib/account/statistics";
 import styles from "./statistics.module.css";
+import { cosmeticClass } from "./cosmetic-style";
 
 type Rows = z.infer<typeof statisticsSchema>["items"];
 const emptyRows: Rows = [];
@@ -81,7 +82,7 @@ export function StatisticsAvatar({
   const [failedPhoto, setFailedPhoto] = useState("");
   return (
     <span
-      className={`${styles.avatar} ${frame ? styles[frame] : ""}`}
+      className={`${styles.avatar} ${cosmeticClass("frame", frame)}`}
       data-frame={frame ?? "none"}
     >
       {photo && failedPhoto !== photo ? (
