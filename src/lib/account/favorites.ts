@@ -99,12 +99,28 @@ export async function setFavoriteCollection(
     p_selected: p_favorite,
   });
 }
+export async function renameFavoriteCollection(
+  collectionId: string,
+  name: string,
+  expectedName: string,
+): Promise<FavoriteLibrary> {
+  return collectionRpc("rename_favorite_collection", {
+    p_collection_id: z.uuid().parse(collectionId),
+    p_name: collectionNameSchema.parse(name),
+    p_expected_name: collectionNameSchema.parse(expectedName),
+  });
+}
 async function collectionRpc(name: string, args: Record<string, unknown>) {
   const result = await (getBrowserClient() as unknown as SupabaseClient)
     .rpc(name, args)
     .abortSignal(AbortSignal.timeout(10000));
   if (result.error?.code === "54000")
     throw new Error("เก็บได้สูงสุด 20 หมวดและ 200 วิดีโอ");
+  if (result.error?.code === "23505") throw new Error("มีหมวดชื่อนี้แล้ว กรุณาใช้ชื่ออื่น");
+  if (result.error?.code === "40001")
+    throw new Error("ชื่อหมวดถูกแก้ไขจากที่อื่นแล้ว กรุณาโหลดใหม่ก่อนแก้ไข");
+  if (result.error && ["PGRST202", "42883"].includes(result.error.code))
+    throw new Error("ระบบจัดการหมวดยังติดตั้งไม่ครบ กรุณาให้ผู้ดูแลตรวจฐานข้อมูล");
   if (result.error) throw new Error("บันทึกหมวดรายการโปรดไม่สำเร็จ กรุณาลองใหม่");
   return favoritesSchema.parse(result.data);
 }

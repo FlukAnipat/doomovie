@@ -547,6 +547,7 @@
   gap: 8px;
 }
 .collectionForm input,
+.collectionForm select,
 .collectionFilter select {
   min-height: 44px;
   border: 1px solid #344159;
@@ -567,6 +568,16 @@
   gap: 10px;
   font-size: 12px;
   margin-block: 8px;
+}
+.collectionTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.collectionTools .collectionFilter {
+  flex: 1 1 180px;
+  min-width: 0;
 }
 .collectionFilter select {
   flex: 1;

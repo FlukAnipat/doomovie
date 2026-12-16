@@ -33,10 +33,12 @@ import styles from "./source-pages.module.css";
 import {
   videoFavoriteLibrary,
   createFavoriteCollection,
+  renameFavoriteCollection,
   setFavoriteCollection,
   type FavoriteLibrary,
 } from "@/lib/account/favorites";
 import { FavoriteCollectionMenu } from "./favorite-collection-menu";
+import { FavoriteCollectionEditor } from "./favorite-collection-editor";
 
 function YouTubeSearch() {
   const searchParams = useSearchParams();
@@ -57,6 +59,11 @@ function YouTubeSearch() {
     Pick<FavoriteLibrary, "collections" | "members">
   >({ collections: [], members: [] });
   const [collectionFilter, setCollectionFilter] = useState("all");
+  const [editingCollections, setEditingCollections] = useState(false);
+  function editCollections() {
+    setFavoriteError("");
+    setEditingCollections(true);
+  }
   const applyLibrary = useCallback((value: FavoriteLibrary) => {
     setFavorites(value.items);
     setLibrary({ collections: value.collections, members: value.members });
@@ -373,22 +380,46 @@ function YouTubeSearch() {
         </span>
       </div>
       {favoriteView && (
-        <label className={styles.collectionFilter}>
-          หมวดรายการโปรด
-          <select
-            aria-label="หมวดรายการโปรด"
-            value={collectionFilter}
-            onChange={(event) => setCollectionFilter(event.target.value)}
+        <div className={styles.collectionTools}>
+          <label className={styles.collectionFilter}>
+            หมวดรายการโปรด
+            <select
+              aria-label="หมวดรายการโปรด"
+              value={collectionFilter}
+              onChange={(event) => setCollectionFilter(event.target.value)}
+            >
+              <option value="all">ทั้งหมด</option>
+              <option value="unfiled">ยังไม่จัดหมวด</option>
+              {library.collections.map((collection) => (
+                <option key={collection.id} value={collection.id}>
+                  {collection.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={
+              favorites === null || favoriteBusy || !library.collections.length
+            }
+            onClick={editCollections}
           >
-            <option value="all">ทั้งหมด</option>
-            <option value="unfiled">ยังไม่จัดหมวด</option>
-            {library.collections.map((collection) => (
-              <option key={collection.id} value={collection.id}>
-                {collection.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            แก้ไขชื่อหมวด
+          </Button>
+        </div>
+      )}
+      {editingCollections && (
+        <FavoriteCollectionEditor
+          collections={library.collections}
+          initialId={collectionFilter}
+          busy={favoriteBusy}
+          error={favoriteError}
+          onClose={() => setEditingCollections(false)}
+          onRename={(id, name, expected) =>
+            collectionAction(() => renameFavoriteCollection(id, name, expected))
+          }
+        />
       )}
       {configured === false && !favoriteView && (
         <p className={styles.notice} role="status">
@@ -527,6 +558,7 @@ function YouTubeSearch() {
                     videoId={item.videoId}
                     library={library}
                     disabled={favorites === null || favoriteBusy}
+                    onManage={editCollections}
                     onCreate={(name) =>
                       collectionAction(() => createFavoriteCollection(name))
                     }

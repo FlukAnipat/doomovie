@@ -773,7 +773,10 @@ test("favorites dropdown creates private custom categories and checks a song int
   );
   await page.route("**/rest/v1/rpc/create_favorite_collection", (route) => {
     expect(route.request().postDataJSON()).toEqual({ p_name: "เพลง Rock" });
-    library.collections = [{ id: collectionId, name: "เพลง Rock" }];
+    library.collections = [
+      { id: collectionId, name: "เพลง Rock" },
+      { id: "b2900000-0000-4000-8000-000000000002", name: "Chill" },
+    ];
     return route.fulfill({ json: library });
   });
   await page.route("**/rest/v1/rpc/set_favorite_collection_video", (route) => {
@@ -825,9 +828,58 @@ test("favorites dropdown creates private custom categories and checks a song int
     exact: true,
   });
   await expect(favorites.getByRole("listitem")).toHaveCount(1);
+  const membersBefore = structuredClone(library.members);
+  let renames = 0;
+  await page.route("**/rest/v1/rpc/rename_favorite_collection", (route) => {
+    renames++;
+    expect(route.request().postDataJSON()).toEqual({
+      p_collection_id: collectionId,
+      p_name: "เพลงร็อก",
+      p_expected_name: "เพลง Rock",
+    });
+    if (renames === 1)
+      return route.fulfill({
+        status: 503,
+        json: { code: "unavailable", message: "private details" },
+      });
+    library.collections[0]!.name = "เพลงร็อก";
+    return route.fulfill({ json: library });
+  });
+  await page.getByRole("button", { name: "แก้ไขชื่อหมวด", exact: true }).click();
+  await expect(page.getByLabel("ชื่อหมวดใหม่", { exact: true })).toHaveValue(
+    "เพลง Rock",
+  );
+  await page.getByLabel("ชื่อหมวดใหม่", { exact: true }).fill("ไม่บันทึก");
+  await page.getByRole("button", { name: "ยกเลิก", exact: true }).click();
+  expect(renames).toBe(0);
+  await expect(page.getByLabel("หมวดรายการโปรด", { exact: true })).toHaveValue(
+    collectionId,
+  );
+  await page.getByRole("button", { name: "แก้ไขชื่อหมวด", exact: true }).click();
+  await page.getByLabel("ชื่อหมวดใหม่", { exact: true }).fill("chill");
+  await page.getByRole("button", { name: "บันทึกชื่อหมวด", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "มีหมวดชื่อนี้แล้ว",
+  );
+  expect(renames).toBe(0);
+  await page.getByLabel("ชื่อหมวดใหม่", { exact: true }).fill(" เพลงร็อก ");
+  await page.getByRole("button", { name: "บันทึกชื่อหมวด", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "บันทึกหมวดรายการโปรดไม่สำเร็จ",
+  );
+  await expect(page.getByLabel("ชื่อหมวดใหม่", { exact: true })).toHaveValue(
+    " เพลงร็อก ",
+  );
+  await page.getByRole("button", { name: "บันทึกชื่อหมวด", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("หมวดรายการโปรด", { exact: true })).toHaveValue(
+    collectionId,
+  );
+  expect(library.members).toEqual(membersBefore);
+  await expect(favorites.getByRole("listitem")).toHaveCount(1);
   await favorites.getByRole("button", { name: /^เลือกหมวดรายการโปรด:/ }).click();
   await page
-    .getByRole("menuitemcheckbox", { name: "เพลง Rock", exact: true })
+    .getByRole("menuitemcheckbox", { name: "เพลงร็อก", exact: true })
     .click();
   await page.keyboard.press("Escape");
   await expect(favorites.getByRole("listitem")).toHaveCount(0);

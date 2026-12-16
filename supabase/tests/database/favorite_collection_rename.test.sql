@@ -1,0 +1,31 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(12);
+insert into auth.users(id,role,aud,is_anonymous,raw_user_meta_data) values
+('b3300000-0000-4000-8000-000000000001','authenticated','authenticated',false,'{"username":"rename_one"}'),
+('b3300000-0000-4000-8000-000000000002','authenticated','authenticated',false,'{"username":"rename_two"}');
+create temporary table pg_temp.rename_collection(id uuid,items jsonb,members jsonb);
+grant select,insert,update on pg_temp.rename_collection to authenticated;
+select ok(not has_function_privilege('anon','public.rename_favorite_collection(uuid,text,text)','EXECUTE'),'anonymous role cannot rename');
+set local role authenticated;
+set local request.jwt.claims='{"sub":"b3300000-0000-4000-8000-000000000001","role":"authenticated"}';
+select public.create_favorite_collection('Rock');
+insert into pg_temp.rename_collection(id) select (public.my_video_favorites()#>>'{collections,0,id}')::uuid;
+select public.set_favorite_collection_video((select id from pg_temp.rename_collection),'abcdefghijk','Song','Artist',true);
+update pg_temp.rename_collection set items=public.my_video_favorites()->'items',members=public.my_video_favorites()->'members';
+select lives_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),' เพลงร็อก ','Rock')$q$,'owner can rename');
+select is(public.my_video_favorites()#>>'{collections,0,name}','เพลงร็อก','rename trims and supports Thai');
+select is((public.my_video_favorites()#>>'{collections,0,id}')::uuid,(select id from pg_temp.rename_collection),'stable collection ID');
+select is(public.my_video_favorites()->'members',(select members from pg_temp.rename_collection),'memberships survive rename');
+select is(public.my_video_favorites()->'items',(select items from pg_temp.rename_collection),'favorites survive rename');
+select public.create_favorite_collection('Chill');
+select throws_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),' chill ','เพลงร็อก')$q$,'23505',null,'case-insensitive duplicate rejected');
+select throws_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),'New','Rock')$q$,'40001',null,'stale name cannot overwrite another tab');
+select throws_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),' ','เพลงร็อก')$q$,'22023',null,'blank name rejected');
+select throws_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),repeat('x',41),'เพลงร็อก')$q$,'22023',null,'overlong name rejected');
+set local request.jwt.claims='{"sub":"b3300000-0000-4000-8000-000000000002","role":"authenticated"}';
+select throws_ok($q$select public.rename_favorite_collection((select id from pg_temp.rename_collection),'Foreign','เพลงร็อก')$q$,'42501',null,'another account cannot rename a known ID');
+select is(jsonb_array_length(public.my_video_favorites()->'collections'),0,'foreign rename does not create or expose categories');
+select * from finish();
+rollback;

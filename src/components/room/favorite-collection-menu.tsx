@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -17,6 +17,7 @@ export function FavoriteCollectionMenu({
   disabled,
   onCreate,
   onSelect,
+  onManage,
 }: {
   title: string;
   videoId: string;
@@ -24,6 +25,7 @@ export function FavoriteCollectionMenu({
   disabled: boolean;
   onCreate: (name: string) => Promise<boolean>;
   onSelect: (collectionId: string, selected: boolean) => Promise<boolean>;
+  onManage: () => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -88,6 +90,16 @@ export function FavoriteCollectionMenu({
                 );
               })}
               {!library.collections.length && <p>ยังไม่มีหมวด สร้างหมวดแรกได้เลย</p>}
+              {library.collections.length > 0 && (
+                <Menu.Item
+                  className={styles.collectionItem}
+                  disabled={disabled}
+                  onClick={onManage}
+                >
+                  <Pencil size={16} aria-hidden="true" />
+                  แก้ไขชื่อหมวด
+                </Menu.Item>
+              )}
               <Menu.Item
                 className={styles.collectionItem}
                 disabled={disabled || library.collections.length >= 20}
