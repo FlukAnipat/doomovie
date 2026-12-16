@@ -653,6 +653,22 @@ test("queued song requesters use shared display name, avatar and equipped effect
   ).toBe(true);
 });
 
+test("new cosmetic styles appear on room requesters without overriding name color or reduced motion", async ({ page }) => {
+  const { room } = await fixture(page);
+  await page.route("**/rest/v1/rpc/room_account_profiles", (route) => route.fulfill({ json: [{
+    userId: room.host_id, displayName: "สมาชิกออโรร่า", avatarPath: null,
+    color: "rose", frame: "royal", effect: "celestial",
+  }] }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await page.getByRole("list", { name: "ผลค้นหา YouTube" })
+    .getByRole("button", { name: "+ เข้าคิว", exact: true }).first().click();
+  const person = page.getByRole("region", { name: "คิววิดีโอของห้อง" }).getByText("สมาชิกออโรร่า", { exact: true });
+  await expect(person).toHaveCSS("color", "rgb(255, 181, 223)");
+  await expect(person).toHaveCSS("animation-name", "none");
+  await expect(person).not.toHaveCSS("text-shadow", "none");
+});
+
 test("long song details fit without an inner scrollbar and borrow height from the queue", async ({
   page,
 }) => {
