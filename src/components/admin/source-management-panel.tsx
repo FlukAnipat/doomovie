@@ -8,6 +8,7 @@ import {
   screenReadinessSchema,
   type SourceAccess,
   type ManagementSourceKey,
+  type ScreenReadiness,
 } from "@/lib/admin/sources";
 import styles from "./admin-dashboard.module.css";
 import { readSourceAccess } from "@/lib/source/access";
@@ -21,11 +22,7 @@ export function SourceManagementPanel({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [screenReady, setScreenReady] = useState<{
-    policyPresent: boolean;
-    signalingReady: boolean;
-    statusReady: boolean;
-  } | null>(null);
+  const [screenReady, setScreenReady] = useState<ScreenReadiness | null>(null);
   const request = useRef(0);
   const cancelLoad = useCallback(() => {
     request.current++;
@@ -188,7 +185,9 @@ export function SourceManagementPanel({
               (section === "screen" &&
                 item.locked &&
                 !!screenReady &&
-                (!screenReady.signalingReady || !screenReady.statusReady))
+                (!screenReady.signalingReady ||
+                  !screenReady.statusReady ||
+                  screenReady.policyCompatible === false))
             }
             variant="outline"
             onClick={() => void toggle()}
@@ -203,15 +202,18 @@ export function SourceManagementPanel({
         {section === "screen" && screenReady && (
           <div className={styles.notice}>
             <p>
-              {screenReady.signalingReady && screenReady.statusReady
-                ? screenReady.policyPresent
-                  ? "ระบบส่งภาพและเสียงพร้อม ตรวจสิทธิ์เบราว์เซอร์และเครือข่ายเมื่อเริ่มแชร์"
-                  : "ระบบส่งภาพพร้อม แต่ขาดการตั้งค่าเปิด–ปิดบริการ"
-                : "ระบบส่งภาพหรือระบบสถานะแชร์จอยังติดตั้งไม่ครบ จึงยังแชร์จอไม่ได้"}
+              {screenReady.policyCompatible === false
+                ? "โครงสร้างการตั้งค่าแชร์จอยังเป็นรุ่นเก่า ต้องให้ผู้ดูแลซ่อมฐานข้อมูลก่อน ไม่ใช่ปัญหาสิทธิ์จับภาพของเบราว์เซอร์"
+                : screenReady.signalingReady && screenReady.statusReady
+                  ? screenReady.policyPresent
+                    ? "ระบบส่งภาพและเสียงพร้อม ตรวจสิทธิ์เบราว์เซอร์และเครือข่ายเมื่อเริ่มแชร์"
+                    : "ระบบส่งภาพพร้อม แต่ขาดการตั้งค่าเปิด–ปิดบริการ"
+                  : "ระบบส่งภาพหรือระบบสถานะแชร์จอยังติดตั้งไม่ครบ จึงยังแชร์จอไม่ได้"}
             </p>
             {!screenReady.policyPresent &&
               screenReady.signalingReady &&
-              screenReady.statusReady && (
+              screenReady.statusReady &&
+              screenReady.policyCompatible !== false && (
                 <Button
                   variant="outline"
                   size="sm"

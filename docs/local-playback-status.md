@@ -1,5 +1,10 @@
 # Local waiting versus room playback
 
+**2026-12-16 update:** automatic recovery fading described below is disabled.
+Visible recovery now preserves the exact existing volume/mute rather than
+writing zero while awaiting PLAYING. See `stabilization-status.md`. Pending
+automatic play requests are no longer periodically reissued by sync ticks.
+
 ## Waiting and gentle visible recovery
 
 The browser tab title now shows `⏸ รอเล่น: …` while a playing room has a local

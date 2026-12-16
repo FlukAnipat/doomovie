@@ -2,6 +2,10 @@
 
 ## Repair old whitelist failure (031)
 
+032 adds `policyCompatible` readiness reporting so the Admin panel can explain
+this failure before offering Restore. Apply 031 to repair the whitelist first,
+then 032 for diagnostics. Neither migration automatically unlocks screen sharing.
+
 `restore_screen_policy` can fail with PostgreSQL `23514` on
 `source_access_key_check`, with failing row `(screen, t, 0)`, when 019's
 constraint change is absent despite installed screen functions.

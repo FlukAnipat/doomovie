@@ -152,6 +152,45 @@ test("screen administration diagnoses a missing policy and restores it locked be
   ).toBeVisible();
 });
 
+test("screen setup diagnoses an old whitelist without retrying a doomed restore or changing other locks", async ({
+  page,
+}) => {
+  await page.route("**/rest/v1/rpc/admin_source_access", (route) =>
+    route.fulfill({
+      json: [{ key: "youtube", locked: false, revision: 7, available: true }],
+    }),
+  );
+  await page.route("**/rest/v1/rpc/admin_screen_readiness", (route) =>
+    route.fulfill({
+      json: {
+        policyPresent: false,
+        policyCompatible: false,
+        signalingReady: true,
+        statusReady: true,
+      },
+    }),
+  );
+  let restores = 0;
+  await page.route("**/rest/v1/rpc/restore_screen_policy", (route) => {
+    restores++;
+    return route.fulfill({ status: 400, json: { code: "23514" } });
+  });
+  await consoleFixture(page);
+  await page
+    .getByRole("navigation", { name: "เมนูจัดการเว็บ" })
+    .getByRole("button", { name: "แชร์จอ", exact: true })
+    .click();
+  const panel = page.getByRole("region", { name: "จัดการ แชร์จอ", exact: true });
+  await expect(panel).toContainText("โครงสร้างการตั้งค่าแชร์จอยังเป็นรุ่นเก่า");
+  await expect(
+    page.getByRole("button", { name: "เตรียมการตั้งค่าแชร์จอ", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "ยังเปิดใช้งานไม่ได้", exact: true }),
+  ).toBeDisabled();
+  expect(restores).toBe(0);
+});
+
 test("admin saves manual feature locks without pretending unimplemented services work and can enter room tools", async ({
   page,
 }) => {

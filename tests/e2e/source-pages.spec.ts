@@ -820,6 +820,37 @@ test("a hidden next-song cue shows local waiting without claiming playback or re
   expect(report).not.toContain(room.id);
 });
 
+test("a pending visible provider preserves audio, sends no periodic play loop and supports local gesture recovery", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __holdProviderPlay: boolean }).__holdProviderPlay =
+      true;
+  });
+  const { room } = await fixture(page);
+  const frame = page.locator("iframe");
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(frame).toHaveAttribute("data-play-calls", "1");
+  const revision = room.state.rev;
+  // Observe several real one-second sync ticks and the former 2s retry window.
+  await page.waitForTimeout(4500);
+  await expect(frame).toHaveAttribute("data-play-calls", "1");
+  await expect(frame).toHaveAttribute("data-volume", "80");
+  await expect(
+    page.getByRole("region", { name: "แถบควบคุมทั้งห้อง" }),
+  ).toContainText("เครื่องนี้ยังไม่เล่น");
+  await page.evaluate(() => {
+    (window as unknown as { __holdProviderPlay: boolean }).__holdProviderPlay =
+      false;
+  });
+  await page
+    .getByRole("button", { name: "เริ่มเล่นในเครื่องนี้", exact: true })
+    .click();
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect(frame).toHaveAttribute("data-volume", "80");
+  expect(room.state.rev).toBe(revision);
+});
+
 async function fixture(
   page: Page,
   guest = false,

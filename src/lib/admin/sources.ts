@@ -18,7 +18,9 @@ export const screenReadinessSchema = z.object({
   policyPresent: z.boolean(),
   signalingReady: z.boolean(),
   statusReady: z.boolean(),
+  policyCompatible: z.boolean().optional(),
 });
+export type ScreenReadiness = z.infer<typeof screenReadinessSchema>;
 export const sourceManagement = {
   screen: {
     title: "แชร์จอ",

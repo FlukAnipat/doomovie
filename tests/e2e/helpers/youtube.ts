@@ -21,6 +21,8 @@ window.YT = { Player: class {
     this.options.events.onStateChange({data:5,target:this});
   }
   playVideo() {
+    this.iframe.dataset.playCalls = String(Number(this.iframe.dataset.playCalls ?? 0) + 1);
+    if(window.__holdProviderPlay) return;
     if(this.state === 1 || this.timer) return;
     if(window.__blockAutoplayOnce && !this.muted) {
       window.__blockAutoplayOnce = false;

@@ -1,8 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { sourceAccessSchema, sourceManagement } from "@/lib/admin/sources";
+import {
+  sourceAccessSchema,
+  sourceManagement,
+  screenReadinessSchema,
+} from "@/lib/admin/sources";
 import { sourceSections } from "@/lib/source/sections";
 
 describe("admin source menus", () => {
+  it("preserves old readiness responses and never coerces an incompatible whitelist to ready", () => {
+    const legacy = {
+      policyPresent: false,
+      signalingReady: true,
+      statusReady: true,
+    };
+    expect(
+      screenReadinessSchema.parse(legacy).policyCompatible,
+    ).toBeUndefined();
+    expect(
+      screenReadinessSchema.parse({ ...legacy, policyCompatible: false })
+        .policyCompatible,
+    ).toBe(false);
+    expect(
+      screenReadinessSchema.safeParse({ ...legacy, policyCompatible: "false" })
+        .success,
+    ).toBe(false);
+  });
   it("covers every real room source menu and explains unsupported adapters", () => {
     expect(Object.keys(sourceManagement).sort()).toEqual(
       [...sourceSections].sort(),

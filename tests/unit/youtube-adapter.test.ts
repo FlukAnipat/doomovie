@@ -105,7 +105,57 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
-  it("fades visible local recovery only after PLAYING and preserves the desired volume", async () => {
+  it("does not reissue play on sync ticks while a provider attempt is pending", async () => {
+    const h = setup();
+    let now = 0;
+    vi.stubGlobal("performance", { now: () => now });
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const widget = h.instances[0]!;
+    widget.playVideo.mockImplementation(() => {
+      widget.state = 3;
+      h.options().events.onStateChange({ data: 3, target: widget });
+    });
+    for (let tick = 0; tick < 60; tick++) {
+      now += 1000;
+      await h.adapter.play(h.action);
+    }
+    expect(widget.playVideo).toHaveBeenCalledTimes(1);
+    h.adapter.beginLocalRecovery(); // Returning while already buffering is not a retry.
+    await h.adapter.play(h.action);
+    expect(widget.playVideo).toHaveBeenCalledTimes(1);
+    await h.adapter.play({ ...h.action, token: h.action.token + 1 });
+    expect(widget.playVideo).toHaveBeenCalledTimes(2);
+    h.adapter.resumeAfterGesture(); // A real gesture remains a supported retry.
+    expect(widget.playVideo).toHaveBeenCalledTimes(3);
+    h.adapter.dispose();
+  });
+  it("keeps native volume when recovery starts but the provider never responds", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    h.adapter.setLocalAudio(57, false);
+    const widget = h.instances[0]!;
+    widget.playVideo.mockImplementation(() => {});
+    h.adapter.beginLocalRecovery();
+    await h.adapter.play(h.action);
+    expect(widget.getVolume()).toBe(57);
+    expect(widget.isMuted()).toBe(false);
+    widget.volume = 31; // Native provider volume still wins.
+    expect(h.adapter.audioSnapshot().volume).toBe(31);
+    h.adapter.dispose();
+  });
+  it("never zeros audio while visible recovery is still waiting for PLAYING", async () => {
     const h = setup();
     let now = 0;
     let next = 0;
@@ -125,7 +175,7 @@ describe("YouTube official API adapter", () => {
     h.visible();
     h.adapter.setLocalAudio(60, false);
     h.adapter.beginLocalRecovery();
-    expect(h.instances[0]!.volume).toBe(0);
+    expect(h.instances[0]!.volume).toBe(60);
     expect(h.adapter.audioSnapshot().volume).toBe(60);
     expect(frames.size).toBe(0);
     await h.adapter.play(h.action);
@@ -136,14 +186,14 @@ describe("YouTube official API adapter", () => {
       callbacks.forEach((callback) => callback(now));
     };
     advance(200);
-    expect(h.instances[0]!.volume).toBe(30);
+    expect(h.instances[0]!.volume).toBe(60);
     expect(h.adapter.audioSnapshot().volume).toBe(60);
     advance(400);
     expect(h.instances[0]!.volume).toBe(60);
     expect(h.instances[0]!.muted).toBe(false);
     h.adapter.dispose();
   });
-  it("never unmutes a muted recovery or lets an old fade overwrite a new volume choice", async () => {
+  it("never unmutes a muted recovery or schedules a fade that could overwrite a volume choice", async () => {
     const h = setup();
     const frames = new Map<number, FrameRequestCallback>();
     let id = 0;
@@ -166,7 +216,7 @@ describe("YouTube official API adapter", () => {
     h.adapter.setLocalAudio(40, false);
     h.adapter.beginLocalRecovery();
     await h.adapter.play(h.action);
-    expect(frames.size).toBe(1);
+    expect(frames.size).toBe(0);
     h.adapter.setLocalAudio(22, true);
     expect(frames.size).toBe(0);
     expect(h.adapter.audioSnapshot()).toEqual({ volume: 22, muted: true });
@@ -628,7 +678,7 @@ describe("YouTube official API adapter", () => {
     expect(h.adapter.consumeGestureRecovery()).toBe(false);
     h.adapter.dispose();
   });
-  it("deduplicates asynchronous transport requests until an acknowledgement or bounded timeout", async () => {
+  it("deduplicates asynchronous playback across elapsed time until acknowledgement or an explicit gesture", async () => {
     vi.useFakeTimers();
     const h = setup();
     const load = h.adapter.load(
@@ -645,12 +695,14 @@ describe("YouTube official API adapter", () => {
     expect(player.playVideo).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(2100);
     await h.adapter.play(h.action);
+    expect(player.playVideo).toHaveBeenCalledTimes(1);
+    h.adapter.resumeAfterGesture();
     expect(player.playVideo).toHaveBeenCalledTimes(2);
     player.state = 1;
     h.options().events.onStateChange({ data: 1, target: player });
     await h.adapter.play(h.action);
     expect(player.playVideo).toHaveBeenCalledTimes(2);
-    expect(h.adapter.consumeGestureRecovery()).toBe(false);
+    expect(h.adapter.consumeGestureRecovery()).toBe(true);
     h.adapter.dispose();
   });
   it.each([100, 101, 150, 153, 2, 5])(
