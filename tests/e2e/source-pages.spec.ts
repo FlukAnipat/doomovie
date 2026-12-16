@@ -947,6 +947,7 @@ test("iPhone-style fullscreen fallback fills the viewport and exits without repl
 test("member statistics opens over the room without remounting playback or changing membership", async ({
   page,
 }) => {
+  const { room, counts } = await fixture(page);
   await page.route("**/rest/v1/rpc/my_statistics_access", (route) =>
     route.fulfill({ json: { statistics: true, appTime: true } }),
   );
@@ -967,7 +968,6 @@ test("member statistics opens over the room without remounting playback or chang
       },
     }),
   );
-  const { room, counts } = await fixture(page);
   const iframe = await page.locator("iframe").elementHandle();
   const revision = room.state.rev;
   const joins = counts.joins;
