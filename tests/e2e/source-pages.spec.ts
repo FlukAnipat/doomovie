@@ -758,7 +758,7 @@ test("YouTube search loads fifty results and appends relevant pages without dupl
   await expect(results.getByRole("listitem")).toHaveCount(1);
 });
 
-test("favorites dropdown creates private custom categories and checks a song into a chosen category", async ({
+test("favorites categories can be created, renamed and selected without losing saved songs", async ({
   page,
 }) => {
   await fixture(page);
@@ -877,6 +877,24 @@ test("favorites dropdown creates private custom categories and checks a song int
   );
   expect(library.members).toEqual(membersBefore);
   await expect(favorites.getByRole("listitem")).toHaveCount(1);
+  await page.reload();
+  await page
+    .getByRole("button", { name: "รายการโปรดของฉัน", exact: true })
+    .click();
+  await page
+    .getByLabel("หมวดรายการโปรด", { exact: true })
+    .selectOption(collectionId);
+  await expect(favorites.getByRole("listitem")).toHaveCount(1);
+  await favorites.getByRole("button", { name: /^เลือกหมวดรายการโปรด:/ }).click();
+  await page.getByRole("menuitem", { name: "แก้ไขชื่อหมวด", exact: true }).click();
+  await page
+    .getByLabel("หมวดที่ต้องการแก้ไข", { exact: true })
+    .selectOption("b2900000-0000-4000-8000-000000000002");
+  await expect(page.getByLabel("ชื่อหมวดใหม่", { exact: true })).toHaveValue(
+    "Chill",
+  );
+  await page.getByRole("button", { name: "ยกเลิก", exact: true }).click();
+  expect(renames).toBe(2);
   await favorites.getByRole("button", { name: /^เลือกหมวดรายการโปรด:/ }).click();
   await page
     .getByRole("menuitemcheckbox", { name: "เพลงร็อก", exact: true })

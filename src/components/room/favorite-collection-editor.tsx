@@ -72,6 +72,7 @@ export function FavoriteCollectionEditor({
         <label>
           หมวดที่ต้องการแก้ไข
           <select
+            aria-label="หมวดที่ต้องการแก้ไข"
             value={editing?.id ?? ""}
             disabled={saving || busy}
             onChange={(event) => {
