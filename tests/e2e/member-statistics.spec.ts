@@ -28,6 +28,110 @@ const row = {
   genre: "ป๊อป",
   artist: "Artist",
 };
+test("statistics show real private avatars and equipped cosmetics, with safe fallbacks and batched signing", async ({
+  page,
+}) => {
+  const first = "b3500000-0000-4000-8000-000000000001/avatar.webp";
+  const broken = "b3500000-0000-4000-8000-000000000002/avatar.webp";
+  let signing = 0;
+  let reads = 0;
+  await page.route("**/rest/v1/rpc/member_statistics", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        total: 3,
+        items: [
+          {
+            ...row,
+            presentation: {
+              avatarPath: first,
+              color: "mint",
+              frame: "gold",
+              effect: "glow",
+              level: 5,
+            },
+          },
+          {
+            ...row,
+            displayName: "สมาชิกภาพเสีย",
+            self: false,
+            presentation: {
+              avatarPath: broken,
+              color: null,
+              frame: null,
+              effect: null,
+              level: 1,
+            },
+          },
+          {
+            ...row,
+            displayName: "สมาชิกข้อมูลรูปไม่ถูกต้อง",
+            self: false,
+            presentation: {
+              avatarPath: "https://evil.test/avatar.png",
+              color: "unsafe-style",
+              frame: null,
+              effect: null,
+              level: 1,
+            },
+          },
+        ],
+      },
+    });
+  });
+  await page.route("**/storage/v1/object/sign/avatars", (route) => {
+    signing++;
+    expect(route.request().postDataJSON()).toEqual({
+      expiresIn: 120,
+      paths: [first, broken],
+    });
+    return route.fulfill({
+      json: [first, broken].map((path) => ({
+        path,
+        signedURL: `/object/sign/avatars/${path}?token=local-test-photo`,
+      })),
+    });
+  });
+  await page.route("**/storage/v1/object/sign/avatars/**", (route) => {
+    if (route.request().url().includes(broken))
+      return route.fulfill({ status: 404 });
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#246b61"/><circle cx="40" cy="28" r="15" fill="#d7ece5"/><ellipse cx="40" cy="73" rx="28" ry="25" fill="#d7ece5"/></svg>',
+    });
+  });
+  await account(page);
+  const dialog = await openStatistics(page);
+  const photo = dialog.getByRole("img", { name: "รูปโปรไฟล์ของ Fluk" });
+  await expect(photo).toBeVisible();
+  await expect
+    .poll(() =>
+      photo.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  const member = dialog.getByRole("listitem").filter({ hasText: "Fluk" });
+  await expect(member.locator('[data-frame="gold"]')).toBeVisible();
+  await expect(
+    member.getByRole("heading", { name: "Fluk", exact: true }),
+  ).toHaveAttribute("data-color", "mint");
+  await expect(
+    member.getByRole("heading", { name: "Fluk", exact: true }),
+  ).toHaveAttribute("data-effect", "glow");
+  await expect(member).toContainText("Lv. 5");
+  await expect(
+    dialog.getByRole("img", { name: "รูปโปรไฟล์ของ สมาชิกภาพเสีย" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("heading", { name: "สมาชิกข้อมูลรูปไม่ถูกต้อง", exact: true }),
+  ).toHaveCSS("color", "rgb(255, 255, 255)");
+  const previous = reads;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => reads).toBeGreaterThan(previous);
+  expect(signing).toBe(1);
+  await dialog.screenshot({
+    path: test.info().outputPath("statistics-member-presentation.png"),
+  });
+});
 test("statistics open in-place, rank across pages, show completed-song frequency and save explicit preferences", async ({
   page,
 }) => {

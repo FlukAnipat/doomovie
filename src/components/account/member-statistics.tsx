@@ -14,6 +14,7 @@ import {
   usageTime,
 } from "@/lib/account/statistics";
 import styles from "./statistics.module.css";
+import { StatisticsAvatar, useStatisticsPhotos } from "./statistics-avatar";
 
 /** Legacy bookmarks still work; normal entry opens in-place from ProfileButton. */
 export function MemberStatistics() {
@@ -52,6 +53,7 @@ function StatisticsContent() {
   const [artist, setArtist] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const photos = useStatisticsPhotos(data?.items);
   useEffect(() => {
     const abort = new AbortController();
     let busy = false;
@@ -158,17 +160,40 @@ function StatisticsContent() {
                 <li
                   key={`${offset}:${index}`}
                   className={`${styles.member} ${item.self ? styles.self : ""}`}
+                  data-rank={offset + index + 1}
                 >
-                  <span
-                    className={`${styles.rank} ${offset + index < 3 ? styles.podium : ""}`}
-                    aria-label={`อันดับ ${offset + index + 1}`}
-                  >
-                    {offset + index + 1}
-                  </span>
+                  <div className={styles.profileVisual}>
+                    <StatisticsAvatar
+                      name={item.displayName}
+                      photo={
+                        item.presentation?.avatarPath
+                          ? (photos[item.presentation.avatarPath] ?? "")
+                          : ""
+                      }
+                      frame={item.presentation?.frame}
+                    />
+                    <span
+                      className={`${styles.rank} ${offset + index < 3 ? styles.podium : ""}`}
+                      aria-label={`อันดับ ${offset + index + 1}`}
+                    >
+                      {offset + index + 1}
+                    </span>
+                  </div>
                   <div className={styles.memberBody}>
                     <div className={styles.memberHeading}>
-                      <h3>{item.displayName}</h3>
+                      <h3
+                        className={`${styles.memberName} ${item.presentation?.color ? styles[item.presentation.color] : ""} ${item.presentation?.effect ? styles[item.presentation.effect] : ""}`}
+                        data-color={item.presentation?.color ?? "none"}
+                        data-effect={item.presentation?.effect ?? "none"}
+                      >
+                        {item.displayName}
+                      </h3>
                       {item.self && <span className={styles.you}>คุณ</span>}
+                      {item.presentation && (
+                        <span className={styles.level}>
+                          Lv. {item.presentation.level}
+                        </span>
+                      )}
                     </div>
                     <div className={styles.metrics}>
                       <span>

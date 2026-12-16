@@ -5,9 +5,41 @@ import {
   preferencesSchema,
   parseMemberStatistics,
   usageTime,
+  statisticsPresentationSchema,
 } from "@/lib/account/statistics";
 import { accountNext } from "@/lib/account/contracts";
 describe("daily music and member statistics contracts", () => {
+  it("accepts canonical avatar paths and only known cosmetic styles", () => {
+    const path = "b3500000-0000-4000-8000-000000000001/avatar.webp";
+    const value = statisticsPresentationSchema.parse({
+      avatarPath: path,
+      color: "mint",
+      frame: "gold",
+      effect: "glow",
+      level: 5,
+    });
+    expect(value).toEqual({
+      avatarPath: path,
+      color: "mint",
+      frame: "gold",
+      effect: "glow",
+      level: 5,
+    });
+    const unsafe = statisticsPresentationSchema.parse({
+      avatarPath: "https://evil.test/image.jpg",
+      color: "arbitrary-class",
+      frame: "admin",
+      effect: "<style>",
+      level: 999,
+    });
+    expect(unsafe).toEqual({
+      avatarPath: null,
+      color: null,
+      frame: null,
+      effect: null,
+      level: 1,
+    });
+  });
   it("accepts legacy pages without preferences but does not invent editable fields", () => {
     const data = parseMemberStatistics({ total: 0, items: [] });
     expect(data.preferences).toBeUndefined();

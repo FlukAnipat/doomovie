@@ -37,3 +37,28 @@ The SQL tests verify daily completion eligibility/dedup, metadata privacy,
 aggregate frequency, explicit preferences and lock enforcement. Local Docker is
 required to run them. Browser fixtures alone are not proof of hosted installation,
 cross-device accuracy or real audible playback.
+
+## Profile presentation (035)
+
+Review/apply `20261216003500_statistics_profile_presentation.sql` after 034 for
+real profile photos, owned/equipped name colors, frames/effects and public level.
+No balance, XP total, roles, email or standalone account ID is returned.
+Canonical private avatar paths inherently contain an account UUID, just like
+existing room profile avatars; they are not used as an authorization claim.
+
+While statistics is unlocked, authenticated non-anonymous statistics readers may
+sign the currently stored canonical profile avatar of registered members,
+including members outside their room. This is an intentional extension of avatar
+visibility for this member directory; unrelated files remain private.
+The bucket stays private and URL signing is still authorized by Storage RLS.
+Existing owner/room access policies remain unchanged.
+
+The UI batch-signs at most 25 visible-page avatars for 120 seconds and caches them
+for 90 seconds while open. Locking statistics prevents new directory reads/signs;
+already-issued URLs can remain valid until expiry. Closed modals stop updating.
+Failed/missing photos show a neutral avatar; missing/unknown cosmetic values never
+grant fake decorations. Legacy responses without presentation still work.
+
+Rank 1–3 badges are visual rank indicators, not purchased cosmetic frames.
+Name effects use the same subtle glow/underline appearance as account cosmetics,
+without flashing or mandatory animation. Default names remain white.

@@ -5,6 +5,23 @@ export const statisticsAccessSchema = z.object({
   statistics: z.boolean(),
   appTime: z.boolean(),
 });
+const cosmeticStyle = z
+  .enum(["mint", "sky", "gold", "violet", "glow", "shine"])
+  .nullable()
+  .catch(null);
+export const statisticsPresentationSchema = z.object({
+  avatarPath: z
+    .string()
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/avatar\.webp$/i,
+    )
+    .nullable()
+    .catch(null),
+  color: cosmeticStyle,
+  frame: cosmeticStyle,
+  effect: cosmeticStyle,
+  level: z.number().int().min(1).max(100).catch(1),
+});
 export const statisticsSchema = z.object({
   preferences: z
     .object({
@@ -22,6 +39,7 @@ export const statisticsSchema = z.object({
         songs: z.number().int().nonnegative(),
         genre: z.string().max(40),
         artist: z.string().max(80),
+        presentation: statisticsPresentationSchema.optional(),
         topSong: z
           .object({
             videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
