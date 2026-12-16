@@ -18,8 +18,17 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
       const NativePeer = window.RTCPeerConnection;
       // Local loopback-only media test: no external STUN traffic.
       window.RTCPeerConnection = class extends NativePeer {
-        constructor() {
+        constructor(configuration?: RTCConfiguration) {
           super({ iceServers: [] });
+          (
+            window as unknown as {
+              testIceConfiguration: RTCConfiguration | undefined;
+            }
+          ).testIceConfiguration = configuration;
+          // Exercise Safari-style streamless track delivery using actual media.
+          this.addEventListener("track", (event) => {
+            Object.defineProperty(event, "streams", { value: [] });
+          });
         }
       };
       Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
@@ -62,6 +71,22 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
   }[] = [];
   const hostFixture = await fixture(page);
   await fixture(guest, true);
+  for (const target of [page, guest]) {
+    await target.route("**/api/screen/ice", (route) =>
+      route.fulfill({
+        json: {
+          iceServers: [
+            {
+              urls: "turns:relay.example.com:443?transport=tcp",
+              username: "temporary-test",
+              credential: "test-only",
+            },
+          ],
+          relayConfigured: true,
+        },
+      }),
+    );
+  }
   for (const [target, id] of [
     [page, hostId],
     [guest, guestId],
@@ -145,6 +170,37 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
   await expect(
     guest.getByText("หน้าจอที่เจ้าของห้องแชร์", { exact: true }),
   ).toBeVisible();
+  await expect(
+    guest.getByLabel("ภาพหน้าจอที่แชร์", { exact: true }),
+  ).toHaveJSProperty("muted", true);
+  for (const target of [page, guest])
+    expect(
+      await target.evaluate(
+        () =>
+          (window as unknown as { testIceConfiguration: RTCConfiguration })
+            .testIceConfiguration,
+      ),
+    ).toEqual({
+      iceServers: [
+        {
+          urls: "turns:relay.example.com:443?transport=tcp",
+          username: "temporary-test",
+          credential: "test-only",
+        },
+      ],
+    });
+  await guest
+    .getByRole("button", { name: "เชื่อมต่อภาพใหม่", exact: true })
+    .click();
+  await expect
+    .poll(
+      () =>
+        guest
+          .getByLabel("ภาพหน้าจอที่แชร์", { exact: true })
+          .evaluate((video) => (video as HTMLVideoElement).readyState),
+      { timeout: 20000 },
+    )
+    .toBeGreaterThanOrEqual(2);
   await guest.evaluate(() => {
     Object.defineProperty(document, "fullscreenEnabled", {
       configurable: true,
@@ -953,6 +1009,16 @@ async function fixture(
       socket.invalidateState({ roomId, state });
     },
     publish: (queueRev) => socket.invalidateQueue({ roomId, queueRev }),
+  });
+  await page.route("**/api/screen/ice", (route) => {
+    expect(route.request().headers()["authorization"]).toMatch(/^Bearer /);
+    expect(route.request().postDataJSON()).toEqual({ roomId });
+    return route.fulfill({
+      json: {
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        relayConfigured: false,
+      },
+    });
   });
   await page.route("https://www.youtube.com/**", (route) => {
     expect(new URL(route.request().url()).pathname).toBe("/iframe_api");

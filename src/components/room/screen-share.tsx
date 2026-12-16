@@ -23,6 +23,7 @@ import {
 } from "@/lib/screen/contracts";
 import styles from "./screen-share.module.css";
 import { usePlayerFullscreen } from "@/hooks/use-player-fullscreen";
+import { directScreenIce, screenIceConfigSchema } from "@/lib/screen/ice";
 
 export function ScreenShare({
   roomId,
@@ -63,7 +64,26 @@ export function ScreenShare({
   const exitScreenFullscreen = screenFullscreen.exitInPage;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const iceConfig = useRef(directScreenIce);
+  const prepareNetwork = useCallback(async () => {
+    const auth = await client.current.auth.getSession();
+    const token = auth.data.session?.access_token;
+    if (!token) throw new Error("กรุณาเข้าสู่ระบบใหม่");
+    const response = await fetch("/api/screen/ice", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ roomId }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok)
+      throw new Error("เตรียมเครือข่ายแชร์จอไม่สำเร็จ กรุณาลองใหม่หรือติดต่อผู้ดูแล");
+    iceConfig.current = screenIceConfigSchema.parse(await response.json());
+  }, [roomId]);
   const [status, setStatus] = useState("");
   const client = useRef(getBrowserClient() as unknown as SupabaseClient);
   const attachVideo = useCallback((element: HTMLVideoElement | null) => {
@@ -72,7 +92,7 @@ export function ScreenShare({
     const media = stream.current ?? receivedStream.current;
     if (!media) return;
     element.srcObject = media;
-    element.muted = !!stream.current;
+    element.muted = true;
     void element.play().catch(() => {
       if (mounted.current) setStatus("กดเล่นภาพและเสียงเพื่อเริ่มรับชม");
     });
@@ -151,27 +171,42 @@ export function ScreenShare({
         throw new Error("ห้องนี้รองรับผู้รับชมไม่เกิน 4 คน");
       peers.current.get(recipient)?.close();
       const pc = new RTCPeerConnection({
-        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+        iceServers: iceConfig.current.iceServers.map(
+          ({ urls, username, credential }) => ({
+            urls,
+            ...(username !== undefined ? { username } : {}),
+            ...(credential !== undefined ? { credential } : {}),
+          }),
+        ),
       });
       peers.current.set(recipient, pc);
       pc.onicecandidate = (event) => {
-        if (event.candidate)
+        if (event.candidate && peers.current.get(recipient) === pc)
           void signal(recipient, "ice", event.candidate.toJSON()).catch(
             () => {},
           );
       };
       pc.onconnectionstatechange = () => {
-        if (!mounted.current) return;
-        if (pc.connectionState === "connected")
+        if (!mounted.current || peers.current.get(recipient) !== pc) return;
+        if (pc.connectionState === "connected") {
+          setError("");
           setStatus("เชื่อมต่อภาพแล้ว · คุณภาพปรับตามเครือข่าย");
+        }
         if (pc.connectionState === "failed")
           setError(
-            "เชื่อมต่อภาพไม่ได้ เครือข่ายนี้อาจต้องใช้เซิร์ฟเวอร์ถ่ายทอด ลองเครือข่ายอื่นหรือเชื่อมต่อใหม่",
+            iceConfig.current.relayConfigured
+              ? "เชื่อมต่อภาพไม่ได้ แม้ตั้งค่าเซิร์ฟเวอร์ถ่ายทอดแล้ว ลองเชื่อมต่อใหม่หรือให้ผู้ดูแลตรวจเครือข่าย"
+              : "เชื่อมต่อภาพไม่ได้ ระบบยังไม่ได้ตั้งค่าเซิร์ฟเวอร์ถ่ายทอด (TURN) เครือข่ายนี้อาจเชื่อมต่อกันโดยตรงไม่ได้",
           );
       };
       pc.ontrack = (event) => {
-        const remote = event.streams[0];
-        receivedStream.current = remote ?? null;
+        if (peers.current.get(recipient) !== pc) return;
+        // Safari may deliver streamless track events. Keep all audio/video tracks.
+        const remote =
+          event.streams[0] ?? receivedStream.current ?? new MediaStream();
+        if (!remote.getTracks().some((track) => track.id === event.track.id))
+          remote.addTrack(event.track);
+        receivedStream.current = remote;
         if (!video.current) return;
         if (remote) {
           video.current.srcObject = remote;
@@ -377,6 +412,7 @@ export function ScreenShare({
     try {
       capture =
         await navigator.mediaDevices.getDisplayMedia(screenCaptureOptions);
+      await prepareNetwork();
       if (!mounted.current || generation.current !== own) {
         capture.getTracks().forEach((t) => t.stop());
         return;
@@ -424,17 +460,39 @@ export function ScreenShare({
   }
   async function watch() {
     const current = session.current;
-    if (!current || current.owner === self) return;
+    if (!current || current.owner === self || busy) return;
+    const own = generation.current;
+    setBusy(true);
     setError("");
-    watching.current = true;
-    setViewing(true);
     try {
+      await prepareNetwork();
+      if (
+        !mounted.current ||
+        generation.current !== own ||
+        session.current?.id !== current.id
+      )
+        return;
+      const old = peers.current.get(current.owner);
+      old?.close();
+      peers.current.delete(current.owner);
+      candidates.current.delete(current.owner);
+      receivedStream.current?.getTracks().forEach((track) => track.stop());
+      receivedStream.current = null;
+      if (video.current) {
+        video.current.srcObject = null;
+        video.current.muted = true;
+      }
+      setMuted(true);
+      watching.current = true;
+      setViewing(true);
       await signal(current.owner, "ready", {});
       setStatus("กำลังเชื่อมต่อภาพ…");
     } catch {
-      watching.current = false;
-      setViewing(false);
+      if (!mounted.current || generation.current !== own) return;
+      clear();
       setError("ขอรับชมไม่สำเร็จ กรุณาลองใหม่");
+    } finally {
+      if (mounted.current) setBusy(false);
     }
   }
   function playWithAudio() {
@@ -481,6 +539,16 @@ export function ScreenShare({
             {sharing ? "คุณกำลังแชร์หน้าจอ" : "หน้าจอที่เจ้าของห้องแชร์"}
           </span>
           <div>
+            {!sharing && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void watch()}
+              >
+                เชื่อมต่อภาพใหม่
+              </Button>
+            )}
             {!sharing && (
               <Button size="sm" variant="ghost" onClick={playWithAudio}>
                 เปิดเสียงจอหลัก
