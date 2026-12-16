@@ -1,8 +1,62 @@
 import { describe, expect, it } from "vitest";
 import { dailyMusicSchema } from "@/lib/account/daily-music";
-import { statisticsSchema, preferencesSchema } from "@/lib/account/statistics";
+import {
+  statisticsSchema,
+  preferencesSchema,
+  parseMemberStatistics,
+  usageTime,
+} from "@/lib/account/statistics";
 import { accountNext } from "@/lib/account/contracts";
 describe("daily music and member statistics contracts", () => {
+  it("accepts legacy pages without preferences but does not invent editable fields", () => {
+    const data = parseMemberStatistics({ total: 0, items: [] });
+    expect(data.preferences).toBeUndefined();
+  });
+  it("never displays raw validation paths or Zod internals for broken payloads", () => {
+    expect(() => parseMemberStatistics({ items: "broken" })).toThrow(
+      "รูปแบบข้อมูลสถิติไม่ตรงกับระบบ",
+    );
+    try {
+      parseMemberStatistics({});
+    } catch (error) {
+      expect((error as Error).message).not.toMatch(
+        /invalid_type|expected|path|Zod/,
+      );
+    }
+  });
+  it("shows minutes rather than misleading zero-hour totals", () => {
+    expect(usageTime(0)).toBe("0 นาที");
+    expect(usageTime(30)).toBe("ไม่ถึง 1 นาที");
+    expect(usageTime(1800)).toBe("30 นาที");
+    expect(usageTime(7200)).toBe("2 ชม.");
+    expect(usageTime(7260)).toBe("2 ชม. 1 นาที");
+  });
+  it("validates top completed songs without accepting arbitrary external URLs", () => {
+    const item = {
+      displayName: "สมาชิก",
+      self: false,
+      seconds: 1,
+      songs: 2,
+      genre: "",
+      artist: "",
+      topSong: { videoId: "abcdefghijk", title: "เพลง", days: 2 },
+    };
+    expect(
+      parseMemberStatistics({ total: 1, items: [item] }).items[0]?.topSong
+        ?.days,
+    ).toBe(2);
+    expect(
+      statisticsSchema.safeParse({
+        total: 1,
+        items: [
+          {
+            ...item,
+            topSong: { ...item.topSong, videoId: "https://evil.test" },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
   it("accepts only the bounded daily draw and nonnegative counters", () => {
     const data = {
       day: "2026-12-15",

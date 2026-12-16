@@ -1,21 +1,44 @@
 "use client";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
+import { Clock3, Music2, Trophy, Users, RefreshCw } from "lucide-react";
 import { AccountGate } from "./account-gate";
-import { ProfileButton } from "./profile-button";
-import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import {
   statisticsRpc,
   statisticsSchema,
   preferencesSchema,
+  parseMemberStatistics,
+  usageTime,
 } from "@/lib/account/statistics";
 import styles from "./statistics.module.css";
 
+/** Legacy bookmarks still work; normal entry opens in-place from ProfileButton. */
 export function MemberStatistics() {
+  const router = useRouter();
   return (
-    <AccountGate next="/statistics">{() => <StatisticsContent />}</AccountGate>
+    <AccountGate next="/statistics">
+      {() => (
+        <MemberStatisticsDialog onClose={() => router.replace("/lobby")} />
+      )}
+    </AccountGate>
+  );
+}
+export function MemberStatisticsDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal
+      open
+      title="สถิติสมาชิก"
+      description="เวลาใช้แอปและกิจกรรมเพลงสะสม · เรียงตามเวลาใช้งาน"
+      className={styles.dialog}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <StatisticsContent />
+    </Modal>
   );
 }
 function StatisticsContent() {
@@ -36,7 +59,7 @@ function StatisticsContent() {
       if (busy || abort.signal.aborted) return;
       busy = true;
       try {
-        const result = statisticsSchema.parse(
+        const result = parseMemberStatistics(
           await statisticsRpc(
             "member_statistics",
             { p_offset: offset },
@@ -57,22 +80,25 @@ function StatisticsContent() {
       }
     }
     void load();
-    const timer = window.setInterval(() => {
+    const refresh = () => {
       if (!document.hidden) void load();
-    }, 15000);
+    };
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
     return () => {
       abort.abort();
       window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
     };
   }, [offset, retry]);
   async function save() {
-    if (saving) return;
+    if (saving || !data?.preferences) return;
     setSaving(true);
     setNotice("");
     try {
       const args = preferencesSchema.parse({
-        p_genre: genre ?? data?.preferences.genre ?? "",
-        p_artist: artist ?? data?.preferences.artist ?? "",
+        p_genre: genre ?? data.preferences.genre,
+        p_artist: artist ?? data.preferences.artist,
       });
       await statisticsRpc(
         "save_music_preferences",
@@ -92,125 +118,163 @@ function StatisticsContent() {
     setOffset(next);
   }
   return (
-    <div className={`page-container ${styles.page}`}>
-      <header className="site-header">
-        <Brand href="/lobby" />
-        <ProfileButton />
-      </header>
-      <main id="main-content">
-        <Link href="/lobby">กลับหน้าหลัก</Link>
-        <h1>สถิติสมาชิก</h1>
-        <p>เวลาใช้แอปและกิจกรรมเพลงสะสมของสมาชิกทั้งหมด · เรียงตามเวลาใช้งาน</p>
-        <p className={styles.note}>
-          เริ่มนับหลังเปิดระบบสถิติ ไม่ย้อนหลัง · เวลาแสดงหน้าแอปโดยประมาณ ไม่ใช่เวลาฟัง ·
-          เพลงนับเมื่อห้องเล่นจบ ไม่รวมกดข้ามหรือเพลงซ้ำในวันเดียวกัน
+    <div className={styles.content}>
+      {error ? (
+        <div role="alert" className={styles.empty}>
+          <p>{error}</p>
+          <Button
+            variant="outline"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            โหลดสถิติใหม่
+          </Button>
+        </div>
+      ) : !data ? (
+        <p role="status" className={styles.empty}>
+          กำลังโหลดสถิติ…
         </p>
-        {error ? (
-          <div role="alert">
-            <p>{error}</p>
-            <Button
-              variant="outline"
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              โหลดสถิติใหม่
-            </Button>
-          </div>
-        ) : !data ? (
-          <p role="status">กำลังโหลดสถิติ…</p>
-        ) : (
-          <>
-            <p>สมาชิกทั้งหมด {data.total.toLocaleString("th-TH")} คน</p>
-            <div
-              className={styles.tableWrap}
-              tabIndex={0}
-              role="region"
-              aria-label="สถิติการใช้งานสมาชิก"
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>สมาชิก</th>
-                    <th>ใช้งานแอป</th>
-                    <th>เพลงที่เล่นจบ</th>
-                    <th>แนวเพลงที่ชอบ</th>
-                    <th>ศิลปินที่ชอบ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((item, index) => (
-                    <tr key={`${offset}:${index}`}>
-                      <th scope="row">
-                        {item.displayName}
-                        {item.self && <small>คุณ</small>}
-                      </th>
-                      <td>
-                        {(item.seconds / 3600).toLocaleString("th-TH", {
-                          maximumFractionDigits: 1,
-                        })}{" "}
-                        ชม.
-                      </td>
-                      <td>{item.songs.toLocaleString("th-TH")} เพลง</td>
-                      <td>{item.genre || "ยังไม่มีข้อมูล"}</td>
-                      <td>{item.artist || "ยังไม่มีข้อมูล"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      ) : (
+        <>
+          <div className={styles.summary}>
+            <div>
+              <Users size={22} aria-hidden="true" />
+              <span>
+                สมาชิกทั้งหมด
+                <strong>{data.total.toLocaleString("th-TH")} คน</strong>
+              </span>
             </div>
-            <nav className={styles.pagination} aria-label="หน้าสถิติสมาชิก">
-              <Button
-                variant="outline"
-                disabled={offset === 0}
-                onClick={() => move(Math.max(0, offset - 25))}
-              >
-                ก่อนหน้า
-              </Button>
-              <span>หน้า {Math.floor(offset / 25) + 1}</span>
-              <Button
-                variant="outline"
-                disabled={offset + 25 >= data.total || offset >= 100000}
-                onClick={() => move(offset + 25)}
-              >
-                ถัดไป
-              </Button>
-            </nav>
-            <form
-              className={styles.preferences}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
+            <div>
+              <Trophy size={22} aria-hidden="true" />
+              <span>
+                อันดับตามเวลาใช้แอป<strong>สะสมตั้งแต่เริ่มนับ</strong>
+              </span>
+            </div>
+          </div>
+          <section aria-label="สถิติการใช้งานสมาชิก" className={styles.members}>
+            {data.total === 0 && <p className={styles.empty}>ยังไม่มีสถิติสมาชิก</p>}
+            <ol start={offset + 1} className={styles.list}>
+              {data.items.map((item, index) => (
+                <li
+                  key={`${offset}:${index}`}
+                  className={`${styles.member} ${item.self ? styles.self : ""}`}
+                >
+                  <span
+                    className={`${styles.rank} ${offset + index < 3 ? styles.podium : ""}`}
+                    aria-label={`อันดับ ${offset + index + 1}`}
+                  >
+                    {offset + index + 1}
+                  </span>
+                  <div className={styles.memberBody}>
+                    <div className={styles.memberHeading}>
+                      <h3>{item.displayName}</h3>
+                      {item.self && <span className={styles.you}>คุณ</span>}
+                    </div>
+                    <div className={styles.metrics}>
+                      <span>
+                        <Clock3 size={14} aria-hidden="true" />
+                        {usageTime(item.seconds)}
+                      </span>
+                      <span>
+                        <Music2 size={14} aria-hidden="true" />
+                        {item.songs.toLocaleString("th-TH")} เพลง
+                      </span>
+                    </div>
+                    <div className={styles.tastes}>
+                      <span>แนวเพลง: {item.genre || "ยังไม่ระบุ"}</span>
+                      <span>ศิลปินที่ชอบ: {item.artist || "ยังไม่ระบุ"}</span>
+                    </div>
+                    {item.topSong && (
+                      <p className={styles.topSong}>
+                        เล่นจบบ่อย:{" "}
+                        <a
+                          href={`https://www.youtube.com/watch?v=${item.topSong.videoId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {item.topSong.title || "ดูวิดีโอบน YouTube"}
+                        </a>
+                        <span> · {item.topSong.days} วัน</span>
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+          <nav className={styles.pagination} aria-label="หน้าสถิติสมาชิก">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={offset === 0}
+              onClick={() => move(Math.max(0, offset - 25))}
             >
-              <h2>ความชอบของฉัน</h2>
-              <p>
-                ข้อมูลที่คุณระบุเอง แสดงให้สมาชิกเห็น ไม่วิเคราะห์หรือเดาจากชื่อวิดีโอ
-                เว้นว่างเพื่อลบข้อมูลได้
-              </p>
-              <label>
-                แนวเพลงที่ชอบ
-                <input
-                  value={genre ?? data.preferences.genre}
-                  maxLength={40}
-                  onChange={(event) => setGenre(event.target.value)}
-                  placeholder="เช่น ป๊อป / ร็อก"
-                />
-              </label>
-              <label>
-                ศิลปินที่ชอบ
-                <input
-                  value={artist ?? data.preferences.artist}
-                  maxLength={80}
-                  onChange={(event) => setArtist(event.target.value)}
-                />
-              </label>
-              <Button type="submit" disabled={saving}>
-                {saving ? "กำลังบันทึก…" : "บันทึกความชอบ"}
-              </Button>
-              {notice && <p role="status">{notice}</p>}
-            </form>
-          </>
-        )}
-      </main>
+              ก่อนหน้า
+            </Button>
+            <span>หน้า {Math.floor(offset / 25) + 1}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={offset + 25 >= data.total || offset >= 100000}
+              onClick={() => move(offset + 25)}
+            >
+              ถัดไป
+            </Button>
+          </nav>
+          <details className={styles.note}>
+            <summary>ข้อมูลนี้นับอย่างไร?</summary>
+            <p>
+              เริ่มนับหลังเปิดระบบ ไม่ย้อนหลัง · เวลาแสดงหน้าแอปโดยประมาณ ไม่ใช่เวลาฟัง
+              และไม่รวมซ่อนแท็บ
+            </p>
+            <p>
+              เพลงนับเมื่อห้องเล่นจบ ไม่รวมกดข้ามหรือเพลงซ้ำในวันเดียวกัน ·
+              เพลงที่เล่นจบบ่อยเรียงตามจำนวนวันที่มีบันทึก ไม่ยืนยันว่าได้ยินเสียงจริง
+            </p>
+            <p>
+              แนวเพลงและศิลปินที่ชอบเป็นข้อมูลที่สมาชิกระบุเอง ไม่ใช่การวิเคราะห์ศิลปินที่ฟังบ่อย
+            </p>
+          </details>
+          {data.preferences ? (
+            <details className={styles.preferences}>
+              <summary>แก้ไขความชอบของฉัน</summary>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save();
+                }}
+              >
+                <p>ข้อมูลที่คุณระบุเอง แสดงให้สมาชิกเห็น เว้นว่างเพื่อลบข้อมูลได้</p>
+                <label>
+                  แนวเพลงที่ชอบ
+                  <input
+                    value={genre ?? data.preferences.genre}
+                    maxLength={40}
+                    onChange={(event) => setGenre(event.target.value)}
+                    placeholder="เช่น ป๊อป / ร็อก"
+                  />
+                </label>
+                <label>
+                  ศิลปินที่ชอบ
+                  <input
+                    value={artist ?? data.preferences.artist}
+                    maxLength={80}
+                    onChange={(event) => setArtist(event.target.value)}
+                  />
+                </label>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "กำลังบันทึก…" : "บันทึกความชอบ"}
+                </Button>
+                {notice && <p role="status">{notice}</p>}
+              </form>
+            </details>
+          ) : (
+            <p className={styles.legacy}>
+              ระบบสถิติรุ่นนี้ยังไม่ส่งข้อมูลความชอบส่วนตัว จึงยังแก้ไขจากหน้านี้ไม่ได้
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }

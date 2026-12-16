@@ -1,78 +1,187 @@
-.page main {
-  max-width: 1100px;
-  margin: 32px auto;
+.dialog.dialog {
+  width: min(760px, 100%);
+  max-height: 90dvh;
   display: grid;
-  gap: 20px;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #29454c;
+  background: #0c1a26;
+  color: #edf5f7;
 }
-.page h1 {
-  font-size: clamp(25px, 4vw, 36px);
-  color: #f3f8ff;
+.dialog > header {
+  padding: 20px 24px;
+  border-bottom: 1px solid #233a48;
 }
-.page p {
-  color: #b8c5d5;
-  line-height: 1.8;
-  font-size: 14px;
+.content {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 20px 24px;
+  display: grid;
+  gap: 18px;
+  overscroll-behavior: contain;
 }
-.page a {
-  color: #70edc7;
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
-.note {
-  padding: 14px;
-  background: #142337;
-  border-radius: 12px;
-}
-.tableWrap {
-  overflow-x: auto;
-  border: 1px solid #29394b;
-  border-radius: 16px;
-  background: #101e30;
-}
-.tableWrap table {
-  width: 100%;
-  min-width: 660px;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-.tableWrap :is(th, td) {
-  text-align: left;
+.summary > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 16px;
-  border-bottom: 1px solid #29394b;
+  background: linear-gradient(135deg, #143a3b, #102631);
+  border: 1px solid #28504e;
+  border-radius: 14px;
+}
+.summary svg {
+  color: #67e8bd;
+  flex-shrink: 0;
+}
+.summary span {
+  font-size: 12px;
+  color: #b1c9cd;
+}
+.summary strong {
+  display: block;
+  font-size: 17px;
+  color: #f3fbfa;
+  margin-top: 4px;
+}
+.list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.member {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #243b4d;
+  border-radius: 14px;
+  background: #101f2e;
+}
+.self {
+  border-color: #397b70;
+  background: #112a30;
+}
+.rank {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #1a3040;
+  color: #b9cbd5;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.podium {
+  color: #8bf2ce;
+  background: #204b43;
+}
+.memberBody {
+  min-width: 0;
+  flex: 1;
   overflow-wrap: anywhere;
 }
-.tableWrap thead {
-  color: #70edc7;
+.memberHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.tableWrap th {
-  max-width: 260px;
+.memberHeading h3 {
+  font-size: 15px;
+  font-weight: 650;
+  color: white;
 }
-.tableWrap small {
-  display: inline-block;
-  margin-left: 8px;
+.you {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #205348;
+  color: #9cf5d5;
   font-size: 11px;
-  color: #70edc7;
+  flex-shrink: 0;
+}
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 8px;
+  color: #d2e8ec;
+  font-size: 13px;
+}
+.metrics > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.metrics svg {
+  color: #68cbb3;
+  flex-shrink: 0;
+}
+.tastes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: #abc0cb;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.topSong {
+  font-size: 12px;
+  color: #b6cbd3;
+  margin-top: 8px;
+  line-height: 1.8;
+}
+.topSong a {
+  color: #82ebca;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .pagination {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
+  font-size: 13px;
 }
+.note,
 .preferences {
-  display: grid;
-  gap: 16px;
-  max-width: 600px;
-  border: 1px solid #29394b;
-  border-radius: 16px;
-  padding: 20px;
-  background: #101e30;
+  padding: 14px 16px;
+  background: #102331;
+  border: 1px solid #273d4d;
+  border-radius: 12px;
+  min-width: 0;
 }
-.preferences h2 {
-  font-size: 20px;
+.note summary,
+.preferences summary {
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 24px;
+  color: #d4e7eb;
+}
+.note p,
+.preferences p,
+.legacy {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #adc1cd;
+  margin-top: 10px;
+}
+.preferences form {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
 }
 .preferences label {
   display: grid;
-  gap: 8px;
-  font-size: 14px;
+  gap: 6px;
+  font-size: 13px;
 }
 .preferences input {
   width: 100%;
@@ -80,7 +189,34 @@
   min-height: 44px;
   padding: 10px;
   background: #0b1620;
-  border: 1px solid #34465b;
+  border: 1px solid #425d6b;
   border-radius: 8px;
-  color: #fff;
+  color: white;
+}
+.empty {
+  padding: 24px 0;
+  display: grid;
+  gap: 16px;
+  color: #b9cbd5;
+  line-height: 1.8;
+}
+@media (max-width: 480px) {
+  .dialog > header {
+    padding: 16px;
+  }
+  .content {
+    padding: 14px;
+    gap: 14px;
+  }
+  .summary {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .summary > div {
+    padding: 12px;
+  }
+  .member {
+    padding: 12px;
+    gap: 10px;
+  }
 }

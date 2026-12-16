@@ -944,6 +944,45 @@ test("iPhone-style fullscreen fallback fills the viewport and exits without repl
   expect(room.state.rev).toBe(revision);
 });
 
+test("member statistics opens over the room without remounting playback or changing membership", async ({
+  page,
+}) => {
+  await page.route("**/rest/v1/rpc/my_statistics_access", (route) =>
+    route.fulfill({ json: { statistics: true, appTime: true } }),
+  );
+  await page.route("**/rest/v1/rpc/member_statistics", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        items: [
+          {
+            displayName: "สมาชิกห้อง",
+            self: true,
+            seconds: 1800,
+            songs: 1,
+            genre: "",
+            artist: "",
+          },
+        ],
+      },
+    }),
+  );
+  const { room, counts } = await fixture(page);
+  const iframe = await page.locator("iframe").elementHandle();
+  const revision = room.state.rev;
+  const joins = counts.joins;
+  const url = page.url();
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await page.getByRole("menuitem", { name: "สถิติสมาชิก", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "สถิติสมาชิก" });
+  await expect(dialog).toContainText("30 นาที");
+  await expect(page).toHaveURL(url);
+  await dialog.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
+  expect(room.state.rev).toBe(revision);
+  expect(counts.joins).toBe(joins);
+});
+
 test("the room has no PiP help or floating player controls and retains its main iframe", async ({
   page,
 }) => {

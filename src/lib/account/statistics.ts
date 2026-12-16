@@ -6,10 +6,12 @@ export const statisticsAccessSchema = z.object({
   appTime: z.boolean(),
 });
 export const statisticsSchema = z.object({
-  preferences: z.object({
-    genre: z.string().max(40),
-    artist: z.string().max(80),
-  }),
+  preferences: z
+    .object({
+      genre: z.string().max(40),
+      artist: z.string().max(80),
+    })
+    .optional(),
   total: z.number().int().nonnegative(),
   items: z
     .array(
@@ -20,10 +22,33 @@ export const statisticsSchema = z.object({
         songs: z.number().int().nonnegative(),
         genre: z.string().max(40),
         artist: z.string().max(80),
+        topSong: z
+          .object({
+            videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/),
+            title: z.string().max(300).nullable(),
+            days: z.number().int().positive(),
+          })
+          .nullable()
+          .optional(),
       }),
     )
     .max(25),
 });
+export function parseMemberStatistics(value: unknown) {
+  const parsed = statisticsSchema.safeParse(value);
+  if (!parsed.success)
+    throw new Error("รูปแบบข้อมูลสถิติไม่ตรงกับระบบ กรุณาโหลดใหม่หรือให้ผู้ดูแลตรวจฐานข้อมูล");
+  return parsed.data;
+}
+export function usageTime(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "0 นาที";
+  const minutes = Math.floor(seconds / 60);
+  if (!minutes) return "ไม่ถึง 1 นาที";
+  const hours = Math.floor(minutes / 60);
+  return hours
+    ? `${hours.toLocaleString("th-TH")} ชม.${minutes % 60 ? ` ${minutes % 60} นาที` : ""}`
+    : `${minutes} นาที`;
+}
 export const preferencesSchema = z
   .object({
     p_genre: z

@@ -32,6 +32,7 @@ import {
   type RewardSection,
 } from "@/lib/account/rewards";
 import { RewardsDialog } from "./rewards-dialog";
+import { MemberStatisticsDialog } from "./member-statistics";
 import rewardStyles from "./rewards.module.css";
 import {
   statisticsRpc,
@@ -70,6 +71,7 @@ export function ProfileButton() {
   const [rewards, setRewards] = useState<Rewards | null>(null);
   const checkinPending = rewards?.access.daily === true && !rewards.checkedIn;
   const [statisticsAvailable, setStatisticsAvailable] = useState(false);
+  const [statisticsOpen, setStatisticsOpen] = useState(false);
   const [rewardSection, setRewardSection] = useState<RewardSection | null>(
     null,
   );
@@ -351,7 +353,7 @@ export function ProfileButton() {
               <Menu.Item
                 disabled={!statisticsAvailable}
                 className={styles.menuItem}
-                onClick={() => router.push("/statistics")}
+                onClick={() => setStatisticsOpen(true)}
               >
                 <Trophy aria-hidden="true" />
                 <span>สถิติสมาชิก</span>
@@ -394,6 +396,9 @@ export function ProfileButton() {
         <p role="alert" className={styles.menuFeedback}>
           {logoutError}
         </p>
+      )}
+      {statisticsOpen && (
+        <MemberStatisticsDialog onClose={() => setStatisticsOpen(false)} />
       )}
       <Modal
         open={open}
