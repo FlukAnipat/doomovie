@@ -22,6 +22,7 @@ import {
   screenCaptureOptions,
 } from "@/lib/screen/contracts";
 import styles from "./screen-share.module.css";
+import { usePlayerFullscreen } from "@/hooks/use-player-fullscreen";
 
 export function ScreenShare({
   roomId,
@@ -54,6 +55,12 @@ export function ScreenShare({
   const [allowed, setAllowed] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const screenFullscreen = usePlayerFullscreen(
+    mainScreenRoot,
+    video,
+    sharing || viewing,
+  );
+  const exitScreenFullscreen = screenFullscreen.exitInPage;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [muted, setMuted] = useState(false);
@@ -89,6 +96,7 @@ export function ScreenShare({
     [],
   );
   const clear = useCallback(() => {
+    exitScreenFullscreen();
     generation.current++;
     watching.current = false;
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -104,7 +112,7 @@ export function ScreenShare({
       setViewing(false);
       setStatus("");
     }
-  }, []);
+  }, [exitScreenFullscreen]);
   const stop = useCallback(async () => {
     const old = session.current;
     clear();
@@ -437,13 +445,8 @@ export function ScreenShare({
     }
   }
   function showFullscreen() {
-    const target = mainScreenRoot.current ?? video.current;
-    if (!target?.requestFullscreen) {
-      setError("ใช้ปุ่มเต็มจอที่วิดีโอบนอุปกรณ์นี้");
-      return;
-    }
-    void target
-      .requestFullscreen()
+    void screenFullscreen
+      .toggle()
       .catch(() => setError("เปิดเต็มจอไม่ได้ ลองใช้ปุ่มเต็มจอที่วิดีโอ"));
   }
   const mainScreen =
@@ -453,7 +456,16 @@ export function ScreenShare({
         className={styles.mainStage}
         role="region"
         aria-label="จอหลักสำหรับแชร์หน้าจอ"
+        data-player-fullscreen={screenFullscreen.inPage ? "true" : undefined}
       >
+        {screenFullscreen.inPage && (
+          <button
+            className="player-fullscreen-exit"
+            onClick={screenFullscreen.exitInPage}
+          >
+            ออกจากเต็มจอ
+          </button>
+        )}
         <video
           ref={attachVideo}
           autoPlay

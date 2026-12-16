@@ -7,6 +7,55 @@ import { playbackTime } from "@/components/room/playback-controls";
 
 afterEach(() => vi.unstubAllGlobals());
 describe("progressive player fullscreen", () => {
+  it("uses the page fallback when iPhone cannot fullscreen an iframe container", async () => {
+    vi.stubGlobal("document", {
+      fullscreenEnabled: false,
+      fullscreenElement: null,
+    });
+    const fallback = vi.fn();
+    const enter = vi.fn();
+    await togglePlayerFullscreen(
+      {} as HTMLElement,
+      {
+        hidden: true,
+        webkitEnterFullscreen: enter,
+      } as unknown as NativeFullscreenVideo,
+      fallback,
+    );
+    expect(enter).not.toHaveBeenCalled();
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+  it("falls back when native iOS fullscreen rejects a live stream", async () => {
+    vi.stubGlobal("document", {
+      fullscreenEnabled: false,
+      fullscreenElement: null,
+    });
+    const fallback = vi.fn();
+    await togglePlayerFullscreen(
+      {} as HTMLElement,
+      {
+        webkitEnterFullscreen: () => {
+          throw new Error("not supported");
+        },
+      } as unknown as NativeFullscreenVideo,
+      fallback,
+    );
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+  it("falls back after a rejected standard fullscreen request", async () => {
+    vi.stubGlobal("document", { fullscreenElement: null });
+    const fallback = vi.fn();
+    await togglePlayerFullscreen(
+      {
+        requestFullscreen: async () => {
+          throw new Error("denied");
+        },
+      } as unknown as HTMLElement,
+      null,
+      fallback,
+    );
+    expect(fallback).toHaveBeenCalledOnce();
+  });
   it("uses standard fullscreen and exits only the local stage", async () => {
     const requestFullscreen = vi.fn(async () => {});
     const exitFullscreen = vi.fn(async () => {});

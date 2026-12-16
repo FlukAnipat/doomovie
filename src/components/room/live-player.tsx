@@ -10,7 +10,7 @@ import { playbackStateSchema } from "@/lib/player/state";
 import type { Room } from "@/lib/room/realtime-model";
 import styles from "./live-room.module.css";
 import { PlaybackControls } from "./playback-controls";
-import { togglePlayerFullscreen } from "@/lib/player/fullscreen";
+import { usePlayerFullscreen } from "@/hooks/use-player-fullscreen";
 import { YouTubeDisclosure } from "@/components/video-source/youtube-consent";
 import { RoomSourceContext } from "./room-source-context";
 import { sourceMenu, sourceSection } from "@/lib/source/sections";
@@ -107,27 +107,14 @@ export function LivePlayer({
     enqueue: queue.enqueue,
   });
   const stage = useRef<HTMLDivElement>(null);
-  const [fullscreen, setFullscreen] = useState(false);
+  const { fullscreen, inPage, exitInPage, toggle } = usePlayerFullscreen(
+    stage,
+    videoRef,
+  );
   const [localNotice, setLocalNotice] = useState("");
-  useEffect(() => {
-    const changed = () =>
-      setFullscreen(document.fullscreenElement === stage.current);
-    const video = videoRef.current;
-    const nativeEnter = () => setFullscreen(true);
-    const nativeExit = () => setFullscreen(false);
-    document.addEventListener("fullscreenchange", changed);
-    video?.addEventListener("webkitbeginfullscreen", nativeEnter);
-    video?.addEventListener("webkitendfullscreen", nativeExit);
-    return () => {
-      document.removeEventListener("fullscreenchange", changed);
-      video?.removeEventListener("webkitbeginfullscreen", nativeEnter);
-      video?.removeEventListener("webkitendfullscreen", nativeExit);
-    };
-  }, [videoRef]);
   async function toggleFullscreen() {
     try {
-      if (stage.current)
-        await togglePlayerFullscreen(stage.current, videoRef.current);
+      await toggle();
     } catch (error) {
       setLocalNotice(
         error instanceof Error ? error.message : "เปิดเต็มจอไม่สำเร็จ",
@@ -259,7 +246,16 @@ export function LivePlayer({
                 ref={stage}
                 className={`${styles.stage} ${styles.videoStage} ${isYouTube && !player.chatOnly && youtubeConsent ? styles.youtubeStage : ""}`}
                 data-testid="live-room-stage"
+                data-player-fullscreen={inPage ? "true" : undefined}
               >
+                {inPage && (
+                  <button
+                    className="player-fullscreen-exit"
+                    onClick={exitInPage}
+                  >
+                    ออกจากเต็มจอ
+                  </button>
+                )}
                 <div ref={setScreenTarget} className={styles.screenStage} />
                 <video
                   ref={videoRef}

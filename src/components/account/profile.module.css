@@ -289,3 +289,12 @@
     padding: 16px;
   }
 }
+.checkinDot {
+  display: inline-block;
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5252;
+  box-shadow: 0 0 0 2px #122431;
+}

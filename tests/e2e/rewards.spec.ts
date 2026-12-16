@@ -56,6 +56,7 @@ test("daily reward, achievement, confirmed purchase, owned cosmetics and ledger 
     }[],
   };
   let purchases = 0;
+  let failFirstCheckin = true;
   await page.route("**/rest/v1/rpc/my_daily_music_activity", (route) =>
     route.fulfill({
       json: {
@@ -84,6 +85,10 @@ test("daily reward, achievement, confirmed purchase, owned cosmetics and ledger 
   );
   await page.route("**/rest/v1/rpc/claim_daily_reward", (route) => {
     expect(route.request().postDataJSON() || {}).toEqual({});
+    if (failFirstCheckin) {
+      failFirstCheckin = false;
+      return route.fulfill({ status: 503, json: { code: "unavailable" } });
+    }
     if (!data.checkedIn) {
       data.checkedIn = true;
       data.coins += 5;
@@ -136,18 +141,37 @@ test("daily reward, achievement, confirmed purchase, owned cosmetics and ledger 
     await page.getByRole("menuitem", { name, exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
   }
-  await open("ภารกิจประจำวัน");
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await expect(page.getByTestId("checkin-reminder")).toBeVisible();
+  await expect(page.getByTestId("daily-checkin-reminder")).toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "ภารกิจประจำวัน", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toBeVisible();
   const missions = page.getByRole("region", { name: "ภารกิจเพลงประจำวัน" });
   await expect(missions).toContainText("เพิ่มเพลงเข้าคิวอย่างน้อย 4 เพลง");
   await expect(
     missions.getByRole("progressbar", { name: "ฟังเพลงอย่างน้อย 3 เพลง" }),
   ).toHaveAttribute("value", "1");
   await expect(missions).toContainText("ไม่มีเหรียญหรือ XP");
+  // Opening or dismissing the missions does not acknowledge the check-in.
+  await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  await expect(page.getByTestId("checkin-reminder")).toBeVisible();
+  await open("ภารกิจประจำวัน");
+  await page.getByRole("button", { name: "เช็กอินรับรางวัล" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  await expect(page.getByTestId("checkin-reminder")).toBeVisible();
+  await open("ภารกิจประจำวัน");
   await page.getByRole("button", { name: "เช็กอินรับรางวัล" }).click();
   await expect(
     page.getByRole("button", { name: "รับรางวัลวันนี้แล้ว" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "ปิดหน้าต่าง" }).click();
+  await expect(page.getByTestId("checkin-reminder")).toHaveCount(0);
+  await page.getByRole("button", { name: "โปรไฟล์", exact: true }).click();
+  await expect(page.getByTestId("daily-checkin-reminder")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await open("ความสำเร็จและรางวัล");
   await page.getByRole("button", { name: "รับรางวัล", exact: true }).click();
   await expect(

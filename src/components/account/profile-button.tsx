@@ -68,6 +68,7 @@ export function ProfileButton() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [rewards, setRewards] = useState<Rewards | null>(null);
+  const checkinPending = rewards?.access.daily === true && !rewards.checkedIn;
   const [statisticsAvailable, setStatisticsAvailable] = useState(false);
   const [rewardSection, setRewardSection] = useState<RewardSection | null>(
     null,
@@ -104,15 +105,21 @@ export function ProfileButton() {
     }
   }, []);
   useEffect(() => {
-    if (!menuOpen && !rewardSection) return;
     const refresh = () => {
       if (!document.hidden) void loadRewards();
     };
-    const timer = window.setInterval(refresh, 5000);
+    // Refresh the header reminder too, including after midnight or a check-in
+    // on another device. The server remains the authority for today's status.
+    const timer = window.setInterval(
+      refresh,
+      menuOpen || rewardSection ? 5000 : 60000,
+    );
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [menuOpen, rewardSection, loadRewards]);
   const request = useRef(0);
@@ -268,6 +275,14 @@ export function ProfileButton() {
             </span>
           </span>
           <ChevronDown className={styles.triggerChevron} aria-hidden="true" />
+          {checkinPending && (
+            <span
+              className={styles.checkinDot}
+              data-testid="checkin-reminder"
+              aria-hidden="true"
+              title="ยังไม่ได้เช็กอินวันนี้"
+            />
+          )}
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner
@@ -297,9 +312,17 @@ export function ProfileButton() {
                 disabled={!rewards?.access.daily}
                 className={styles.menuItem}
                 onClick={() => setRewardSection("daily")}
+                aria-description={checkinPending ? "ยังไม่ได้เช็กอินวันนี้" : undefined}
               >
                 <ListChecks aria-hidden="true" />
                 <span>ภารกิจประจำวัน</span>
+                {checkinPending && (
+                  <span
+                    className={styles.checkinDot}
+                    data-testid="daily-checkin-reminder"
+                    aria-hidden="true"
+                  />
+                )}
               </Menu.Item>
               <Menu.Item
                 disabled={!rewards?.access.achievements}

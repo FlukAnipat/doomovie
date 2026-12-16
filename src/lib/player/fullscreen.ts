@@ -8,6 +8,7 @@ export type NativeFullscreenVideo = HTMLVideoElement & {
 export async function togglePlayerFullscreen(
   stage: HTMLElement,
   video: NativeFullscreenVideo | null,
+  fallback?: () => void,
 ) {
   if (document.fullscreenElement === stage) {
     await document.exitFullscreen();
@@ -25,9 +26,14 @@ export async function togglePlayerFullscreen(
       // Older mobile Safari may only allow the video element's native player.
     }
   }
-  if (video?.webkitEnterFullscreen) {
-    video.webkitEnterFullscreen();
-    return;
+  if (video?.webkitEnterFullscreen && !video.hidden) {
+    try {
+      video.webkitEnterFullscreen();
+      return;
+    } catch {
+      // Live streams and not-yet-ready videos can reject native fullscreen.
+    }
   }
+  if (fallback) return fallback();
   throw new Error("เบราว์เซอร์นี้ไม่อนุญาตให้เปิดเต็มจอ ลองหมุนจอหรือเปิดใน Safari/Chrome");
 }

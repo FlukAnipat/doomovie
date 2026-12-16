@@ -179,6 +179,9 @@
   width: 100vw;
   height: 100dvh;
 }
+.mainStage[data-player-fullscreen="true"] .stageToolbar {
+  top: calc(60px + env(safe-area-inset-top));
+}
 .stageToolbar {
   position: absolute;
   inset: 0 0 auto;

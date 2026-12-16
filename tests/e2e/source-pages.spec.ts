@@ -145,6 +145,23 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
   await expect(
     guest.getByText("หน้าจอที่เจ้าของห้องแชร์", { exact: true }),
   ).toBeVisible();
+  await guest.evaluate(() => {
+    Object.defineProperty(document, "fullscreenEnabled", {
+      configurable: true,
+      get: () => false,
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, "webkitEnterFullscreen", {
+      configurable: true,
+      value: () => {
+        throw new Error("Live stream native fullscreen unavailable");
+      },
+    });
+  });
+  await guest.getByRole("button", { name: "ขยายจอหลัก", exact: true }).click();
+  await expect(
+    guest.getByRole("region", { name: "จอหลักสำหรับแชร์หน้าจอ", exact: true }),
+  ).toHaveAttribute("data-player-fullscreen", "true");
+  await guest.getByRole("button", { name: "ออกจากเต็มจอ", exact: true }).click();
   await guest
     .getByRole("button", { name: "เปิดเสียงจอหลัก", exact: true })
     .click();
@@ -736,6 +753,45 @@ test("favorites dropdown creates private custom categories and checks a song int
   await expect(favorites.getByRole("listitem")).toHaveCount(0);
   await page.getByLabel("หมวดรายการโปรด", { exact: true }).selectOption("all");
   await expect(favorites.getByRole("listitem")).toHaveCount(1);
+});
+
+test("iPhone-style fullscreen fallback fills the viewport and exits without replacing YouTube or writing room state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "fullscreenEnabled", {
+      configurable: true,
+      get: () => false,
+    });
+  });
+  const { room } = await fixture(page);
+  const iframe = await page.locator("iframe").elementHandle();
+  const revision = room.state.rev;
+  const enter = page.getByRole("button", { name: "ดูเต็มจอ", exact: true });
+  await enter.click();
+  const stage = page.getByTestId("live-room-stage");
+  await expect(stage).toHaveAttribute("data-player-fullscreen", "true");
+  const box = await stage.boundingBox();
+  expect(box?.x).toBe(0);
+  expect(box?.y).toBe(0);
+  expect(box?.width).toBe(390);
+  expect(box?.height).toBe(844);
+  const frameBox = await page.locator("iframe").boundingBox();
+  expect(frameBox?.height).toBe(844);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(stage).toHaveCSS("height", "390px");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "ออกจากเต็มจอ", exact: true }).click();
+  await expect(stage).not.toHaveAttribute("data-player-fullscreen", "true");
+  expect(await page.evaluate(() => document.body.style.overflow)).not.toBe(
+    "hidden",
+  );
+  await enter.click();
+  await page.keyboard.press("Escape");
+  await expect(stage).not.toHaveAttribute("data-player-fullscreen", "true");
+  expect(await iframe!.evaluate((element) => element.isConnected)).toBe(true);
+  expect(room.state.rev).toBe(revision);
 });
 
 test("the room has no PiP help or floating player controls and retains its main iframe", async ({

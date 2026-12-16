@@ -1866,3 +1866,38 @@ input[type="range"] {
     scroll-behavior: auto !important;
   }
 }
+/* iPhone fallback: viewport presentation, not OS/browser-chrome fullscreen.
+   Keep the original iframe/video mounted so playback and user activation survive. */
+[data-player-fullscreen="true"] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  aspect-ratio: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  z-index: 10000 !important;
+  background: #050b12;
+}
+[data-player-fullscreen="true"] iframe {
+  width: 100% !important;
+  height: 100% !important;
+}
+.player-fullscreen-exit {
+  position: absolute;
+  z-index: 30;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #82949f;
+  border-radius: 8px;
+  background: #101e2f;
+  color: white;
+  cursor: pointer;
+}
