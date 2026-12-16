@@ -342,6 +342,27 @@ describe("serialized, cancellation-aware sync engine", () => {
     expect(h.views.at(-1)?.status).toBe("synced");
     h.engine.stop();
   });
+  it("does not seek twice when a cued YouTube song starts at the projected room time", async () => {
+    const h = setup();
+    h.adapter.supports = () => true;
+    vi.mocked(h.adapter.play).mockImplementation(async (_, start) => {
+      h.setSnapshot(snapshot({ position: start!.startSeconds }));
+      return "positioned" as const;
+    });
+    h.clock.mockReturnValue({ now: 1_040_000, uncertaintyMs: 10 });
+    h.engine.setConnected(true);
+    h.engine.accept(
+      state({ source: { provider: "youtube", ref: "abcdefghijk" } }),
+    );
+    await h.engine.flush();
+    expect(h.adapter.play).toHaveBeenCalledWith(expect.anything(), {
+      videoId: "abcdefghijk",
+      startSeconds: 50,
+    });
+    expect(h.adapter.seek).not.toHaveBeenCalled();
+    expect(h.views.at(-1)?.status).toBe("synced");
+    h.engine.stop();
+  });
   it("retries autoplay for a new song without retrying a blocked song on every revision", async () => {
     const h = setup();
     vi.mocked(h.adapter.play).mockRejectedValueOnce(

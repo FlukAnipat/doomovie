@@ -464,7 +464,10 @@ export class YouTubeAdapter implements PlayerAdapter {
     });
     this.check(action);
   }
-  async play(action: PlayerAction) {
+  async play(
+    action: PlayerAction,
+    start?: Parameters<PlayerAdapter["play"]>[1],
+  ) {
     this.check(action);
     if (this.autoplayBlocked) {
       recordPlaybackDiagnostic("app-play-blocked", { reason: "autoplay" });
@@ -488,6 +491,18 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (this.player?.getPlayerState() === 1) return;
     if (this.playAttemptToken === action.token) return;
     this.playAttemptToken = action.token;
+    // A newly cued song can be minutes behind after a tab switch. Start
+    // directly at the room clock rather than sounding the intro before seek.
+    if (
+      start &&
+      this.player?.loadVideoById &&
+      this.player.getPlayerState() === 5
+    ) {
+      this.transport = { state: 1, at: performance.now() };
+      recordPlaybackDiagnostic("transport", { state: 1 });
+      this.player.loadVideoById(start);
+      return "positioned" as const;
+    }
     // One request for this canonical action; ticks observe provider events
     // instead of repeatedly restarting a buffering/unstarted widget.
     if (this.transport?.state === 1) this.transport = null;

@@ -291,12 +291,21 @@ export class SyncEngine {
             ...plan.operations.filter((operation) => operation.type !== "play"),
           ]
         : plan.operations;
+    const seek = operations.find((operation) => operation.type === "seek");
+    let positioned = false;
     for (const operation of operations) {
       if (!action.isCurrent()) return;
       switch (operation.type) {
         case "play":
-          await this.adapter.play(action);
+          if (state.source.provider === "youtube" && seek) {
+            positioned =
+              (await this.adapter.play(action, {
+                videoId: state.source.ref,
+                startSeconds: seek.position,
+              })) === "positioned";
+          } else await this.adapter.play(action);
           if (!action.isCurrent()) return;
+          if (positioned) this.lastSeek = this.monotonicNow();
           if (
             state.source.provider === "youtube" &&
             !this.adapter.snapshot().playing
@@ -314,6 +323,7 @@ export class SyncEngine {
           await this.adapter.setPlaybackRate(operation.rate, action);
           break;
         case "seek":
+          if (positioned) break;
           if (state.source.provider === "youtube") {
             await this.adapter.seek(
               operation.position,

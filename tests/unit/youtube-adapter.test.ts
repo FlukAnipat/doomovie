@@ -47,6 +47,10 @@ function setup() {
     });
     isMuted = () => this.muted;
     state = -1;
+    loadVideoById = vi.fn(() => {
+      this.state = 3;
+      options.events.onStateChange({ data: 3, target: this });
+    });
     cueVideoById = vi.fn(() => {
       this.state = 5;
       options.events.onStateChange({ data: 5, target: this });
@@ -105,6 +109,36 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("starts a late cued song at room time once without an audible intro or audio changes", async () => {
+    const h = setup();
+    const load = h.adapter.load(
+      { provider: "youtube", ref: "abcdefghijk" },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const widget = h.instances[0]!;
+    h.adapter.setLocalAudio(37, false);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    const start = { videoId: "abcdefghijk", startSeconds: 42.5 };
+    await expect(h.adapter.play(h.action, start)).rejects.toMatchObject({
+      name: "PlayerTabHiddenError",
+    });
+    expect(widget.loadVideoById).not.toHaveBeenCalled();
+    Object.defineProperty(document, "visibilityState", { value: "visible" });
+    h.adapter.beginLocalRecovery();
+    expect(await h.adapter.play(h.action, start)).toBe("positioned");
+    await h.adapter.play(h.action, start);
+    expect(widget.loadVideoById).toHaveBeenCalledExactlyOnceWith(start);
+    expect(widget.playVideo).not.toHaveBeenCalled();
+    expect(widget.seekTo).not.toHaveBeenCalled();
+    expect(h.adapter.audioSnapshot()).toEqual({ volume: 37, muted: false });
+    h.adapter.dispose();
+  });
   it("does not reissue play on sync ticks while a provider attempt is pending", async () => {
     const h = setup();
     let now = 0;

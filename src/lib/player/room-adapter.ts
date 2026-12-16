@@ -45,8 +45,11 @@ export class RoomAdapter implements PlayerAdapter {
     this.active = null;
     await previous?.unload(action);
   }
-  async play(action: PlayerAction) {
-    await this.active?.play(action);
+  async play(
+    action: PlayerAction,
+    start?: Parameters<PlayerAdapter["play"]>[1],
+  ) {
+    return this.active?.play(action, start);
   }
   async pause(action: PlayerAction) {
     await this.active?.pause(action);

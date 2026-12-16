@@ -1,4 +1,5 @@
 export interface YouTubePlayer {
+  loadVideoById?: (options: { videoId: string; startSeconds: number }) => void;
   cueVideoById: (options: { videoId: string; startSeconds?: number }) => void;
   playVideo: () => void;
   pauseVideo: () => void;

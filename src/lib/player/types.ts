@@ -40,7 +40,10 @@ export interface PlayerAdapter {
   snapshot: () => PlayerSnapshot;
   load: (source: Source, action: PlayerAction) => Promise<void>;
   unload: (action: PlayerAction) => Promise<void>;
-  play: (action: PlayerAction) => Promise<void>;
+  play: (
+    action: PlayerAction,
+    start?: { videoId: string; startSeconds: number },
+  ) => Promise<void | "positioned">;
   pause: (action: PlayerAction) => Promise<void>;
   seek: (
     position: number,
