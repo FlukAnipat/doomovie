@@ -30,6 +30,7 @@ export const screenIceSchema = z.object({
 export const screenCaptureQuality = {
   frameRate: 60,
   bitrate: 30000000,
+  maxBitrate: 50000000,
 } as const;
 export const screenCaptureOptions = {
   video: {

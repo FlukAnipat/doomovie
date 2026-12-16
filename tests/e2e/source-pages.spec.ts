@@ -21,6 +21,9 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
         constructor(configuration?: RTCConfiguration) {
           super({ iceServers: [] });
           (
+            window as unknown as { testScreenPeer: RTCPeerConnection }
+          ).testScreenPeer = this;
+          (
             window as unknown as {
               testIceConfiguration: RTCConfiguration | undefined;
             }
@@ -170,6 +173,27 @@ test("screen sharing sends a synthetic captured tab to another member and stops 
   await expect(
     guest.getByText("หน้าจอที่เจ้าของห้องแชร์", { exact: true }),
   ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const peer = (
+          window as unknown as { testScreenPeer: RTCPeerConnection }
+        ).testScreenPeer;
+        return peer
+          .getSenders()
+          .find((sender) => sender.track?.kind === "video")
+          ?.getParameters();
+      }),
+    )
+    .toMatchObject({
+      degradationPreference: "maintain-resolution",
+      encodings: [
+        expect.objectContaining({
+          maxBitrate: 30000000,
+          scaleResolutionDownBy: 1,
+        }),
+      ],
+    });
   await expect(
     guest.getByLabel("ภาพหน้าจอที่แชร์", { exact: true }),
   ).toHaveJSProperty("muted", true);

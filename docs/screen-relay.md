@@ -37,6 +37,20 @@ members can receive reusable credentials valid for one hour. Revoking membership
 blocks new issuance but cannot revoke an already-issued coturn credential before
 expiry. Relaying one publisher to four receivers incurs server traffic.
 
+## Automatic picture quality
+
+Capture keeps the selected surface's native dimensions, requesting up to 60 fps.
+The sender prefers preserving resolution over frame rate, with no deliberate
+downscaling. The bitrate ceiling stays 30 Mbps for ordinary sources and grows with
+source pixels/frame rate up to 50 Mbps for large/4K sources. These are adaptive
+ceilings per viewer, not fixed upload rates or guaranteed image quality.
+Four viewers can require substantial upload and TURN traffic (up to 200 Mbps
+at the ceiling). Lower source resolution, weak Wi-Fi, CPU/decoder limitations,
+and relay throughput still limit results. No codec is forced, preserving Safari
+negotiation; unsupported encoder hints fall back without disconnecting the call.
+Share the specific window/tab rather than a whole large desktop when small text
+needs to be legible on a phone. No quality selector is added.
+
 ## Acceptance on actual devices
 
 1. Start capture on desktop Chrome/Edge and receive on iPhone Safari over Wi-Fi.

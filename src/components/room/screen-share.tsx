@@ -18,12 +18,12 @@ import {
   screenStatusSchema,
   screenDescriptionSchema,
   screenIceSchema,
-  screenCaptureQuality,
   screenCaptureOptions,
 } from "@/lib/screen/contracts";
 import styles from "./screen-share.module.css";
 import { usePlayerFullscreen } from "@/hooks/use-player-fullscreen";
 import { directScreenIce, screenIceConfigSchema } from "@/lib/screen/ice";
+import { configureScreenSender } from "@/lib/screen/quality";
 
 export function ScreenShare({
   roomId,
@@ -276,17 +276,7 @@ export function ScreenShare({
               const offer = await pc.createOffer();
               await pc.setLocalDescription(offer);
               for (const sender of pc.getSenders()) {
-                if (sender.track?.kind !== "video") continue;
-                const params = sender.getParameters();
-                if (params.encodings?.length) {
-                  params.encodings = params.encodings.map((encoding) => ({
-                    ...encoding,
-                    maxBitrate: screenCaptureQuality.bitrate,
-                    maxFramerate: screenCaptureQuality.frameRate,
-                    scaleResolutionDownBy: 1,
-                  }));
-                  await sender.setParameters(params).catch(() => {});
-                }
+                await configureScreenSender(sender);
               }
               await signal(entry.sender, "offer", {
                 type: offer.type,
@@ -319,6 +309,9 @@ export function ScreenShare({
                 pc.signalingState === "have-local-offer"
               ) {
                 await pc.setRemoteDescription(answer);
+                // Some engines expose encodings only after the answer.
+                for (const sender of pc.getSenders())
+                  await configureScreenSender(sender);
                 for (const ice of candidates.current.get(entry.sender) ?? [])
                   await pc.addIceCandidate(ice);
                 candidates.current.delete(entry.sender);
@@ -426,7 +419,11 @@ export function ScreenShare({
       session.current = { id: result, owner: self };
       stream.current = capture;
       capture.getVideoTracks().forEach((track) => {
-        track.contentHint = "detail";
+        try {
+          track.contentHint = "detail";
+        } catch {
+          // A browser may not support the optional encoder hint.
+        }
         track.onended = () => void stop();
       });
       if (video.current) {
