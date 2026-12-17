@@ -48,10 +48,14 @@ export function useRoomPlayer(
   const video = useRef<HTMLVideoElement>(null);
   const youtube = useRef<HTMLDivElement>(null);
   const windowHost = useRef<HTMLElement | null>(null);
-  const [playerHidden, setPlayerHidden] = useState(false);
+  const [allWindowsHidden, setAllWindowsHidden] = useState(false);
   const updateWindowVisibility = useCallback(() => {
-    const doc = windowHost.current?.ownerDocument ?? document;
-    setPlayerHidden(doc.visibilityState !== "visible");
+    // A regular player window can be covered by the room itself. In that
+    // case the next authorized song can start back in the visible room.
+    setAllWindowsHidden(
+      document.visibilityState !== "visible" &&
+        windowHost.current?.ownerDocument.visibilityState !== "visible",
+    );
   }, []);
   const runtime = useRef<Runtime | null>(null);
   const context = useRef({ room, self, connected, recovering });
@@ -586,7 +590,7 @@ export function useRoomPlayer(
     video,
     youtube,
     setYouTubeHost,
-    playerHidden,
+    allWindowsHidden,
     sync,
     playback,
     chatOnly,

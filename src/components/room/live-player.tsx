@@ -108,7 +108,7 @@ export function LivePlayer({
   const parsed = playbackStateSchema.safeParse(room.state);
   const canonical = player.playback ?? (parsed.success ? parsed.data : null);
   const source = canonical?.source;
-  const waitForPlayer = soloHost && player.playerHidden;
+  const waitForPlayer = soloHost && player.allWindowsHidden;
   const canControl =
     connected &&
     !screenActive &&
@@ -177,8 +177,26 @@ export function LivePlayer({
       player.audio.volume > 0,
     player.setYouTubeHost,
   );
-  const { surface } = playerWindow;
+  const { surface, close: closePlayerWindow } = playerWindow;
   const separate = !!surface && !surface.activate;
+  useEffect(() => {
+    if (!separate) return;
+    const blocked =
+      surface.automatic && player.sync.status === "awaiting-gesture";
+    if (!blocked && player.sync.status !== "awaiting-visible") return;
+    // Keep healthy playback in its original window. If Chrome covers it and
+    // the successor can't start there, the visible room can take over.
+    const restore = () => {
+      if (
+        document.visibilityState === "visible" &&
+        (blocked || surface.controls.ownerDocument.visibilityState === "hidden")
+      )
+        closePlayerWindow();
+    };
+    document.addEventListener("visibilitychange", restore);
+    restore();
+    return () => document.removeEventListener("visibilitychange", restore);
+  }, [separate, surface, player.sync.status, closePlayerWindow]);
   const waitingForNext =
     waitForPlayer &&
     player.endedRevision === canonical?.rev &&
@@ -422,7 +440,7 @@ export function LivePlayer({
                 {isYouTube && separate && (
                   <div className={styles.stageContent}>
                     <h2>วิดีโออยู่ในหน้าต่างแยก</h2>
-                    <p>เปิดหน้าต่างนั้นไว้เพื่อเล่นเพลงต่อเมื่อพับหน้าห้อง</p>
+                    <p>สลับแท็บได้เลย เปิดหน้าต่างเล็กไว้เพื่อเล่นเพลงต่อ</p>
                     <Button
                       size="sm"
                       variant="outline"
@@ -568,7 +586,12 @@ export function LivePlayer({
                           variant="ghost"
                           className={styles.windowButton}
                           aria-label="ฟังต่อเมื่อพับจอ"
-                          title="เปิดหน้าต่างเล็กเพื่อฟังต่อเมื่อพับจอ"
+                          title={
+                            playerWindow.blocked
+                              ? "กดเพื่อฟังต่อ หรืออนุญาตเสียงและป๊อปอัปในการตั้งค่าเว็บไซต์"
+                              : "เปิดหน้าต่างเล็กเพื่อฟังต่อเมื่อพับจอ"
+                          }
+                          data-blocked={playerWindow.blocked || undefined}
                           disabled={
                             !connected ||
                             playerWindow.opening ||
@@ -653,6 +676,13 @@ export function LivePlayer({
                     เลือกความละเอียดจริงที่วิดีโอรองรับจากปุ่มตั้งค่าในตัวเล่น YouTube ·
                     การเล่นเมื่อเปลี่ยนแท็บขึ้นกับเบราว์เซอร์
                   </p>
+                  {playerWindow.available && (
+                    <p className="small muted">
+                      ฟังต่อเมื่อพับจอหรือสลับแท็บใน Chrome: กดไอคอนข้างที่อยู่เว็บ เลือก
+                      “การตั้งค่าเว็บไซต์” แล้วตั้ง “เสียง” และ “ป๊อปอัปและการเปลี่ยนเส้นทาง”
+                      เป็น “อนุญาต” จากนั้นโหลดหน้าห้องใหม่
+                    </p>
+                  )}
                   <PlaybackDiagnostics />
                 </details>
               </div>

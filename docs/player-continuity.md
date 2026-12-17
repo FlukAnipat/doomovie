@@ -2,39 +2,45 @@
 
 ## Separate video window on desktop
 
-While YouTube is playing with sound, the room listens for the browser's
-[automatic Picture-in-Picture action](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback).
-On a tab switch or minimize it can also request a small window if the browser
-still reports transient activation from a recent click. Returning to the room
-closes an automatic window, including an in-progress handoff.
+While YouTube is playing with sound in desktop Chrome, switching tabs or
+minimizing the room requests a small same-site player window. A 350 ms delay
+allows the OS to finish minimizing and cancels brief switches. The requested
+viewport is 240×240 CSS pixels. Chrome may round the actual dimensions.
+The browser decides whether to open it and whether it can play with sound.
 
-Chrome's automatic media eligibility normally requires top-frame media;
-an embedded YouTube video may not receive that action. If the browser does
-not open the window, click the **ฟังต่อเมื่อพับจอ** icon beside **ดูเต็มจอ**
-before switching. This opens [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture)
-manually until closed. The requested size is 200×232 CSS pixels; the browser
-chooses final placement and dimensions. During normal playback the window
-shows only the player.
+A top-level same-origin navigation can carry audio permission from a recent
+play click. To allow later switches in Chrome, use the icon beside the address
+bar → **การตั้งค่าเว็บไซต์** → set **เสียง** and **ป๊อปอัปและการเปลี่ยนเส้นทาง**
+to **อนุญาต**, then reload the room. These permissions belong to the browser.
+In a fresh desktop Chrome test profile, pop-ups alone did not allow sound after
+transient activation expired. With both settings enabled, the official player
+started unmuted and advanced the queue without a further click.
 
-Before moving an audible session automatically, the new document checks
+If blocked, the existing player stays in place and the icon beside **ดูเต็มจอ**
+is highlighted. Another switch without a fresh click won't repeat the prompt.
+Click **ฟังต่อเมื่อพับจอ** to open the window directly. The popup persists across
+tab returns, reusing the same iframe and audio permission. Close it or click
+**ย้ายวิดีโอกลับมาที่ห้อง** to move back. Leaving the room or ending the queue
+also closes it. A normal window can be covered by another application.
+
+The browser's [automatic Picture-in-Picture action](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback)
+still opens [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture)
+when offered. Native automatic PiP returns to the room with the tab.
+Embedded YouTube media does not generally qualify for that action.
+
+Before moving an audible session, the new document checks
 whether it may start media with sound. If a gesture is required, the existing
 player stays in place and the small window offers **เล่นในหน้าต่างนี้**.
-Returning without clicking closes the prompt without reloading the room
-iframe. The official widget may still request **เล่นพร้อมเสียง** after a move.
+Returning without clicking closes an automatic prompt without reloading the
+room iframe. The official widget may still request **เล่นพร้อมเสียง** after a move.
 If the song ends while a solo host is deciding, accepting the prompt waits
 for the server to confirm the queued successor before moving the player.
 
-In headed Chrome with the official embed and a local room double, switching
-tabs or minimizing soon after clicking play opened a 240×232 window. With
-autoplay blocked, the original player continued until a click moved playback
-at the current position. Returning without clicking caused no provider pause
-or reload. After transient activation expired, switching tabs did not open
-a window in that profile.
-
 The separate window contains a same-origin `/player-window.html` shell, so
-the official IFrame API has a real site origin and normal referrer. Opening
-that static file directly has no room, script or playback. The room loads the
-API in the target document before switching the single adapter to it. A
+the official IFrame API has a real site origin and normal referrer. The shell
+only signals readiness to its same-origin opener when visible. The room verifies
+the sender's origin and window, then loads the API in the target document
+before switching the single adapter to it. A
 handoff creates a fresh iframe and may briefly buffer; subsequent queue items
 reuse it. Only the original room owns membership, transport, the server clock
 and the host's revision-checked ENDED transaction.
@@ -64,10 +70,12 @@ has played with sound, a subsequent block instead prompts for local playback.
 An existing video is not paused just because the room tab becomes hidden.
 
 When the database roster contains only the host, local drift correction
-follows the actual playhead after the approved start. If that player document
-is hidden at ENDED, a waiting song stays queued until the player returns or a
-second member joins. The last song still clears normally. Shared rooms follow
-the server clock; a hidden member can rejoin at the current room position.
+follows the actual playhead after the approved start. If both windows are
+hidden at ENDED, a waiting song stays queued until a window returns or a
+second member joins. If only the room is visible and the covered popup cannot
+start the approved successor, playback returns to the room. The last song
+still clears normally. Shared rooms follow the server clock; a hidden member
+can rejoin at the current room position.
 
 A visible, playing embed reporting YouTube HTML5 error 5 can retry from the last
 observed position in its existing iframe. Limit retries to three per load and

@@ -25,6 +25,7 @@ type PiPAction = MediaSessionActionDetails & {
 };
 type PlayerSurface = {
   controls: HTMLElement;
+  automatic: boolean;
   activate?: () => void;
 };
 function windowApi() {
@@ -34,8 +35,57 @@ function windowApi() {
 const subscribe = () => () => {};
 const supported = () => typeof windowApi()?.requestWindow === "function";
 
+let popupPlayer: Document | null = null;
 export function playerWindowVisible() {
-  return windowApi()?.window?.document.visibilityState === "visible";
+  return (
+    windowApi()?.window?.document.visibilityState === "visible" ||
+    popupPlayer?.visibilityState === "visible"
+  );
+}
+
+// A same-site top-level navigation can carry Chrome's audio permission from
+// the real play click. A new about:blank Document PiP often cannot.
+function openPopup() {
+  const left = Math.max(0, screen.availWidth - 280);
+  const top = Math.max(0, screen.availHeight - 350);
+  // Chrome on Windows can round a requested 232px viewport down to 231px.
+  // Allow some headroom for the 200px player plus the optional 32px footer.
+  return window.open(
+    "/player-window.html",
+    "_blank",
+    `popup,width=240,height=240,left=${left},top=${top}`,
+  );
+}
+
+function popupDocument(view: Window, signal: AbortSignal) {
+  return new Promise<Document>((resolve, reject) => {
+    const timer = setTimeout(fail, 12_000);
+    function cleanup() {
+      clearTimeout(timer);
+      window.removeEventListener("message", ready);
+      signal.removeEventListener("abort", fail);
+    }
+    function fail() {
+      cleanup();
+      reject(new Error("เปิดหน้าต่างวิดีโอไม่สำเร็จ"));
+    }
+    function ready(event: MessageEvent) {
+      if (
+        event.source !== view ||
+        event.origin !== location.origin ||
+        event.data !== "doomovie:player-ready"
+      )
+        return;
+      cleanup();
+      try {
+        resolve(view.document);
+      } catch {
+        fail();
+      }
+    }
+    window.addEventListener("message", ready);
+    signal.addEventListener("abort", fail, { once: true });
+  });
 }
 
 async function needsAudioGesture(doc: Document) {
@@ -57,8 +107,8 @@ async function needsAudioGesture(doc: Document) {
 }
 
 // A blank PiP document has no site URL for YouTube's required referrer.
-// The empty first-party shell supplies our real origin; it has no session,
-// room ID, playback URL or script of its own.
+// The first-party shell supplies our real origin; it has no session, room ID
+// or playback URL.
 function loadShell(view: Window, signal: AbortSignal) {
   const doc = view.document;
   doc.title = "doomovie · YouTube";
@@ -108,6 +158,7 @@ export function usePlayerWindow(
   const [surface, setSurface] = useState<PlayerSurface | null>(null);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState(false);
   const close = useCallback(() => session.current?.stop.abort(), []);
   useEffect(() => {
     window.addEventListener("pagehide", close);
@@ -118,7 +169,7 @@ export function usePlayerWindow(
   }, [allowed, close, roomId]);
 
   const open = useCallback(
-    async (automatic = false) => {
+    async (automatic = false, nativePiP = false) => {
       const api = windowApi();
       if (
         !allowed ||
@@ -134,12 +185,16 @@ export function usePlayerWindow(
       const { signal } = stop;
       let view: Window | undefined;
       let attached = false;
+      let popup: Window | null = null;
       if (automatic) {
         // A quick switch back can happen before the browser resolves requestWindow.
         document.addEventListener(
           "visibilitychange",
           () => {
-            if (document.visibilityState === "visible") stop.abort();
+            // Keep the same authorized popup across future switches. Native
+            // automatic PiP follows the browser's return-to-tab lifecycle.
+            if (document.visibilityState === "visible" && (!attached || !popup))
+              stop.abort();
           },
           { signal },
         );
@@ -148,6 +203,7 @@ export function usePlayerWindow(
         "abort",
         () => {
           session.current = null;
+          if (popup) popupPlayer = null;
           setSurface(null);
           setOpening(false);
           if (attached) setHost(null);
@@ -158,17 +214,28 @@ export function usePlayerWindow(
       setOpening(true);
       setError("");
       try {
-        // Leave room for a 200px-tall player even when an audio gesture is needed.
-        view = await api.requestWindow({
-          width: 200,
-          height: 232,
-          preferInitialWindowPlacement: true,
-        });
-        if (signal.aborted) return view.close();
         const end = () => stop.abort();
-        view.addEventListener("pagehide", end, { once: true, signal });
-        const doc = await loadShell(view, signal);
+        let doc: Document;
+        popup = nativePiP ? null : openPopup();
+        if (popup) {
+          view = popup;
+          doc = await popupDocument(view, signal);
+        } else {
+          if (automatic && !nativePiP) {
+            setBlocked(true);
+            return end();
+          }
+          view = await api.requestWindow({
+            width: 200,
+            height: 240,
+            preferInitialWindowPlacement: true,
+          });
+          if (signal.aborted) return view.close();
+          view.addEventListener("pagehide", end, { once: true, signal });
+          doc = await loadShell(view, signal);
+        }
         if (signal.aborted) return;
+        if (popup) popupPlayer = doc;
         doc.defaultView?.addEventListener("pagehide", end, {
           once: true,
           signal,
@@ -178,19 +245,31 @@ export function usePlayerWindow(
         if (!host || !footer) throw new Error("ไม่มีตัวเล่น");
         // Keep the room playing while the other window loads the official API.
         await loadYouTubeApi(doc);
-        const needsGesture = automatic && (await needsAudioGesture(doc));
         if (signal.aborted) return;
-        if (view.closed || !doc.defaultView) return end();
+        const needsGesture = playingWithSound && (await needsAudioGesture(doc));
+        if (signal.aborted) return;
+        if (
+          view.closed ||
+          !doc.defaultView ||
+          doc.visibilityState !== "visible"
+        )
+          return end();
+        const bounds = host.getBoundingClientRect();
+        if (bounds.width < 200 || bounds.height < 200) return end();
         const attach = () => {
           if (signal.aborted || attached || !host.isConnected) return;
+          if (doc.visibilityState !== "visible") return end();
           attached = true;
+          setBlocked(false);
           setHost(host);
-          setSurface({ controls: footer });
+          setSurface({ controls: footer, automatic });
         };
         request.pending = false;
         // Do not tear down audible playback for a window that cannot start it.
-        if (needsGesture) setSurface({ controls: footer, activate: attach });
-        else attach();
+        if (needsGesture) {
+          setBlocked(true);
+          setSurface({ controls: footer, automatic, activate: attach });
+        } else attach();
         setOpening(false);
       } catch {
         if (signal.aborted) return;
@@ -201,7 +280,7 @@ export function usePlayerWindow(
           );
       }
     },
-    [allowed, setHost],
+    [allowed, playingWithSound, setHost],
   );
 
   useEffect(() => {
@@ -209,7 +288,7 @@ export function usePlayerWindow(
     const media = navigator.mediaSession;
     const enter = (details: PiPAction) => {
       const reason = details.enterPictureInPictureReason ?? details.reason;
-      void open(reason === "contentoccluded" || document.hidden);
+      void open(reason === "contentoccluded" || document.hidden, true);
     };
     let registered = false;
     try {
@@ -220,23 +299,42 @@ export function usePlayerWindow(
     } catch {
       // Document PiP may be available without the Media Session action.
     }
-    // Embedded media does not always qualify for browser-initiated PiP.
-    // A recent real click can still provide transient activation on tab hide.
-    const onHide = (event: Event) => {
-      if (
-        event.isTrusted &&
-        document.hidden &&
-        navigator.userActivation?.isActive
-      )
-        void open(true);
+    // An embedded YouTube player rarely receives a native Auto PiP action.
+    // A site popup permission can also allow a later switch after activation
+    // expires. Respect a denial and leave the existing iframe playing.
+    let leaving = false;
+    let pendingOpen: ReturnType<typeof setTimeout> | undefined;
+    const leave = () => {
+      leaving = true;
+      clearTimeout(pendingOpen);
     };
+    const restore = () => {
+      leaving = false;
+    };
+    const onHide = (event: Event) => {
+      clearTimeout(pendingOpen);
+      if (!event.isTrusted || !document.hidden || leaving) return;
+      // A dismissed prompt or a denied popup should not appear on every
+      // switch. A new click can grant a fresh opportunity to open with sound.
+      if (blocked && !navigator.userActivation?.isActive) return;
+      // Let the OS finish minimizing the opener before creating its child,
+      // otherwise Windows can bury both windows in the same transition.
+      pendingOpen = setTimeout(() => {
+        if (document.hidden && !leaving) void open(true);
+      }, 350);
+    };
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", restore);
     document.addEventListener("visibilitychange", onHide);
     return () => {
+      clearTimeout(pendingOpen);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", onHide);
       if (registered) media.setActionHandler(enterPiP, null);
       const pending = session.current;
       if (pending?.automatic && pending.pending) pending.stop.abort();
     };
-  }, [available, allowed, playingWithSound, surface, open]);
-  return { available, surface, opening, error, open, close };
+  }, [available, allowed, playingWithSound, surface, open, blocked]);
+  return { available, surface, opening, error, blocked, open, close };
 }

@@ -158,7 +158,8 @@
   height: 36px;
   color: var(--muted-foreground);
 }
-.trackButtons .windowButton:hover {
+.trackButtons .windowButton:hover,
+.trackButtons .windowButton[data-blocked] {
   color: var(--primary);
 }
 .compactPlayer .stageIcon {

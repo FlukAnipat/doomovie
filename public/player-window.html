@@ -113,5 +113,18 @@
     <main id="player"></main>
     <footer id="controls"></footer>
     <p>ขยายหน้าต่างเพื่อดูต่อ</p>
+    <script>
+      // Windows may initially minimize a popup along with its opener.
+      // Keep playing in the room until Chrome actually shows this document.
+      if (window === window.top && window.opener) {
+        function ready() {
+          if (document.visibilityState !== "visible") return;
+          document.removeEventListener("visibilitychange", ready);
+          window.opener?.postMessage("doomovie:player-ready", location.origin);
+        }
+        document.addEventListener("visibilitychange", ready);
+        ready();
+      }
+    </script>
   </body>
 </html>

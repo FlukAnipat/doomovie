@@ -1164,11 +1164,11 @@ async function playerWindowFixture(
       const popup = page.waitForEvent("popup");
       await page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" }).click();
       const view = await popup;
-      const shell = view.frameLocator('iframe[title="ตัวเล่น doomovie"]');
-      const player = shell.locator("main iframe");
+      await expect(view).toHaveURL(/\/player-window\.html$/);
+      const player = view.locator("main iframe");
       await expect(player).toHaveCount(1);
       await expect(page.locator("iframe")).toHaveCount(0);
-      return { view, shell, player };
+      return { view, shell: view, player };
     },
   };
 }
@@ -1344,6 +1344,119 @@ test("automatic mini player rejection or a quick switch back leaves the inline p
   expect(counts.writes).toBe(1);
 });
 
+test("the same site player starts with sound and survives repeated tab returns without a second click", async ({
+  page,
+}) => {
+  const { counts, open } = await playerWindowFixture(page, false, "allowed");
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const { view, player } = await open();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  const initial = await player.elementHandle();
+  for (let n = 0; n < 3; n++) {
+    for (const state of ["hidden", "visible"]) {
+      await page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", {
+          value,
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+      await expect(player).toHaveAttribute("data-state", "playing");
+      await expect(player).toHaveAttribute("data-muted", "false");
+      await expect(
+        view.getByRole("button", { name: "เล่นพร้อมเสียง" }),
+      ).toHaveCount(0);
+    }
+  }
+  expect(await initial!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(page.context().pages()).toHaveLength(2);
+  expect(counts.writes).toBe(1);
+  expect(counts.joins).toBe(1);
+  await page.getByRole("button", { name: "ย้ายวิดีโอกลับมาที่ห้อง" }).click();
+  await expect.poll(() => view.isClosed()).toBe(true);
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+});
+
+test("a covered player keeps playing and hands the approved next song back to the visible room", async ({
+  page,
+}) => {
+  const { counts, open } = await playerWindowFixture(page, false, "allowed");
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
+      .locator("li"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const { view, player } = await open();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  for (const target of [page, view]) {
+    await target.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        value: "hidden",
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  }
+  await expect(player).toHaveAttribute("data-state", "playing");
+  await view.evaluate(() => {
+    (
+      window as unknown as { __youtubePlayers: { finish(): void }[] }
+    ).__youtubePlayers[0]!.finish();
+  });
+  await expect(page).toHaveTitle(/^⏸ รอเล่น: เพลงถัดไป/);
+  expect(counts.writes).toBe(1);
+  await page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const inline = page.locator("iframe");
+  await expect(inline).toHaveAttribute("data-video-id", "lmnopqrstuv");
+  await expect(inline).toHaveAttribute("data-state", "playing");
+  await expect(inline).toHaveAttribute("data-muted", "false");
+  await expect.poll(() => view.isClosed()).toBe(true);
+  expect(counts.joins).toBe(1);
+  expect(counts.writes).toBe(2);
+});
+
+test("a denied sound check in a popup preserves the audible room player until activation", async ({
+  page,
+}) => {
+  const { counts } = await playerWindowFixture(page, false, "allowed-muted");
+  const inline = page.locator("iframe");
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(inline).toHaveAttribute("data-state", "playing");
+  const original = await inline.elementHandle();
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" }).click();
+  const view = await popup;
+  const activate = view.getByRole("button", { name: /เล่นในหน้าต่างนี้/ });
+  await expect(activate).toBeVisible();
+  await expect(view.locator("iframe")).toHaveCount(0);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(inline).toHaveAttribute("data-state", "playing");
+  await expect(inline).toHaveAttribute("data-muted", "false");
+  await activate.click();
+  await expect(view.locator("main iframe")).toHaveAttribute(
+    "data-state",
+    "playing",
+  );
+  await expect(view.locator("main iframe")).toHaveAttribute(
+    "data-muted",
+    "false",
+  );
+  await expect(view.getByRole("button")).toHaveCount(0);
+  await expect(inline).toHaveCount(0);
+  expect(counts.writes).toBe(1);
+});
+
 test("a visible player window advances with sound after one click while the room tab is hidden, then clears the queue", async ({
   page,
 }) => {
@@ -1367,12 +1480,11 @@ test("a visible player window advances with sound after one click while the room
   const first = await player.elementHandle();
   // A document too small to show the official player must pause locally,
   // and expanding it should restore playback without a shared pause.
-  const surface = view.locator('iframe[title="ตัวเล่น doomovie"]');
-  await surface.evaluate((el) => (el.style.height = "205px"));
+  await view.setViewportSize({ width: 240, height: 205 });
   await expect(shell.getByText("ขยายหน้าต่างเพื่อดูต่อ")).toBeVisible();
   await expect(player).toHaveAttribute("data-state", "paused");
   expect(room.state.status).toBe("playing");
-  await surface.evaluate((el) => (el.style.height = "100vh"));
+  await view.setViewportSize({ width: 240, height: 232 });
   await expect(player).toHaveAttribute("data-state", "playing");
   const finish = () =>
     player.evaluate((el) => {
@@ -1412,6 +1524,11 @@ test("refusing the player window or losing its API keeps the playing room intact
   const original = await frame.elementHandle();
   const button = page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" });
   await page.evaluate(() => {
+    const original = window.open;
+    window.open = () => {
+      window.open = original;
+      return null;
+    };
     const api = (
       window as unknown as {
         documentPictureInPicture: { requestWindow: () => Promise<Window> };
