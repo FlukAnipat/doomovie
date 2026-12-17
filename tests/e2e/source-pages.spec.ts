@@ -1073,25 +1073,93 @@ test("the room has no PiP help or floating player controls and retains its main 
 
 // Headless browsers vary in native PiP support. Use a real second document
 // for layout, events and teardown, and keep both provider scripts local.
-async function playerWindowFixture(page: Page, guest = false) {
+async function playerWindowFixture(
+  page: Page,
+  guest = false,
+  autoplay:
+    "allowed" | "allowed-muted" | "provider-blocked" = "provider-blocked",
+) {
   await page.context().route("https://www.youtube.com/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: `window.__blockAutoplayOnce = true;\n${apiDouble}`,
+      body: `window.__blockAutoplayOnce = ${autoplay === "provider-blocked"};\n${apiDouble}`,
     }),
   );
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "documentPictureInPicture", {
-      configurable: true,
-      value: {
-        requestWindow: async () =>
-          window.open("about:blank", "_blank", "popup,width=512,height=332"),
-      },
-    });
-  });
+  await page.context().addInitScript(
+    (policy) => {
+      Object.defineProperty(navigator, "getAutoplayPolicy", {
+        configurable: true,
+        value: () => policy,
+      });
+      Object.defineProperty(navigator, "mediaSession", {
+        configurable: true,
+        value: {
+          setActionHandler(
+            action: string,
+            handler: MediaSessionActionHandler | null,
+          ) {
+            if (action === "enterpictureinpicture")
+              (
+                window as unknown as {
+                  enterPiP: MediaSessionActionHandler | null;
+                }
+              ).enterPiP = handler;
+          },
+        },
+      });
+      Object.defineProperty(window, "documentPictureInPicture", {
+        configurable: true,
+        value: {
+          requestWindow: async ({
+            width,
+            height,
+          }: {
+            width: number;
+            height: number;
+          }) =>
+            window.open(
+              "about:blank",
+              "_blank",
+              `popup,width=${width},height=${height}`,
+            ),
+        },
+      });
+    },
+    autoplay === "allowed-muted" ? "allowed-muted" : "allowed",
+  );
   const result = await fixture(page, guest, false, undefined, !guest);
+  const handlerReady = () =>
+    page.evaluate(
+      () =>
+        typeof (window as unknown as { enterPiP?: unknown }).enterPiP ===
+        "function",
+    );
   return {
     ...result,
+    handlerReady,
+    hide: async () => {
+      await expect.poll(handlerReady).toBe(true);
+      const popup = page.waitForEvent("popup");
+      await page.evaluate(() => {
+        const { enterPiP } = window as unknown as {
+          enterPiP: (details: { enterPictureInPictureReason: string }) => void;
+        };
+        Object.defineProperty(document, "visibilityState", {
+          value: "hidden",
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+        enterPiP({ enterPictureInPictureReason: "contentoccluded" });
+        enterPiP({ enterPictureInPictureReason: "contentoccluded" });
+      });
+      const view = await popup;
+      const shell = view.frameLocator('iframe[title="ตัวเล่น doomovie"]');
+      return {
+        view,
+        shell,
+        activate: shell.getByRole("button", { name: /เล่นในหน้าต่างนี้/ }),
+      };
+    },
     open: async () => {
       const popup = page.waitForEvent("popup");
       await page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" }).click();
@@ -1104,6 +1172,177 @@ async function playerWindowFixture(page: Page, guest = false) {
     },
   };
 }
+
+test("automatic mini player opens once for audible playback and returns to the room on visibility", async ({
+  page,
+}) => {
+  const { counts, handlerReady, hide } = await playerWindowFixture(
+    page,
+    false,
+    "allowed",
+  );
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "cued");
+  expect(await handlerReady()).toBe(false);
+  await expect(page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" })).toHaveText(
+    "",
+  );
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect.poll(handlerReady).toBe(true);
+  await page.getByRole("button", { name: "ปิดเสียงเฉพาะเครื่อง" }).click();
+  await expect.poll(handlerReady).toBe(false);
+  await page.getByRole("button", { name: "เปิดเสียงเฉพาะเครื่อง" }).click();
+  const { view, shell } = await hide();
+  const player = shell.locator("main iframe");
+  await expect(frame).toHaveCount(0);
+  expect(page.context().pages()).toHaveLength(2);
+  await expect(player).toHaveAttribute("data-state", "playing");
+  await expect(player).toHaveAttribute("data-muted", "false");
+  await expect(shell.getByRole("button")).toHaveCount(0);
+  const area = await shell.locator("main").boundingBox();
+  expect(area!.width).toBeGreaterThanOrEqual(200);
+  expect(area!.width).toBeLessThanOrEqual(260);
+  expect(area!.height).toBeGreaterThanOrEqual(200);
+  expect(area!.height).toBeLessThanOrEqual(240);
+  await page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => view.isClosed()).toBe(true);
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect.poll(handlerReady).toBe(true);
+  expect(counts.joins).toBe(1);
+  expect(counts.writes).toBe(1);
+});
+
+test("automatic mini player waits for audio permission without interrupting the playing iframe", async ({
+  page,
+}) => {
+  const { counts, hide } = await playerWindowFixture(
+    page,
+    false,
+    "allowed-muted",
+  );
+  const frame = page.locator("iframe");
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  const original = await frame.elementHandle();
+  const { shell, activate } = await hide();
+  await expect(activate).toBeVisible();
+  await expect(shell.locator("main iframe")).toHaveCount(0);
+  await expect
+    .poll(async () => Number(await frame.getAttribute("data-position")))
+    .toBeGreaterThan(2);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect(frame).toHaveAttribute("data-muted", "false");
+  await activate.click();
+  await expect(frame).toHaveCount(0);
+  const player = shell.locator("main iframe");
+  await expect(player).toHaveAttribute("data-state", "playing");
+  expect(Number(await player.getAttribute("data-load-start"))).toBeGreaterThan(
+    2,
+  );
+  await expect(player).toHaveAttribute("data-muted", "false");
+  await expect(activate).toHaveCount(0);
+  expect(counts.joins).toBe(1);
+  expect(counts.writes).toBe(1);
+});
+
+test("a song ending before mini player permission advances once when the listener accepts", async ({
+  page,
+}) => {
+  const { counts, hide } = await playerWindowFixture(
+    page,
+    false,
+    "allowed-muted",
+  );
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "คิววิดีโอของห้อง", exact: true })
+      .locator("li"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const { shell, activate } = await hide();
+  await expect(activate).toBeVisible();
+  await page.evaluate(() => {
+    (
+      window as unknown as { __youtubePlayers: { finish(): void }[] }
+    ).__youtubePlayers[0]!.finish();
+  });
+  await expect(page).toHaveTitle(/^⏸ รอเล่น: เพลงถัดไป/);
+  expect(counts.writes).toBe(1);
+  const approval = Promise.withResolvers<void>();
+  await page.route("**/rpc/advance_room_queue", async (route) => {
+    await approval.promise;
+    await route.fallback();
+  });
+  const advancing = page.waitForRequest("**/rpc/advance_room_queue");
+  await activate.click();
+  const request = await advancing;
+  expect(request.postDataJSON().p_finished).toBe(true);
+  const player = shell.locator("main iframe");
+  // The old song must not start again while the server checks the revision.
+  try {
+    await expect(player).toHaveCount(0);
+  } finally {
+    approval.resolve();
+  }
+  await expect(player).toHaveAttribute("data-video-id", "lmnopqrstuv");
+  await expect(player).toHaveAttribute("data-state", "playing");
+  expect(counts.writes).toBe(2);
+});
+
+test("automatic mini player rejection or a quick switch back leaves the inline player untouched", async ({
+  page,
+}) => {
+  const { counts, handlerReady } = await playerWindowFixture(page);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  const original = await frame.elementHandle();
+  await expect.poll(handlerReady).toBe(true);
+  await page.evaluate(async () => {
+    const win = window as unknown as {
+      enterPiP: (details: { reason: string }) => void;
+      documentPictureInPicture: { requestWindow: () => Promise<Window> };
+    };
+    win.documentPictureInPicture.requestWindow = async () => {
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+    win.enterPiP({ reason: "contentoccluded" });
+    await Promise.resolve();
+  });
+  await expect(page.getByText(/เปิดหน้าต่างแยกไม่ได้/)).toHaveCount(0);
+  const closed = await page.evaluate(async () => {
+    const win = window as unknown as {
+      enterPiP: (details: { reason: string }) => void;
+      documentPictureInPicture: { requestWindow: () => Promise<Window> };
+    };
+    let closed = false;
+    win.documentPictureInPicture.requestWindow = async () =>
+      ({
+        close() {
+          closed = true;
+        },
+      }) as Window;
+    win.enterPiP({ reason: "contentoccluded" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    return closed;
+  });
+  expect(closed).toBe(true);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  expect(counts.writes).toBe(1);
+});
 
 test("a visible player window advances with sound after one click while the room tab is hidden, then clears the queue", async ({
   page,

@@ -2,12 +2,34 @@
 
 ## Separate video window on desktop
 
-With YouTube active, click **ฟังต่อเมื่อพับจอ** below the player on
-a browser offering [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture).
-Leave the small video window visible when changing tabs or minimizing the
-main window. If prompted, click **เล่นพร้อมเสียง** inside the new window.
-Closing it returns playback to the room. The choice is local to this visit.
-No SQL or browser setting changes are needed.
+While YouTube is playing with sound, the room listens for the browser's
+[automatic Picture-in-Picture action](https://developer.chrome.com/blog/automatic-picture-in-picture-media-playback).
+On a tab switch or minimize it can also request a small window if the browser
+still reports transient activation from a recent click. Returning to the room
+closes an automatic window, including an in-progress handoff.
+
+Chrome's automatic media eligibility normally requires top-frame media;
+an embedded YouTube video may not receive that action. If the browser does
+not open the window, click the **ฟังต่อเมื่อพับจอ** icon beside **ดูเต็มจอ**
+before switching. This opens [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture)
+manually until closed. The requested size is 200×232 CSS pixels; the browser
+chooses final placement and dimensions. During normal playback the window
+shows only the player.
+
+Before moving an audible session automatically, the new document checks
+whether it may start media with sound. If a gesture is required, the existing
+player stays in place and the small window offers **เล่นในหน้าต่างนี้**.
+Returning without clicking closes the prompt without reloading the room
+iframe. The official widget may still request **เล่นพร้อมเสียง** after a move.
+If the song ends while a solo host is deciding, accepting the prompt waits
+for the server to confirm the queued successor before moving the player.
+
+In headed Chrome with the official embed and a local room double, switching
+tabs or minimizing soon after clicking play opened a 240×232 window. With
+autoplay blocked, the original player continued until a click moved playback
+at the current position. Returning without clicking caused no provider pause
+or reload. After transient activation expired, switching tabs did not open
+a window in that profile.
 
 The separate window contains a same-origin `/player-window.html` shell, so
 the official IFrame API has a real site origin and normal referrer. Opening

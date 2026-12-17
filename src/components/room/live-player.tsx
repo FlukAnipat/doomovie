@@ -169,9 +169,16 @@ export function LivePlayer({
   const playerWindow = usePlayerWindow(
     room.id,
     allowPlayerWindow,
+    connected &&
+      isYouTube &&
+      canonical?.status === "playing" &&
+      player.actualPlaying &&
+      !player.audio.muted &&
+      player.audio.volume > 0,
     player.setYouTubeHost,
   );
-  const separate = !!playerWindow.controls;
+  const { surface } = playerWindow;
+  const separate = !!surface && !surface.activate;
   const waitingForNext =
     waitForPlayer &&
     player.endedRevision === canonical?.rev &&
@@ -190,7 +197,7 @@ export function LivePlayer({
   );
   function showYouTube() {
     if (separate) {
-      playerWindow.controls?.ownerDocument.defaultView?.top?.focus();
+      surface.controls.ownerDocument.defaultView?.top?.focus();
       return;
     }
     youtubeRef.current?.scrollIntoView({
@@ -293,7 +300,32 @@ export function LivePlayer({
         },
       }}
     >
-      {playerWindow.controls &&
+      {surface?.activate &&
+        createPortal(
+          <button
+            className="activate"
+            type="button"
+            disabled={!connected || (waitingForNext && queue.busy)}
+            onClick={async () => {
+              // The inline player may have ended while we waited for a click.
+              // Keep its ENDED event intact until the server confirms the next song.
+              if (waitingForNext && !(await queue.finish())) return;
+              surface.activate?.();
+            }}
+          >
+            <PictureInPicture2 size={24} aria-hidden="true" />
+            <span>
+              {waitingForNext
+                ? queue.items[0]?.source.title || "เพลงถัดไป"
+                : source?.title || "YouTube"}
+            </span>
+            <strong>
+              {waitingForNext && queue.busy ? "กำลังโหลด…" : "เล่นในหน้าต่างนี้"}
+            </strong>
+          </button>,
+          surface.controls,
+        )}
+      {separate &&
         createPortal(
           <>
             <span role="status" title={source?.title}>
@@ -337,7 +369,7 @@ export function LivePlayer({
               )
             )}
           </>,
-          playerWindow.controls,
+          surface.controls,
         )}
       <div className={styles.workspace}>
         <div className={styles.playerColumn}>
@@ -527,6 +559,26 @@ export function LivePlayer({
                       <MonitorPlay size={14} aria-hidden="true" />
                       ดูเต็มจอ
                     </Button>
+                    {isYouTube &&
+                      playerWindow.available &&
+                      allowPlayerWindow &&
+                      !surface && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className={styles.windowButton}
+                          aria-label="ฟังต่อเมื่อพับจอ"
+                          title="เปิดหน้าต่างเล็กเพื่อฟังต่อเมื่อพับจอ"
+                          disabled={
+                            !connected ||
+                            playerWindow.opening ||
+                            player.endedRevision !== null
+                          }
+                          onClick={() => void playerWindow.open()}
+                        >
+                          <PictureInPicture2 aria-hidden="true" />
+                        </Button>
+                      )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -586,29 +638,11 @@ export function LivePlayer({
                   </div>
                 </PlaybackHelp>
               )}
-            {isYouTube &&
-              playerWindow.available &&
-              allowPlayerWindow &&
-              !separate && (
-                <div className={styles.windowOption}>
-                  <Button
-                    size="sm"
-                    disabled={
-                      !connected ||
-                      playerWindow.opening ||
-                      player.endedRevision !== null
-                    }
-                    onClick={() => void playerWindow.open()}
-                  >
-                    <PictureInPicture2 size={17} aria-hidden="true" />
-                    {playerWindow.opening ? "กำลังเปิด…" : "ฟังต่อเมื่อพับจอ"}
-                  </Button>
-                  <p>กดก่อนสลับแท็บหรือย่อเบราว์เซอร์ แล้วเปิดหน้าต่างวิดีโอเล็กไว้</p>
-                  {playerWindow.error && (
-                    <p role="status">{playerWindow.error}</p>
-                  )}
-                </div>
-              )}
+            {allowPlayerWindow && playerWindow.error && (
+              <p className="small muted" role="status">
+                {playerWindow.error}
+              </p>
+            )}
             {isYouTube && (
               <div className={styles.youtubeDisclosure}>
                 <details className={styles.playerPolicy}>

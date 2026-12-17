@@ -49,8 +49,8 @@ shield, hidden player or DOM modification inside YouTube is used.
 At the user's request, changing to a hidden tab no longer sends `pauseVideo()`
 from the room's document visibility handler. Hidden-document intersection
 notifications are also ignored rather than interpreted as a scroll-offscreen
-pause. The app does not spoof visibility or extract/proxy media. For the
-optional user-opened video window, see [player continuity](player-continuity.md).
+pause. The app does not spoof visibility or extract/proxy media. For automatic
+and manual compact video windows, see [player continuity](player-continuity.md).
 Whether an already playing official iframe continues is left to the browser,
 YouTube and the operating system; uninterrupted background/lock-screen playback
 is not guaranteed. This supersedes older statements below about an automatic

@@ -190,9 +190,15 @@ export function useRoomQueue({
     },
     [apply, canControl, canQueue, connected, roomId],
   );
+  const canFinish =
+    host &&
+    connected &&
+    ended &&
+    playback?.status === "playing" &&
+    playback.source?.provider === "youtube";
   const next = useCallback(
     (finished = false) => {
-      if (!playback || (finished && !host)) return Promise.resolve(false);
+      if (!playback || (finished && !canFinish)) return Promise.resolve(false);
       return run(
         "advance_room_queue",
         {
@@ -203,19 +209,15 @@ export function useRoomQueue({
         "กำลังเล่นวิดีโอถัดไป",
       );
     },
-    [endPosition, host, playback, run],
+    [canFinish, endPosition, playback, run],
   );
   useEffect(() => {
     if (
-      !ended ||
+      !canFinish ||
       // Advancing starts the server clock immediately. When the only member
       // cannot start the next song, keep that item queued. Clear a final
       // completion normally, and never delay the queue for other members.
       (waitForPlayer && items.length > 0) ||
-      !host ||
-      !connected ||
-      playback?.status !== "playing" ||
-      playback.source?.provider !== "youtube" ||
       endedRevision.current === playback.rev ||
       mutation.current
     )
@@ -241,9 +243,7 @@ export function useRoomQueue({
   }, [
     busy,
     completionRetry,
-    connected,
-    ended,
-    host,
+    canFinish,
     next,
     playback,
     waitForPlayer,
@@ -281,6 +281,7 @@ export function useRoomQueue({
     notice,
     enqueue,
     next: () => next(),
+    finish: () => next(true),
     remove: (id: string) =>
       run("remove_room_queue_item", { p_item_id: id }, "ลบออกจากคิวแล้ว"),
     dismiss: () =>
