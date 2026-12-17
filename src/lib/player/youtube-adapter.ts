@@ -10,6 +10,15 @@ import {
 function abortError() {
   return new DOMException("ยกเลิก YouTube แล้ว", "AbortError");
 }
+function newProgress(videoId: string) {
+  return {
+    videoId,
+    position: 0,
+    duration: 0,
+    retryPosition: -Infinity,
+    retries: 0,
+  };
+}
 export class YouTubeAdapter implements PlayerAdapter {
   readonly provider = "youtube" as const;
   readonly capabilities = {
@@ -28,9 +37,12 @@ export class YouTubeAdapter implements PlayerAdapter {
   private generation = 0;
   private pendingCancel: (() => void) | null = null;
   private pendingCue: ((error?: Error) => void) | null = null;
+  private directStart: { videoId: string; startSeconds: number } | null = null;
+  private progress = newProgress("");
   private error = "";
   private autoplayBlocked = false;
   private mutedAutoplayAttempted = false;
+  private playedWithSound = false;
   private gestureRecovered = false;
   private recoveringLocally = false;
   private transport: { state: 1 | 2; at: number } | null = null;
@@ -48,6 +60,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     private onChange: (
       resync?: boolean,
       nativeStatus?: "playing" | "paused",
+      providerError?: number,
     ) => void = () => {},
     private apiLoader: (doc: Document) => Promise<YouTubeApi> = loadYouTubeApi,
   ) {}
@@ -71,7 +84,27 @@ export class YouTubeAdapter implements PlayerAdapter {
   snapshot() {
     const player = this.apiReady ? this.player : null;
     const state = player?.getPlayerState() ?? -1;
-    const duration = player?.getDuration() ?? 0;
+    const resuming =
+      this.directStart && this.progress.retries > 0 && state !== 1;
+    // YouTube briefly reports 0/0 while reloading the same video. Keep the
+    // last confirmed playhead on the dock until the recovery is acknowledged.
+    const duration = resuming
+      ? this.progress.duration
+      : (player?.getDuration() ?? 0);
+    const position = resuming
+      ? this.progress.position
+      : Math.max(0, player?.getCurrentTime() ?? 0);
+    if (
+      state === 1 &&
+      !this.pendingCue &&
+      !this.error &&
+      position > 0 &&
+      Number.isFinite(position)
+    ) {
+      this.progress.position = position;
+      if (duration > 0 && Number.isFinite(duration))
+        this.progress.duration = duration;
+    }
     return {
       ready: Boolean(
         player &&
@@ -80,14 +113,61 @@ export class YouTubeAdapter implements PlayerAdapter {
         ([0, 1, 2, 5].includes(state) || (state === -1 && this.cued)),
       ),
       playing: state === 1,
-      position: Math.max(0, player?.getCurrentTime() ?? 0),
+      position,
       duration: duration > 0 && Number.isFinite(duration) ? duration : null,
       playbackRate: player?.getPlaybackRate() ?? 1,
-      ended: state === 0,
+      // The widget can still report the previous video's ENDED state while
+      // the next load is buffering, or if the browser blocks that load.
+      ended: state === 0 && !this.directStart && !this.pendingCue,
     };
   }
   failure() {
     return this.error;
+  }
+  lastPlayedPosition(videoId: string) {
+    return this.progress.videoId === videoId ? this.progress.position : 0;
+  }
+  /** A mid-stream HTML5 failure can reset the widget clock to zero. Only the
+   * room controller can request recovery for the still-playing approved source. */
+  retryMediaError(videoId: string) {
+    const progress = this.progress;
+    const now = performance.now();
+    if (
+      this.disposed ||
+      !this.error ||
+      !this.apiReady ||
+      !this.player?.loadVideoById ||
+      this.pendingCue ||
+      this.pendingCancel ||
+      this.autoplayBlocked ||
+      progress.videoId !== videoId ||
+      progress.position <= 0 ||
+      progress.retries >= 3 ||
+      // Another failure at the same spot needs a manual retry, not a loop.
+      progress.position - progress.retryPosition < 8 ||
+      this.player.getPlayerState() === 0 ||
+      !this.isVisible()
+    )
+      return false;
+
+    const failure = this.error;
+    this.error = "";
+    progress.retryPosition = progress.position;
+    progress.retries++;
+    this.recoveringLocally = true;
+    this.transport = { state: 1, at: now };
+    this.directStart = { videoId, startSeconds: progress.position };
+    recordPlaybackDiagnostic("provider-retry", { position: progress.position });
+    try {
+      this.player.loadVideoById(this.directStart);
+      return true;
+    } catch {
+      this.error = failure;
+      this.directStart = null;
+      this.transport = null;
+      this.recoveringLocally = false;
+      return false;
+    }
   }
   audioSnapshot() {
     const volume = this.apiReady ? this.player?.getVolume?.() : undefined;
@@ -95,6 +175,13 @@ export class YouTubeAdapter implements PlayerAdapter {
     if (volume !== undefined && Number.isFinite(volume))
       this.localVolume = Math.max(0, Math.min(100, volume));
     if (muted !== undefined) this.localMuted = muted;
+    if (
+      !this.localMuted &&
+      this.localVolume > 0 &&
+      this.apiReady &&
+      this.player?.getPlayerState() === 1
+    )
+      this.playedWithSound = true;
     return { volume: this.localVolume, muted: this.localMuted };
   }
   private isVisible() {
@@ -203,6 +290,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     this.pendingCancel = null;
     this.pendingCue?.(abortError());
     this.pendingCue = null;
+    this.directStart = null;
     this.observer?.disconnect();
     this.observer = null;
     if (this.playerDocument !== document)
@@ -237,6 +325,7 @@ export class YouTubeAdapter implements PlayerAdapter {
     )
       throw new Error("รหัสวิดีโอ YouTube ไม่ถูกต้อง");
     recordPlaybackDiagnostic("cue", { reused: !!this.player && this.apiReady });
+    this.progress = newProgress(source.ref);
     if (
       this.player &&
       this.apiReady &&
@@ -244,11 +333,10 @@ export class YouTubeAdapter implements PlayerAdapter {
       !this.pendingCancel &&
       !this.pendingCue
     ) {
-      // Keep the official iframe, its local audio settings and fullscreen
-      // session. Cueing is not a playback request: play() still checks actual
-      // visibility, and browser/provider autoplay restrictions still apply.
+      // Keep the official iframe, its local audio settings and fullscreen session.
       this.audioSnapshot();
       this.cued = false;
+      this.directStart = null;
       this.transport = null;
       this.playAttemptToken = null;
       this.lastStableState = null;
@@ -279,7 +367,23 @@ export class YouTubeAdapter implements PlayerAdapter {
         this.pendingCue = finish;
         action.signal.addEventListener("abort", abort, { once: true });
         try {
-          player.cueVideoById({ videoId: source.ref });
+          // Only after a real ENDED and a server-confirmed successor, start
+          // in one provider call instead of waiting for a CUED round trip.
+          if (
+            action.startOnLoad !== undefined &&
+            player.loadVideoById &&
+            player.getPlayerState() === 0 &&
+            this.isVisible()
+          ) {
+            this.playAttemptToken = action.token;
+            this.transport = { state: 1, at: performance.now() };
+            recordPlaybackDiagnostic("transport", { state: 1 });
+            this.directStart = {
+              videoId: source.ref,
+              startSeconds: action.startOnLoad,
+            };
+            player.loadVideoById(this.directStart);
+          } else player.cueVideoById({ videoId: source.ref });
         } catch (error) {
           finish(
             error instanceof Error ? error : new Error("เปลี่ยนวิดีโอไม่สำเร็จ"),
@@ -378,9 +482,15 @@ export class YouTubeAdapter implements PlayerAdapter {
                 ...audio,
               });
               const previousStable = this.lastStableState;
+              if (event.data === 1 || event.data === 5) this.directStart = null;
               if (event.data === 1 || event.data === 2 || event.data === 5)
                 this.lastStableState = event.data;
-              if (event.data === 5) {
+              if (
+                event.data === 5 ||
+                (this.pendingCue &&
+                  this.transport?.state === 1 &&
+                  (event.data === 3 || event.data === 1))
+              ) {
                 this.cued = true;
                 this.pendingCue?.();
               }
@@ -429,11 +539,14 @@ export class YouTubeAdapter implements PlayerAdapter {
             onError: (event) => {
               if (this.disposed || generation !== this.generation) return;
               this.recoveringLocally = false;
-              recordPlaybackDiagnostic("provider-error", { state: event.data });
+              recordPlaybackDiagnostic("provider-error", {
+                state: event.data,
+                position: this.progress.position,
+              });
               this.error = youtubeError(event.data);
               this.pendingCue?.(new Error(this.error));
               finish(new Error(this.error));
-              this.onChange();
+              this.onChange(false, undefined, event.data);
             },
             onAutoplayBlocked: () => {
               if (this.disposed || generation !== this.generation) return;
@@ -443,11 +556,25 @@ export class YouTubeAdapter implements PlayerAdapter {
                 this.audioSnapshot(),
               );
               this.autoplayBlocked = true;
+              if (this.directStart && this.player?.getPlayerState() === 0) {
+                // A click on the stale widget would replay the previous song.
+                // Prime the approved successor and wait for its own gesture.
+                this.transport = null;
+                this.player.cueVideoById(this.directStart);
+                this.onChange(true);
+                return;
+              }
+              if (this.pendingCue && this.transport?.state === 1) {
+                // A direct load may be blocked before BUFFERING or PLAYING.
+                this.cued = true;
+                this.pendingCue();
+              }
               this.transport = null;
-              // In a new player window, wait for its own click instead of
-              // silently advancing the queue with audio disabled.
+              // A first visit can use the in-page muted fallback, but never
+              // silently mute an audible session on a subsequent song.
               if (
                 doc === document &&
+                !this.playedWithSound &&
                 !this.mutedAutoplayAttempted &&
                 this.isVisible() &&
                 this.player?.mute &&

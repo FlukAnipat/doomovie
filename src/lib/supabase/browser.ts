@@ -9,6 +9,8 @@ function createBrowserClient() {
   return createClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    // Let the SDK schedule socket heartbeats independently of UI work.
+    { realtime: { worker: typeof window !== "undefined" && !!window.Worker } },
   );
 }
 let client: ReturnType<typeof createBrowserClient> | undefined;

@@ -20,6 +20,14 @@ window.YT = { Player: class {
     this.iframe.dataset.state = 'cued'; this.iframe.dataset.videoId = this.id;
     this.options.events.onStateChange({data:5,target:this});
   }
+  loadVideoById(options) {
+    clearTimeout(this.timer); clearTimeout(this.endTimer); this.timer = null; this.endTimer = null;
+    this.id = options.videoId; this.position = options.startSeconds; this.state = -1;
+    this.iframe.dataset.videoId = this.id;
+    this.iframe.dataset.loadStart = String(this.position);
+    this.options.events.onStateChange({data:-1,target:this});
+    this.playVideo();
+  }
   playVideo() {
     this.iframe.dataset.playCalls = String(Number(this.iframe.dataset.playCalls ?? 0) + 1);
     if(window.__holdProviderPlay) return;

@@ -155,6 +155,7 @@ function YouTubeSearch() {
       )
     : items;
   const pending = useRef<AbortController | null>(null);
+  const results = useRef<HTMLUListElement>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const composing = useRef(false);
   const automaticRoom = useRef<string | null>(null);
@@ -189,10 +190,10 @@ function YouTubeSearch() {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
-    setItems([]);
+    // Cancel the old request and its pagination, but keep the rendered list
+    // until the latest query succeeds. Typing must not collapse the page.
     setNextPage(null);
     loadedPages.current.clear();
-    setSearched(false);
     setError("");
   }, []);
   const load = useCallback(
@@ -208,7 +209,6 @@ function YouTubeSearch() {
         setError(parsed.error.issues[0]?.message ?? "คำค้นไม่ถูกต้อง");
         return;
       }
-      setMode(next);
       const abort = new AbortController();
       pending.current = abort;
       setBusy(true);
@@ -240,6 +240,8 @@ function YouTubeSearch() {
           );
         const result = youtubeResults.safeParse(body);
         if (!result.success) throw new Error("ข้อมูล YouTube ไม่ถูกต้อง");
+        setMode(next);
+        if (!pageToken && results.current) results.current.scrollTop = 0;
         if (pageToken) loadedPages.current.add(pageToken);
         const following = result.data.nextPageToken;
         setNextPage(
@@ -454,7 +456,7 @@ function YouTubeSearch() {
           รายการโปรดยังไม่พร้อม กรุณาลองเปิดใหม่อีกครั้ง
         </p>
       )}
-      {busy && (
+      {busy && !searched && (
         <p className={styles.loading} role="status">
           <LoaderCircle
             className="animate-spin motion-reduce:animate-none"
@@ -466,9 +468,11 @@ function YouTubeSearch() {
       )}
       {searched && !favoriteView && (
         <p className={styles.resultCount} role="status">
-          {items.length
-            ? `${mode === "popular" ? "เพลงยอดนิยมไทย" : "ผลค้นหา"} · ${items.length} วิดีโอ`
-            : "ไม่พบวิดีโอ ลองเปลี่ยนคำค้นหรือวางลิงก์แทน"}
+          {busy
+            ? "กำลังดึงข้อมูลจาก YouTube…"
+            : items.length
+              ? `${mode === "popular" ? "เพลงยอดนิยมไทย" : "ผลค้นหา"} · ${items.length} วิดีโอ`
+              : "ไม่พบวิดีโอ ลองเปลี่ยนคำค้นหรือวางลิงก์แทน"}
         </p>
       )}
       {favoriteView && favorites !== null && visibleItems.length === 0 && (
@@ -494,6 +498,8 @@ function YouTubeSearch() {
         </div>
       )}
       <ul
+        ref={results}
+        aria-busy={busy}
         className={styles.results}
         aria-label={favoriteView ? "รายการโปรดของฉัน" : "ผลค้นหา YouTube"}
       >

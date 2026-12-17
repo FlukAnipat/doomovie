@@ -145,7 +145,8 @@ export function LiveRoom({
   const present = realtime.snapshot?.members ?? members;
   const selfName =
     present.find((member) => member.user_id === self)?.nickname ?? name;
-  const liveError = error || (room ? realtime.error : "");
+  const connected = realtime.status === "connected";
+  const liveError = error || (room && !connected ? realtime.error : "");
   const onlineMembers =
     realtime.status === "connected" ? realtime.presence : [];
   const connectionLabel = {
@@ -188,10 +189,15 @@ export function LiveRoom({
               <span />
               {connectionLabel}
             </span>
-            <p>
-              ออนไลน์ {onlineMembers.length}/{room.max_members} คน · พร้อมดู{" "}
-              {onlineMembers.filter((member) => member.canPlay).length} คน
-            </p>
+            {connected && realtime.error ? (
+              <p role="status">{realtime.error}</p>
+            ) : (
+              <p>
+                {realtime.chatConnected
+                  ? `ออนไลน์ ${onlineMembers.length}/${room.max_members} คน · พร้อมดู ${onlineMembers.filter((member) => member.canPlay).length} คน`
+                  : "กำลังตรวจสอบสมาชิก…"}
+              </p>
+            )}
             {realtime.status !== "connected" && (
               <Button
                 size="sm"
@@ -265,17 +271,19 @@ export function LiveRoom({
           </section>
         )}
         {room && (
-          <RoomPeopleProvider
-            roomId={room.id}
-            connected={realtime.status === "connected"}
-          >
+          <RoomPeopleProvider roomId={room.id} connected={connected}>
             <SourceAccessProvider>
               <div className={styles.layout}>
                 <section className={styles.watchArea} aria-label="พื้นที่ดูวิดีโอ">
                   <LivePlayer
                     room={realtime.snapshot?.room ?? room}
                     self={self}
-                    connected={realtime.status === "connected"}
+                    soloHost={
+                      realtime.snapshot?.room.host_id === self &&
+                      present.length === 1 &&
+                      present[0]?.user_id === self
+                    }
+                    connected={connected}
                     recovering={[
                       "connecting",
                       "reconnecting",
@@ -289,7 +297,7 @@ export function LiveRoom({
                       roomId={room.id}
                       self={self}
                       host={room.host_id}
-                      connected={realtime.status === "connected"}
+                      connected={connected}
                     />
                     <SourceAccessGate>{children}</SourceAccessGate>
                   </LivePlayer>
@@ -298,7 +306,7 @@ export function LiveRoom({
                   messages={realtime.messages}
                   members={present}
                   self={self}
-                  connected={realtime.status === "connected"}
+                  connected={connected && realtime.chatConnected}
                   onlineCount={onlineMembers.length}
                   onSend={realtime.send}
                 />

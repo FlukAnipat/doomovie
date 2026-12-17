@@ -43,6 +43,7 @@ class ConnectionStageError extends Error {}
 export class RoomRealtimeController {
   private view: RealtimeView = {
     status: "connecting",
+    chatConnected: false,
     snapshot: null,
     presence: [],
     messages: [],
@@ -52,13 +53,18 @@ export class RoomRealtimeController {
   private online = true;
   private generation = 0;
   private chat: RoomWire | null = null;
+  private chatGeneration = 0;
+  private chatRetry: ReturnType<typeof setTimeout> | undefined;
+  private chatAttempts = 0;
   private state: RoomWire | null = null;
   private chatReady = false;
   private stateReady = false;
   private tracked = false;
   private topic = "";
   private refreshing: Promise<void> | null = null;
+  private refreshPending = false;
   private heartbeatPending = false;
+  private missedHeartbeat = false;
   private interval: ReturnType<typeof setInterval> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -86,10 +92,14 @@ export class RoomRealtimeController {
     this.emit(this.view);
   }
   private connected() {
-    if (this.chatReady && this.stateReady && this.tracked && this.online) {
+    if (this.stateReady && this.online) {
       this.attempts = 0;
       this.clearRetry();
-      this.update({ status: "connected", error: "" });
+      this.update({
+        status: "connected",
+        chatConnected: this.chatReady && this.tracked,
+        error: "",
+      });
     }
   }
   async start() {
@@ -114,6 +124,7 @@ export class RoomRealtimeController {
       this.disconnect();
       this.update({
         status: "expired",
+        chatConnected: false,
         presence: [],
         error: "ห้องนี้ปิดแล้ว หรือคุณไม่ได้อยู่ในห้องนี้ กดโลโก้เพื่อกลับหน้าหลัก",
       });
@@ -122,6 +133,7 @@ export class RoomRealtimeController {
     this.disconnect();
     this.update({
       status: this.online ? "reconnecting" : "offline",
+      chatConnected: false,
       presence: [],
       error:
         error instanceof ConnectionStageError
@@ -146,29 +158,29 @@ export class RoomRealtimeController {
   /** Coalesce sync bursts; read canonical state after subscribe/reconnect/rotation. */
   async refresh(): Promise<void> {
     if (this.stopped || !this.online || this.view.status === "expired") return;
-    if (this.refreshing) return this.refreshing;
+    if (this.refreshing) {
+      // The current read may already contain the previous revision. Coalesce
+      // new notifications into one follow-up instead of losing a queue change.
+      this.refreshPending = true;
+      return this.refreshing;
+    }
     this.refreshing = (async () => {
       try {
         const snapshot = await this.transport.read();
         if (this.stopped || !this.online || this.view.status === "expired")
           return;
         this.update({ snapshot });
-        if (
-          this.topic !== snapshot.room.channel_id ||
-          !this.chat ||
-          !this.state
-        )
+        if (this.topic !== snapshot.room.channel_id || !this.state)
           await this.replaceChannels(snapshot);
         else {
+          if (!this.chat && !this.chatRetry) await this.openChat(snapshot);
           this.syncPresence(false);
           this.connected();
         }
       } catch (error) {
         if (
           !(error instanceof MembershipExpired) &&
-          this.chatReady &&
           this.stateReady &&
-          this.tracked &&
           this.online
         ) {
           // A failed HTTP snapshot read does not mean the private sockets died.
@@ -182,6 +194,10 @@ export class RoomRealtimeController {
       }
     })().finally(() => {
       this.refreshing = null;
+      if (this.refreshPending) {
+        this.refreshPending = false;
+        this.scheduleRefresh();
+      }
     });
     return this.refreshing;
   }
@@ -192,18 +208,78 @@ export class RoomRealtimeController {
       void this.refresh();
     }, 200);
   }
-  private disconnect() {
-    this.generation++;
+  private closeChat() {
+    this.chatGeneration++;
+    clearTimeout(this.chatRetry);
+    this.chatRetry = undefined;
     clearTimeout(this.trackRetry);
     this.trackRetry = undefined;
     this.tracking = this.trackDirty = false;
     this.trackAttempts = 0;
-    this.chatReady = this.stateReady = this.tracked = false;
-    const channels = [this.chat, this.state];
-    this.chat = this.state = null;
+    this.chatReady = this.tracked = false;
+    const chat = this.chat;
+    this.chat = null;
+    if (chat) void chat.close().catch(() => {});
+  }
+  private retryChat() {
+    // Reread authorized membership and the current topic before replacing
+    // chat. A Presence failure does not invalidate the state subscription.
+    this.closeChat();
+    this.update({ chatConnected: false, presence: [] });
+    this.chatRetry = setTimeout(
+      () => {
+        this.chatRetry = undefined;
+        void this.refresh();
+      },
+      Math.min(1000 * 2 ** this.chatAttempts++, 30_000),
+    );
+  }
+  private disconnect() {
+    this.generation++;
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = undefined;
+    this.refreshPending = false;
+    this.missedHeartbeat = false;
+    this.closeChat();
+    this.chatAttempts = 0;
+    this.stateReady = false;
+    const state = this.state;
+    this.state = null;
     this.topic = "";
-    for (const channel of channels)
-      if (channel) void channel.close().catch(() => {});
+    if (state) void state.close().catch(() => {});
+  }
+  private async openChat(snapshot: RoomSnapshot) {
+    const generation = this.chatGeneration;
+    const current = () =>
+      !this.stopped && this.online && generation === this.chatGeneration;
+    try {
+      const chat = await this.transport.open("chat", snapshot, {
+        chat: (payload) => {
+          if (current()) this.receive(payload);
+        },
+        presence: () => {
+          if (current()) this.syncPresence(true);
+        },
+        state: () => {},
+        roomChanged: () => {},
+      });
+      if (!current()) {
+        await chat.close();
+        return;
+      }
+      this.chat = chat;
+      chat.subscribe((status) => {
+        if (!current()) return;
+        if (status !== "SUBSCRIBED") return this.retryChat();
+        this.chatReady = true;
+        void this.trackPresence();
+        this.scheduleRefresh();
+      });
+    } catch (error) {
+      if (!current()) return;
+      if (error instanceof MembershipExpired) throw error;
+      this.retryChat();
+    }
   }
   private async replaceChannels(snapshot: RoomSnapshot) {
     this.disconnect();
@@ -213,15 +289,12 @@ export class RoomRealtimeController {
     this.topic = snapshot.room.channel_id;
     this.update({
       status: this.view.status === "connecting" ? "connecting" : "reconnecting",
+      chatConnected: false,
       presence: [],
     });
     const handlers: WireHandlers = {
-      chat: (payload) => {
-        if (current()) this.receive(payload);
-      },
-      presence: () => {
-        if (current()) this.syncPresence(true);
-      },
+      chat: () => {},
+      presence: () => {},
       state: (payload) => {
         if (current() && isStateInvalidation(payload, snapshot.room.id))
           this.scheduleRefresh();
@@ -230,30 +303,14 @@ export class RoomRealtimeController {
         if (current()) this.scheduleRefresh();
       },
     };
-    const chatWire = await this.transport.open("chat", snapshot, handlers);
-    if (!current()) {
-      await chatWire.close();
-      return;
-    }
-    this.chat = chatWire;
+    await this.openChat(snapshot);
+    if (!current()) return;
     const stateWire = await this.transport.open("state", snapshot, handlers);
     if (!current()) {
       await stateWire.close();
       return;
     }
     this.state = stateWire;
-    this.chat.subscribe((status) => {
-      if (!current()) return;
-      this.chatReady = status === "SUBSCRIBED";
-      if (!this.chatReady) {
-        this.tracked = false;
-        this.fail(new ConnectionStageError("แชทขาดการเชื่อมต่อ กำลังเชื่อมต่อใหม่"));
-        return;
-      }
-      void this.trackPresence();
-      this.scheduleRefresh();
-    });
-    if (!current()) return;
     stateWire.subscribe((status) => {
       if (!current()) return;
       this.stateReady = status === "SUBSCRIBED";
@@ -270,8 +327,8 @@ export class RoomRealtimeController {
       this.trackDirty = true;
       return;
     }
-    const generation = this.generation;
-    const current = () => !this.stopped && generation === this.generation;
+    const generation = this.chatGeneration;
+    const current = () => !this.stopped && generation === this.chatGeneration;
     this.tracking = true;
     this.trackDirty = false;
     try {
@@ -283,12 +340,13 @@ export class RoomRealtimeController {
       if (!current()) return;
       if (result !== "ok") throw new Error("Presence acknowledgement failed");
       this.trackAttempts = 0;
+      this.chatAttempts = 0;
       this.tracked = true;
-      this.syncPresence(true);
+      this.syncPresence(false);
       this.connected();
-    } catch (error) {
+    } catch {
       if (!current()) return;
-      if (++this.trackAttempts >= 3) this.fail(error);
+      if (++this.trackAttempts >= 3) this.retryChat();
       else
         this.trackRetry = setTimeout(() => {
           this.trackRetry = undefined;
@@ -318,10 +376,22 @@ export class RoomRealtimeController {
       if (this.stopped || !this.online) return;
       try {
         await this.transport.heartbeat(this.canPlay);
+        this.missedHeartbeat = false;
       } catch (error) {
+        if (
+          !(error instanceof MembershipExpired) &&
+          this.stateReady &&
+          !this.missedHeartbeat
+        ) {
+          // One failed HTTP request doesn't mean either socket closed.
+          this.missedHeartbeat = true;
+          await this.refresh();
+          return;
+        }
         if (!(error instanceof MembershipExpired) || !recoverExpired)
           throw error;
         await this.transport.rejoin();
+        this.missedHeartbeat = false;
       }
       if (this.stopped) return;
       if (this.view.status === "expired")
@@ -334,11 +404,17 @@ export class RoomRealtimeController {
     }
   }
   setOnline(online: boolean) {
+    if (this.stopped || this.online === online) return;
     this.online = online;
     this.clearRetry();
     if (!online) {
       this.disconnect();
-      this.update({ status: "offline", presence: [], error: "" });
+      this.update({
+        status: "offline",
+        chatConnected: false,
+        presence: [],
+        error: "",
+      });
     } else {
       this.update({ status: "reconnecting" });
       void this.maintain(true);
@@ -388,6 +464,7 @@ export class RoomRealtimeController {
     if (
       this.stopped ||
       this.view.status !== "connected" ||
+      !this.view.chatConnected ||
       !this.chat ||
       !this.view.snapshot
     )
@@ -396,7 +473,7 @@ export class RoomRealtimeController {
       return "ส่งข้อความเร็วเกินไป กรุณารอสักครู่";
     this.sending = true;
     this.lastSend = Date.now();
-    const generation = this.generation;
+    const generation = this.chatGeneration;
     const message: ChatMessage = {
       version: 1,
       id: createMessageId(),
@@ -406,7 +483,7 @@ export class RoomRealtimeController {
     };
     try {
       const result = await this.chat.send(message);
-      if (this.stopped || generation !== this.generation)
+      if (this.stopped || generation !== this.chatGeneration)
         return "การเชื่อมต่อเปลี่ยนไป ข้อความอาจส่งไม่ถึง";
       if (result !== "ok") return "ยืนยันการส่งไม่สำเร็จ ข้อความอาจส่งถึงแล้ว";
       this.append(message);

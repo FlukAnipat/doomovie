@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import { Film, Plus, SquarePlay, MonitorPlay, Volume2 } from "lucide-react";
+import {
+  Film,
+  Plus,
+  SquarePlay,
+  MonitorPlay,
+  PictureInPicture2,
+  Volume2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoomPlayer } from "@/hooks/use-room-player";
 import { LinkSourceDialog } from "@/components/video-source/link-source-dialog";
@@ -24,9 +31,28 @@ import { useSourceAccess } from "./source-access";
 import { useRoomRandom } from "@/hooks/use-room-random";
 import { useWaitingTrackTitle } from "@/hooks/use-waiting-track-title";
 import { PlaybackDiagnostics } from "./playback-diagnostics";
+
+// Do not expand the details column (and resize the iframe) for every brief
+// buffering, seeking or queue transition. Genuine autoplay blocks are immediate.
+function PlaybackHelp({
+  immediate,
+  children,
+}: {
+  immediate: boolean;
+  children: React.ReactNode;
+}) {
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+  return immediate || delayed ? children : null;
+}
+
 export function LivePlayer({
   room,
   self,
+  soloHost,
   connected,
   recovering = false,
   onReadiness,
@@ -35,6 +61,7 @@ export function LivePlayer({
 }: {
   room: Room;
   self: string;
+  soloHost: boolean;
   connected: boolean;
   recovering?: boolean;
   onReadiness: (ready: boolean) => void;
@@ -75,11 +102,13 @@ export function LivePlayer({
     onRefresh,
     youtubeConsent,
     sourceOpen && sourceAccess[activeSection],
+    soloHost,
     recovering,
   );
   const parsed = playbackStateSchema.safeParse(room.state);
   const canonical = player.playback ?? (parsed.success ? parsed.data : null);
   const source = canonical?.source;
+  const waitForPlayer = soloHost && player.playerHidden;
   const canControl =
     connected &&
     !screenActive &&
@@ -90,6 +119,7 @@ export function LivePlayer({
     canControl,
     canQueue: connected && !screenActive && sourceAccess.youtube,
     host: room.host_id === self,
+    waitForPlayer,
     playback: canonical,
     ended:
       player.endedRevision === canonical?.rev &&
@@ -106,6 +136,7 @@ export function LivePlayer({
     playback: canonical,
     count: queue.items.length,
     queueBusy: queue.busy,
+    waitForPlayer,
     enqueue: queue.enqueue,
   });
   const stage = useRef<HTMLDivElement>(null);
@@ -141,8 +172,14 @@ export function LivePlayer({
     player.setYouTubeHost,
   );
   const separate = !!playerWindow.controls;
+  const waitingForNext =
+    waitForPlayer &&
+    player.endedRevision === canonical?.rev &&
+    queue.items.length > 0;
   useWaitingTrackTitle(
-    source?.title || "วิดีโอของห้อง",
+    waitingForNext
+      ? queue.items[0]?.source.title || "เพลงถัดไป"
+      : source?.title || "วิดีโอของห้อง",
     isYouTube &&
       canonical?.status === "playing" &&
       !player.actualPlaying &&
@@ -157,14 +194,12 @@ export function LivePlayer({
       return;
     }
     youtubeRef.current?.scrollIntoView({
-      block: "center",
+      block: "nearest",
       behavior: "instant",
     });
   }
   const lastAutoSource = useRef<string | null>(null);
-  const autoSource = isYouTube
-    ? `${source.ref}:${queue.current?.id ?? ""}`
-    : null;
+  const autoSource = isYouTube ? source.ref : null;
   useEffect(() => {
     if (autoSource === lastAutoSource.current) return;
     lastAutoSource.current = autoSource;
@@ -210,9 +245,12 @@ export function LivePlayer({
         : isYouTube && !player.actualPlaying
           ? "รอตัวเล่นเริ่มในเครื่องนี้"
           : "ซิงก์กับห้องแล้ว",
-    limited: player.sync.message || "กำลังรอความพร้อมของวิดีโอ",
+    limited:
+      isYouTube && !player.mediaReady
+        ? "กำลังโหลดวิดีโอ…"
+        : player.sync.message || "กำลังรอความพร้อมของวิดีโอ",
     offline: "รอเชื่อมต่อห้อง",
-    "chat-only": "โหมดแชทอย่างเดียว",
+    "chat-only": player.error ? "เล่นวิดีโอไม่สำเร็จ" : "โหมดแชทอย่างเดียว",
     "clock-pending": "กำลังตั้งเวลาให้ตรงกับห้อง…",
     "awaiting-gesture": "แตะเพื่ออนุญาตให้เล่น",
     starting: "รอให้ตัวเล่นเริ่มเล่นในเครื่องนี้",
@@ -249,16 +287,8 @@ export function LivePlayer({
             player.position >= player.duration - 0.1
           ) {
             await queue.next();
-            stage.current?.scrollIntoView({
-              block: "center",
-              behavior: "instant",
-            });
+            showYouTube();
           }
-          if (ok && !source)
-            stage.current?.scrollIntoView({
-              block: "center",
-              behavior: "instant",
-            });
           return ok;
         },
       }}
@@ -270,12 +300,17 @@ export function LivePlayer({
               {!source
                 ? "กำลังรอเพลงถัดไป"
                 : player.sync.status === "error" || player.error
-                  ? "โหลดไม่สำเร็จ · ลองใหม่ในห้อง"
+                  ? "โหลดไม่สำเร็จ"
                   : player.actualPlaying
                     ? source.title || "กำลังเล่นในห้อง"
                     : statusText}
             </span>
-            {isYouTube &&
+            {connected &&
+            isYouTube &&
+            (player.sync.status === "error" || player.error) ? (
+              <button onClick={player.retry}>ลองเล่นต่อ</button>
+            ) : (
+              isYouTube &&
               connected &&
               canonical?.status === "playing" &&
               player.mediaReady &&
@@ -283,14 +318,24 @@ export function LivePlayer({
               (player.audio.muted ||
                 !player.audio.volume ||
                 !player.actualPlaying) && (
-                <button
-                  onClick={() =>
-                    player.setLocalAudio(player.audio.volume || 80, false)
+                <PlaybackHelp
+                  key={canonical.rev}
+                  immediate={
+                    player.audio.muted ||
+                    !player.audio.volume ||
+                    player.sync.status === "awaiting-gesture"
                   }
                 >
-                  เล่นพร้อมเสียง
-                </button>
-              )}
+                  <button
+                    onClick={() =>
+                      player.setLocalAudio(player.audio.volume || 80, false)
+                    }
+                  >
+                    เล่นพร้อมเสียง
+                  </button>
+                </PlaybackHelp>
+              )
+            )}
           </>,
           playerWindow.controls,
         )}
@@ -470,57 +515,6 @@ export function LivePlayer({
                           : "หยุดชั่วคราว"
                         : statusText}
                   </p>
-                  {isYouTube &&
-                    source &&
-                    !separate &&
-                    canonical?.status === "playing" &&
-                    !player.actualPlaying && (
-                      <div className={styles.localPlaybackNotice}>
-                        <p>
-                          เครื่องนี้ยังไม่เล่นเสียง กลับมาที่ตัวเล่นเพื่อซิงก์ตามห้อง
-                          หากเบราว์เซอร์ขอ ให้แตะเล่นที่วิดีโอ
-                        </p>
-                        {canControl && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={player.busy || queue.busy || !connected}
-                            onClick={() => {
-                              showYouTube();
-                              void player.command(
-                                "playing",
-                                0,
-                                undefined,
-                                source.ref,
-                              );
-                            }}
-                          >
-                            เริ่มเพลงนี้ใหม่ทั้งห้อง
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  {isYouTube &&
-                    !separate &&
-                    youtubeConsent &&
-                    !player.chatOnly &&
-                    (player.audio.muted ||
-                      !player.actualPlaying ||
-                      player.sync.status === "awaiting-gesture") &&
-                    canonical?.status === "playing" && (
-                      <Button
-                        className={styles.enableAudio}
-                        disabled={!player.mediaReady}
-                        onClick={() =>
-                          player.setLocalAudio(player.audio.volume || 80, false)
-                        }
-                      >
-                        <Volume2 size={17} aria-hidden="true" />
-                        {player.audio.muted
-                          ? "แตะเพื่อเล่นเสียง"
-                          : "เริ่มเล่นในเครื่องนี้"}
-                      </Button>
-                    )}
                   <div className={styles.trackButtons}>
                     <Button
                       size="sm"
@@ -544,35 +538,81 @@ export function LivePlayer({
                 </div>
               )}
             </div>
+            {isYouTube &&
+              !separate &&
+              youtubeConsent &&
+              !player.chatOnly &&
+              connected &&
+              canonical?.status === "playing" &&
+              player.mediaReady &&
+              player.endedRevision === null &&
+              (player.audio.muted || !player.actualPlaying) && (
+                <PlaybackHelp
+                  key={canonical.rev}
+                  immediate={
+                    player.audio.muted ||
+                    player.sync.status === "awaiting-gesture"
+                  }
+                >
+                  <div className={styles.localPlaybackNotice}>
+                    <Button
+                      className={styles.enableAudio}
+                      onClick={() => {
+                        showYouTube();
+                        player.setLocalAudio(player.audio.volume || 80, false);
+                      }}
+                    >
+                      <Volume2 size={17} aria-hidden="true" />
+                      {player.audio.muted ? "แตะเพื่อเล่นเสียง" : "เริ่มเล่นในเครื่องนี้"}
+                    </Button>
+                    {canControl && !player.actualPlaying && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={player.busy || queue.busy}
+                        onClick={() => {
+                          showYouTube();
+                          void player.command(
+                            "playing",
+                            0,
+                            undefined,
+                            source.ref,
+                          );
+                        }}
+                      >
+                        เริ่มเพลงนี้ใหม่ทั้งห้อง
+                      </Button>
+                    )}
+                  </div>
+                </PlaybackHelp>
+              )}
+            {isYouTube &&
+              playerWindow.available &&
+              allowPlayerWindow &&
+              !separate && (
+                <div className={styles.windowOption}>
+                  <Button
+                    size="sm"
+                    disabled={
+                      !connected ||
+                      playerWindow.opening ||
+                      player.endedRevision !== null
+                    }
+                    onClick={() => void playerWindow.open()}
+                  >
+                    <PictureInPicture2 size={17} aria-hidden="true" />
+                    {playerWindow.opening ? "กำลังเปิด…" : "ฟังต่อเมื่อพับจอ"}
+                  </Button>
+                  <p>กดก่อนสลับแท็บหรือย่อเบราว์เซอร์ แล้วเปิดหน้าต่างวิดีโอเล็กไว้</p>
+                  {playerWindow.error && (
+                    <p role="status">{playerWindow.error}</p>
+                  )}
+                </div>
+              )}
             {isYouTube && (
               <div className={styles.youtubeDisclosure}>
                 <details className={styles.playerPolicy}>
                   <summary>ข้อมูลและการใช้งาน</summary>
-                  {playerWindow.available && allowPlayerWindow && !separate && (
-                    <div className={styles.windowOption}>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          !connected ||
-                          playerWindow.opening ||
-                          !player.mediaReady ||
-                          player.endedRevision !== null
-                        }
-                        onClick={() => void playerWindow.open()}
-                      >
-                        <MonitorPlay size={16} aria-hidden="true" />
-                        {playerWindow.opening ? "กำลังเปิด…" : "เล่นในหน้าต่างแยก"}
-                      </Button>
-                      <p>
-                        พับหน้าห้องหรือสลับแท็บได้ขณะหน้าต่างวิดีโอยังแสดงอยู่ ถ้าไม่ได้ยินเสียง
-                        ให้กด “เล่นพร้อมเสียง” ในหน้าต่างนั้น
-                      </p>
-                      {playerWindow.error && (
-                        <p role="status">{playerWindow.error}</p>
-                      )}
-                    </div>
-                  )}
                   <YouTubeDisclosure />
                   <p className="small muted">
                     ผู้มีสิทธิ์ควบคุมคลิกวิดีโอหรือใช้แถบด้านล่างเพื่อเล่นหรือหยุดทั้งห้อง
@@ -671,7 +711,7 @@ export function LivePlayer({
               const ok = await queue.next();
               if (ok)
                 stage.current?.scrollIntoView({
-                  block: "center",
+                  block: "nearest",
                   behavior: "instant",
                 });
               return ok;

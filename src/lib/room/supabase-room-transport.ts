@@ -46,6 +46,7 @@ export function createRoomTransport(
         .from("room_members")
         .select("*")
         .eq("room_id", roomId);
+      if (members.error?.code === "42501") throw new MembershipExpired();
       if (members.error) throw new Error("โหลดสมาชิกไม่สำเร็จ");
       if (
         !members.data.some(

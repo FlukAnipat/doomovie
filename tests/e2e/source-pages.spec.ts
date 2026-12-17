@@ -403,6 +403,35 @@ test("an absent optional source policy does not disable an unlocked YouTube menu
   ).toHaveCount(4);
 });
 
+test("a failed background access refresh preserves the active search, but a confirmed lock still closes it", async ({
+  page,
+}) => {
+  await fixture(page);
+  const input = page.getByLabel("ค้นหาใน YouTube", { exact: true });
+  await input.fill("music");
+  await expect(
+    page.getByRole("list", { name: "ผลค้นหา YouTube" }).getByRole("listitem"),
+  ).toHaveCount(1);
+  let reads = 0;
+  let locked = false;
+  await page.route("**/rest/v1/rpc/my_source_access", (route) =>
+    ++reads === 1
+      ? route.fulfill({ status: 503, json: { code: "unavailable" } })
+      : route.fulfill({ json: { youtube: !locked } }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+  await expect(input).toHaveValue("music");
+  locked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(input).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("navigation", { name: "เลือกแหล่งวิดีโอ" })
+      .getByRole("button", { name: "YouTube", exact: true }),
+  ).toBeDisabled();
+});
+
 test("source policy read failures can be retried and are never mislabeled as an admin lock", async ({
   page,
 }) => {
@@ -1060,13 +1089,12 @@ async function playerWindowFixture(page: Page, guest = false) {
       },
     });
   });
-  const result = await fixture(page, guest, false);
-  await page.getByText("ข้อมูลและการใช้งาน", { exact: true }).click();
+  const result = await fixture(page, guest, false, undefined, !guest);
   return {
     ...result,
     open: async () => {
       const popup = page.waitForEvent("popup");
-      await page.getByRole("button", { name: "เล่นในหน้าต่างแยก" }).click();
+      await page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" }).click();
       const view = await popup;
       const shell = view.frameLocator('iframe[title="ตัวเล่น doomovie"]');
       const player = shell.locator("main iframe");
@@ -1123,6 +1151,7 @@ test("a visible player window advances with sound after one click while the room
   });
   await finish();
   await expect(player).toHaveAttribute("data-video-id", "123456789ab");
+  await expect(player).toHaveAttribute("data-load-start", "0");
   await expect(player).toHaveAttribute("data-state", "playing");
   await expect(player).toHaveAttribute("data-muted", "false");
   expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
@@ -1142,7 +1171,7 @@ test("refusing the player window or losing its API keeps the playing room intact
   const frame = page.locator("iframe");
   await expect(frame).toHaveAttribute("data-state", "playing");
   const original = await frame.elementHandle();
-  const button = page.getByRole("button", { name: "เล่นในหน้าต่างแยก" });
+  const button = page.getByRole("button", { name: "ฟังต่อเมื่อพับจอ" });
   await page.evaluate(() => {
     const api = (
       window as unknown as {
@@ -1281,6 +1310,7 @@ async function fixture(
   guest = false,
   configured = true,
   access?: Record<string, boolean>,
+  solo = false,
 ) {
   const host = "00000000-0000-4000-8000-000000000001";
   const viewer = "00000000-0000-4000-8000-000000000002";
@@ -1418,7 +1448,7 @@ async function fixture(
     if (path.endsWith("/rooms")) return route.fulfill({ json: room });
     if (path.endsWith("/room_members"))
       return route.fulfill({
-        json: [host, viewer].map((id) => ({
+        json: (solo ? [host] : [host, viewer]).map((id) => ({
           user_id: id,
           room_id: roomId,
           nickname: id === host ? "source_host" : "source_guest",
@@ -1463,8 +1493,232 @@ async function fixture(
   await expect(
     page.getByRole("status").filter({ hasText: "เชื่อมต่อแล้ว" }),
   ).toBeVisible();
-  return { counts, room };
+  return { counts, room, socket };
 }
+
+test("a chat outage reconnects only chat while the player, draft, search and room stay usable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  const { socket, counts } = await fixture(page);
+  const frame = page.locator("iframe");
+  const input = page.getByLabel("ข้อความแชท", { exact: true });
+  await input.fill("สวัสดี");
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("สวัสดี");
+  await expect(input).toBeFocused();
+  await input.fill("ข้อความที่ยังไม่ได้ส่ง");
+  await expect(frame).toHaveAttribute("data-state", "cued");
+  const original = await frame.elementHandle();
+  await page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="live-room-stage"]')!;
+    const frame = stage.querySelector("iframe")!;
+    const size = stage.getBoundingClientRect();
+    new ResizeObserver(() => {
+      if (Math.abs(stage.getBoundingClientRect().height - size.height) > 1)
+        frame.dataset.resized = "true";
+    }).observe(stage);
+    new MutationObserver(() => {
+      if (frame.dataset.state === "paused") frame.dataset.interrupted = "true";
+    }).observe(frame, { attributeFilter: ["data-state"] });
+  });
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  socket.failChatChannel();
+  await expect(page.getByText("กำลังเชื่อมต่อแชท…", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "ส่งข้อความ", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "หยุดทั้งห้อง", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByLabel("ค้นหาใน YouTube", { exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "ส่งข้อความ", exact: true }),
+  ).toBeEnabled();
+  await expect(input).toHaveValue("ข้อความที่ยังไม่ได้ส่ง");
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("ข้อความที่ยังไม่ได้ส่ง");
+  expect(
+    socket.joined.filter((topic) => topic.endsWith(":state")),
+  ).toHaveLength(1);
+  expect(socket.joined.filter((topic) => topic.endsWith(":chat"))).toHaveLength(
+    2,
+  );
+  expect(counts.joins).toBe(1);
+  expect(counts.writes).toBe(1);
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(frame).not.toHaveAttribute("data-interrupted", "true");
+  await expect(frame).not.toHaveAttribute("data-resized", "true");
+});
+
+test("a visible window resumes a mid-song YouTube error at the last played second, without skipping or retrying in a loop", async ({
+  page,
+}) => {
+  const { open, counts } = await playerWindowFixture(page);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+  const { shell, player } = await open();
+  await shell.getByRole("button", { name: "เล่นพร้อมเสียง" }).click();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  const first = await player.elementHandle();
+  const fail = () =>
+    player.evaluate((el) => {
+      const win = el.ownerDocument.defaultView as unknown as {
+        __youtubePlayers: {
+          state: number;
+          position: number;
+          options: { events: { onError(event: { data: number }): void } };
+        }[];
+      };
+      const widget = win.__youtubePlayers[0]!;
+      widget.state = -1;
+      widget.position = 0;
+      widget.options.events.onError({ data: 5 });
+    });
+  await expect
+    .poll(async () => Number(await player.getAttribute("data-position")))
+    .toBeGreaterThan(2);
+  await fail();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  expect(Number(await player.getAttribute("data-load-start"))).toBeGreaterThan(
+    1,
+  );
+  await expect(player).toHaveAttribute("data-muted", "false");
+  expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
+  await fail();
+  await expect(shell.getByRole("status")).toContainText("โหลดไม่สำเร็จ");
+  const timeline = page.getByLabel("กรอวิดีโอ", { exact: true });
+  await expect(timeline).toBeDisabled();
+  await expect(timeline).toHaveAttribute("max", "120");
+  expect(Number(await timeline.inputValue())).toBeGreaterThan(1);
+  await shell.getByRole("button", { name: "ลองเล่นต่อ" }).click();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  expect(Number(await player.getAttribute("data-load-start"))).toBeGreaterThan(
+    1,
+  );
+  expect(counts.writes).toBe(1);
+  expect(counts.joins).toBe(1);
+});
+
+test("a failed embed cannot block a new queue revision or recover over it", async ({
+  page,
+}) => {
+  const { counts, room } = await fixture(page, false, false, undefined, true);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  await expect(queue.locator("li")).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await frame.evaluate((el) => {
+    const win = el.ownerDocument.defaultView as unknown as {
+      __youtubePlayers: {
+        options: { events: { onError(event: { data: number }): void } };
+      }[];
+    };
+    win.__youtubePlayers[0]!.options.events.onError({ data: 150 });
+  });
+  await expect(page.getByText(/เจ้าของวิดีโอไม่อนุญาตให้ฝัง/)).toBeVisible();
+  await expect(frame).toHaveCount(0);
+  expect(counts.writes).toBe(1);
+  await queue.getByRole("button", { name: "เล่นถัดไป", exact: true }).click();
+  await expect(frame).toHaveAttribute("data-video-id", "lmnopqrstuv");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect(page.getByText(/เจ้าของวิดีโอไม่อนุญาตให้ฝัง/)).toHaveCount(0);
+  expect(room.state.source?.ref).toBe("lmnopqrstuv");
+  expect(counts.writes).toBe(2);
+  expect(counts.joins).toBe(1);
+});
+
+test("a mid-song error without a visible player waits for return and resumes the solo position", async ({
+  page,
+}) => {
+  const { counts } = await fixture(page, false, false, undefined, true);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect
+    .poll(async () => Number(await frame.getAttribute("data-position")))
+    .toBeGreaterThan(2);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    const widget = (
+      window as unknown as {
+        __youtubePlayers: {
+          options: { events: { onError(event: { data: number }): void } };
+        }[];
+      }
+    ).__youtubePlayers[0]!;
+    widget.options.events.onError({ data: 5 });
+  });
+  await expect(frame).toHaveCount(0);
+  await page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  expect(Number(await frame.getAttribute("data-load-start"))).toBeGreaterThan(
+    2,
+  );
+  await expect(frame).toHaveAttribute("data-muted", "false");
+  expect(counts.writes).toBe(1);
+});
+
+test("a solo host without a visible player keeps the next song queued until returning, but still clears the final song", async ({
+  page,
+}) => {
+  const { room, counts } = await fixture(page, false, false, undefined, true);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/lmnopqrstuv");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  const queue = page.getByRole("region", { name: "คิววิดีโอของห้อง", exact: true });
+  await expect(queue.locator("li")).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  const finishHidden = () =>
+    page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      (
+        window as unknown as { __youtubePlayers: { finish(): void }[] }
+      ).__youtubePlayers
+        .at(-1)!
+        .finish();
+    });
+  await finishHidden();
+  await expect(page).toHaveTitle(/^⏸ รอเล่น: เพลงถัดไป/);
+  await expect(queue.locator("li")).toHaveCount(1);
+  expect(counts.writes).toBe(1);
+  await page.evaluate(() => {
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(frame).toHaveAttribute("data-video-id", "lmnopqrstuv");
+  await expect(frame).toHaveAttribute("data-load-start", "0");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  await expect(frame).toHaveAttribute("data-muted", "false");
+  expect(counts.writes).toBe(2);
+  await finishHidden();
+  await expect.poll(() => room.state.source).toBeNull();
+  expect(counts.writes).toBe(3);
+});
 
 test("movie information menu searches, pages and shows details without replacing the room player or chat", async ({
   page,
@@ -1949,6 +2203,40 @@ test("provider routes preserve the player/chat/membership; charts and queue admi
   });
 });
 
+test("two consecutive requests for the same song each play once on the same iframe", async ({
+  page,
+}) => {
+  const { counts, room } = await fixture(page, false, false, undefined, true);
+  const panel = page.getByRole("region", { name: "หน้า YouTube", exact: true });
+  await panel
+    .getByLabel("วางลิงก์ YouTube", { exact: true })
+    .fill("https://youtu.be/abcdefghijk");
+  await panel.getByRole("button", { name: "เข้าคิว", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "คิววิดีโอของห้อง" }).locator("li"),
+  ).toHaveCount(1);
+  await page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true }).click();
+  const frame = page.locator("iframe");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  const original = await frame.elementHandle();
+  const finish = () =>
+    page.evaluate(() => {
+      (
+        window as unknown as { __youtubePlayers: { finish(): void }[] }
+      ).__youtubePlayers
+        .at(-1)!
+        .finish();
+    });
+  await finish();
+  await expect(frame).toHaveAttribute("data-play-calls", "2");
+  await expect(frame).toHaveAttribute("data-state", "playing");
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(counts.writes).toBe(2);
+  await finish();
+  await expect.poll(() => room.state.source).toBeNull();
+  expect(counts.writes).toBe(3);
+});
+
 test("FIFO queue advances once on real player end and empties the room after its last item", async ({
   page,
 }) => {
@@ -2204,6 +2492,7 @@ test("typeahead coalesces keystrokes, waits for IME, restores charts on clear an
   const input = panel.getByLabel("ค้นหาใน YouTube", { exact: true });
   await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
   await input.fill("a");
+  await expect(panel.getByText("3:43", { exact: true })).toBeVisible();
   await page.waitForTimeout(650); // Beyond debounce: one character never spends quota.
   expect(counts.searches).toBe(0);
   await input.fill("");

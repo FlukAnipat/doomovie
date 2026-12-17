@@ -9,7 +9,12 @@ reject an otherwise valid private broadcast subscription. Membership and server
 RLS are still checked; no public channel or client state publishing is added.
 Existing heartbeat/presence reads recover room metadata changes.
 
-After a player has loaded, transient connecting/reconnecting/offline states
+Chat and Presence can now reconnect without resubscribing the playback channel
+or pausing a healthy player. Drafts remain editable; sending waits for both
+subscriptions and acknowledgement of Presence. A membership denial still
+disconnects both channels.
+
+After a player has loaded, room-wide connecting/reconnecting/offline states
 pause that **same** media instance and disable shared commands; they no longer
 unload/recreate it or reset displayed duration to zero. Reconnection uses fresh
 canonical state and resets seek cooldown so changes made by another controller
@@ -18,9 +23,13 @@ transaction advances it. Initial loads, explicit local disconnect/chat-only,
 source replacement/clearing, expired membership and unmount still tear down
 media normally; this is not a reconnect grace period for revoked access.
 
-Errors identify chat vs state channel and its safe status enum, without exposing
-provider errors, session tokens or channel identifiers. Reconnect stays labeled
-as reconnecting rather than alternating back to initial loading.
+After a real ENDED, the host waits for the approved next revision. A visible
+YouTube player can start the next video directly. Consecutive requests for the
+same ID are cued afresh on the same iframe. A hidden solo host holds a waiting
+song until the player returns or someone joins. The last item still clears.
+Local media recovery never advances the queue; a newly approved source
+supersedes a failed one whether the queue or room read arrives first.
+See [player continuity](player-continuity.md) for the browser and provider limits.
 
 ## Shared tap control
 
@@ -28,18 +37,12 @@ The player card provides **แตะเพื่อหยุด / แตะเ�
 It uses the exact same revision-checked command handler as the bottom dock.
 Default host-only permissions remain; members cannot publish playback changes
 unless the room's existing shared-control policy grants that authority.
-Native YouTube play/pause remains provider-owned and cannot be disabled
-completely by `controls: 0`. The supported `disablekb: 1` disables iframe keyboard
-shortcuts; the app buttons remain keyboard-accessible. Native state events request immediate local
-reconciliation to canonical playback, without sending a room write. ENDED is
-excluded so queue advancement is not interrupted. No overlay, pointer-event
+Native YouTube controls are visible (`controls: 1`). The supported `disablekb: 1`
+disables iframe keyboard shortcuts; the app buttons remain keyboard-accessible.
+Authorized native play/pause gestures go through the same checked room commands.
+Viewers reconcile locally. App-issued transitions, local retries and ENDED
+are excluded from native command publishing. No overlay, pointer-event
 shield, hidden player or DOM modification inside YouTube is used.
-
-Shared-control verification: typecheck, lint, production build, 344 unit tests
-and 80 Chromium E2E tests pass. Tests check app tap controls synchronize both
-peers, unauthorized members stay disabled, native local toggles do not write
-canonical state, controls sit outside the iframe and completion still advances
-the queue. Provider behavior is simulated, not a live YouTube verification.
 
 ## Tab visibility: no app-issued pause
 
@@ -88,7 +91,7 @@ claimed. No new SQL is required for these UI/visibility changes.
   completion requests retry at most three times using the same expected revision.
   If older SQL returns a paused finished source, an explicit SQL 008 setup error
   is shown instead of silently claiming the room is empty.
-- The official iframe uses `controls: 0`; shared/local controls remain in the app
+- The official iframe uses `controls: 1`; shared/local controls remain in the app
   dock. Video, provider branding, links and provider-managed overlays remain
   visible and unobstructed. This is not a title-only or audio-only player.
 - Visibility checks remeasure actual viewport/scroll-container clipping when
@@ -135,7 +138,8 @@ mobile join, asynchronous creation and failed-creation retry stay in one tab.
 The official widget can return to `UNSTARTED` after denying sound autoplay,
 without sending a second `CUED` event. After a confirmed cue, that state remains
 controllable instead of stranding the sync engine in a not-ready loop.
-The one permitted muted fallback now calls `playVideo()` immediately; it does not
+On an initial in-room start before audible playback, the one permitted muted
+fallback calls `playVideo()` immediately; it does not
 wait for the next sync timer or another cue event. Autoplay-blocked and visibility
 transitions also notify synchronization immediately, but ended events are left
 to queue advancement rather than replayed by an immediate resync.

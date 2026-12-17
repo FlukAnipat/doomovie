@@ -26,6 +26,7 @@ export type ConnectionStatus =
   "connecting" | "connected" | "reconnecting" | "offline" | "expired";
 export type RealtimeView = {
   status: ConnectionStatus;
+  chatConnected: boolean;
   snapshot: RoomSnapshot | null;
   presence: RoomPresence[];
   messages: ReceivedMessage[];

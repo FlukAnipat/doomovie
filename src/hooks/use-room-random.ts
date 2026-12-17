@@ -28,6 +28,7 @@ export function useRoomRandom({
   playback,
   count,
   queueBusy,
+  waitForPlayer,
   enqueue,
 }: {
   roomId: string;
@@ -36,6 +37,7 @@ export function useRoomRandom({
   playback: PlaybackState | null;
   count: number;
   queueBusy: boolean;
+  waitForPlayer: boolean;
   enqueue: (url: string, title?: string) => Promise<boolean>;
 }) {
   const [mode, setMode] = useState<z.infer<typeof modeSchema> | null>(null);
@@ -96,6 +98,7 @@ export function useRoomRandom({
       !host ||
       !connected ||
       !mode?.enabled ||
+      waitForPlayer ||
       !playback ||
       playback.source ||
       count ||
@@ -167,6 +170,7 @@ export function useRoomRandom({
     playback,
     count,
     queueBusy,
+    waitForPlayer,
     retry,
     roomId,
     rpc,

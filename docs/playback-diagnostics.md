@@ -27,7 +27,10 @@ Interpretation:
 - `provider-autoplay-blocked`: the official widget reported an autoplay block.
 - `provider-state` `state: 1`, `muted: true` or `volume: 0`: provider is playing
   but local audio is muted/zero; this is not a failed cue.
-- `provider-error`: the provider returned an error code.
+- `provider-error`: the provider returned an error code; `position` is the
+  last observed playing position for that load.
+- `provider-retry`: the visible player requested local recovery after error 5.
+  A subsequent `provider-state` with `state: 1` confirms playback resumed.
 
 Playwright normally emulates tab focus. For a real-device test, check the
 reported visibility values rather than assuming a minimized window means a

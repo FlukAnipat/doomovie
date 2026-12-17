@@ -239,6 +239,33 @@ describe("canonical playback contract and drift policy", () => {
 });
 
 describe("serialized, cancellation-aware sync engine", () => {
+  it("resumes the solo listener at the actual stop after one hidden minute, then rejoins room time for a second member", async () => {
+    const h = setup();
+    h.adapter.supports = () => true;
+    h.engine.setConnected(true);
+    h.engine.setSoloHost(true);
+    const source = { provider: "youtube" as const, ref: "abcdefghijk" };
+    h.engine.accept(state({ source, status: "paused", position: 0 }));
+    await h.engine.flush();
+    h.engine.accept(state({ source, rev: 2, position: 0 }));
+    await h.engine.flush();
+    h.engine.tick();
+    await h.engine.flush();
+    h.setSnapshot(snapshot({ playing: false, position: 12 }));
+    h.clock.mockReturnValue({ now: 1_072_000, uncertaintyMs: 10 });
+    h.engine.tick();
+    await h.engine.flush();
+    expect(h.adapter.snapshot()).toMatchObject({ position: 12, playing: true });
+    expect(h.adapter.seek).not.toHaveBeenCalled();
+    h.engine.setSoloHost(false);
+    await h.engine.flush();
+    expect(h.adapter.seek).toHaveBeenCalledExactlyOnceWith(
+      72,
+      expect.anything(),
+      true,
+    );
+    h.engine.stop();
+  });
   it("does not jump to the room's third minute merely because playVideo returned", async () => {
     const h = setup();
     h.adapter.supports = () => true;

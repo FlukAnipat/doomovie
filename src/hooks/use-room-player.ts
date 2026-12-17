@@ -42,11 +42,17 @@ export function useRoomPlayer(
   onRefresh: () => void,
   youtubeConsent: boolean,
   suspended: boolean,
+  soloHost: boolean,
   recovering = false,
 ) {
   const video = useRef<HTMLVideoElement>(null);
   const youtube = useRef<HTMLDivElement>(null);
   const windowHost = useRef<HTMLElement | null>(null);
+  const [playerHidden, setPlayerHidden] = useState(false);
+  const updateWindowVisibility = useCallback(() => {
+    const doc = windowHost.current?.ownerDocument ?? document;
+    setPlayerHidden(doc.visibilityState !== "visible");
+  }, []);
   const runtime = useRef<Runtime | null>(null);
   const context = useRef({ room, self, connected, recovering });
   const [sync, setSync] = useState(initial);
@@ -57,6 +63,11 @@ export function useRoomPlayer(
     access.current = { youtubeConsent, suspended, chatOnly };
   }, [youtubeConsent, suspended, chatOnly]);
   const [error, setError] = useState("");
+  const interrupted = useRef<{
+    revision: number;
+    position: number;
+    whenVisible: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -77,6 +88,29 @@ export function useRoomPlayer(
     context.current = { room, self, connected, recovering };
   }, [room, self, connected, recovering]);
   const roomId = room.id;
+  // A queue RPC can arrive before the room subscription. Apply the same
+  // permission and recovery rules whichever delivers the new revision first.
+  const acceptState = useCallback((input: unknown) => {
+    const engine = runtime.current?.engine;
+    if (!engine) return;
+    const previous = engine.canonical();
+    if (engine.accept(input) !== "accepted") return;
+    const current = engine.canonical();
+    const changed = !sameSource(
+      previous?.source ?? null,
+      current?.source ?? null,
+    );
+    if (changed || interrupted.current) {
+      interrupted.current = null;
+      setError("");
+      const { chatOnly, suspended, youtubeConsent } = access.current;
+      engine.setCanPlay(
+        !chatOnly &&
+          !suspended &&
+          (current?.source?.provider !== "youtube" || youtubeConsent),
+      );
+    }
+  }, []);
 
   useEffect(() => {
     const element = video.current;
@@ -94,23 +128,25 @@ export function useRoomPlayer(
     );
     const youtubeAdapter = new YouTubeAdapter(
       youtubeHost,
-      (resync, nativeStatus) => {
+      (resync, nativeStatus, providerError) => {
         if (stop.signal.aborted) return;
         const canonical = engine.canonical();
         const latest = context.current;
         const snapshot = youtubeAdapter.snapshot();
-        const mayPublishNative =
-          nativeStatus &&
+        const activeYouTube =
           !loading &&
           !commandPending.current &&
           latest.connected &&
           !latest.recovering &&
-          (!latest.room.host_only_control ||
-            latest.room.host_id === latest.self) &&
           access.current.youtubeConsent &&
           !access.current.suspended &&
           !access.current.chatOnly &&
-          canonical?.source?.provider === "youtube" &&
+          canonical?.source?.provider === "youtube";
+        const mayPublishNative =
+          nativeStatus &&
+          activeYouTube &&
+          (!latest.room.host_only_control ||
+            latest.room.host_id === latest.self) &&
           canonical.status !== nativeStatus &&
           !(
             nativeStatus === "paused" &&
@@ -148,6 +184,27 @@ export function useRoomPlayer(
         }
         const failure = youtubeAdapter.failure();
         if (failure) {
+          if (
+            providerError === 5 &&
+            activeYouTube &&
+            canonical.source &&
+            canonical.status === "playing"
+          ) {
+            if (youtubeAdapter.retryMediaError(canonical.source.ref)) {
+              update();
+              return;
+            }
+            const position = youtubeAdapter.lastPlayedPosition(
+              canonical.source.ref,
+            );
+            if (position > 0)
+              interrupted.current = {
+                revision: canonical.rev,
+                position,
+                whenVisible:
+                  !windowHost.current && document.visibilityState === "hidden",
+              };
+          }
           failedMedia = true;
           setError(failure);
           onReadiness(false);
@@ -220,8 +277,14 @@ export function useRoomPlayer(
       else if (!ended && wasEnded) setEndedRevision(null);
       wasEnded = ended;
       setMediaReady(ready);
-      setPosition(snapshot.position);
-      setDuration(snapshot.duration ?? 0);
+      if (failedMedia && interrupted.current) {
+        // A failed widget is detached. Keep the actual stop on the disabled
+        // timeline while waiting for the user or for the tab to become visible.
+        setPosition(interrupted.current.position);
+      } else {
+        setPosition(snapshot.position);
+        setDuration(snapshot.duration ?? 0);
+      }
       onReadiness(ready);
     };
     const failed = () => {
@@ -245,6 +308,7 @@ export function useRoomPlayer(
       element.addEventListener(event, update);
     element.addEventListener("error", failed);
     const visible = () => {
+      updateWindowVisibility();
       if (document.visibilityState === "visible") {
         const state = engine.canonical();
         if (
@@ -256,15 +320,31 @@ export function useRoomPlayer(
           access.current.youtubeConsent &&
           !access.current.chatOnly &&
           !access.current.suspended
-        )
-          youtubeAdapter.beginLocalRecovery();
+        ) {
+          const pending = interrupted.current;
+          if (
+            pending?.whenVisible &&
+            pending.revision === state.rev &&
+            pending.position > 0
+          ) {
+            // A hidden document could not restart the failed embed. Resume
+            // once on return, only if it is still the same approved action.
+            interrupted.current = null;
+            setError("");
+            engine.setCanPlay(true);
+            engine.reload({ previousPosition: pending.position });
+          } else youtubeAdapter.beginLocalRecovery();
+        }
         // The engine remains the only owner of source/revision alignment.
         // No direct seek/play and no room command is issued by visibility.
-        void sample(true);
+        // A healthy server clock can be used immediately while refreshing.
+        // Expired or inconsistent readings still block playback in the engine.
+        void sample(!clock.read());
         engine.tick();
       }
     };
     document.addEventListener("visibilitychange", visible);
+    updateWindowVisibility();
     const tick = setInterval(() => {
       engine.tick();
       update();
@@ -285,6 +365,7 @@ export function useRoomPlayer(
     void sample();
     return () => {
       stop.abort();
+      interrupted.current = null;
       clearInterval(tick);
       clearInterval(resample);
       document.removeEventListener("visibilitychange", visible);
@@ -305,8 +386,11 @@ export function useRoomPlayer(
       runtime.current = null;
       onReadiness(false);
     };
-  }, [roomId, onReadiness]);
+  }, [roomId, onReadiness, updateWindowVisibility]);
 
+  useEffect(() => {
+    runtime.current?.engine.setSoloHost(soloHost);
+  }, [soloHost, roomId]);
   useEffect(() => {
     const instance = runtime.current;
     if (!instance) return;
@@ -314,32 +398,8 @@ export function useRoomPlayer(
     void instance.calibrate(true);
   }, [connected, recovering]);
   useEffect(() => {
-    const engine = runtime.current?.engine;
-    if (!engine) return;
-    const before = engine.canonical();
-    const previous = before?.source ?? null;
-    const next = playbackStateSchema.safeParse(room.state);
-    if (
-      next.success &&
-      (!before || next.data.rev > before.rev) &&
-      !sameSource(previous, next.data.source)
-    ) {
-      engine.setCanPlay(
-        !access.current.chatOnly &&
-          !access.current.suspended &&
-          (next.data.source?.provider === "youtube"
-            ? access.current.youtubeConsent
-            : true),
-      );
-    }
-    const accepted = engine.accept(room.state);
-    if (
-      accepted === "accepted" &&
-      !sameSource(previous, engine.canonical()?.source ?? null)
-    ) {
-      setError("");
-    }
-  }, [room.state]);
+    acceptState(room.state);
+  }, [room.state, acceptState]);
   useEffect(() => {
     const accepted = runtime.current?.engine.canonical();
     runtime.current?.engine.setCanPlay(
@@ -351,8 +411,10 @@ export function useRoomPlayer(
       chatOnly ||
       suspended ||
       (accepted?.source?.provider === "youtube" && !youtubeConsent)
-    )
+    ) {
+      interrupted.current = null;
       onReadiness(false);
+    }
   }, [
     chatOnly,
     suspended,
@@ -410,18 +472,7 @@ export function useRoomPlayer(
             signal,
           );
       if (instance.stop.signal.aborted) return false;
-      const acceptResult = (state: PlaybackState) => {
-        const current = instance.engine.canonical();
-        const effective = current && current.rev >= state.rev ? current : state;
-        instance.engine.setCanPlay(
-          !access.current.chatOnly &&
-            !access.current.suspended &&
-            (effective.source?.provider !== "youtube" ||
-              access.current.youtubeConsent),
-        );
-        instance.engine.accept(state);
-      };
-      acceptResult(result.state);
+      acceptState(result.state);
       if (!result.applied) setError("สถานะห้องเปลี่ยนแล้ว กรุณาตรวจสอบและสั่งใหม่");
       if (source?.provider === "youtube" && at > 0 && result.applied) {
         const initial = await commitPlayback(
@@ -435,7 +486,7 @@ export function useRoomPlayer(
           signal,
         );
         if (instance.stop.signal.aborted) return false;
-        acceptResult(initial.state);
+        acceptState(initial.state);
         if (!initial.applied)
           setError("ห้องเปลี่ยนสถานะก่อนตั้งเวลาเริ่ม ตรวจสอบเวลาก่อนเล่น");
       }
@@ -475,28 +526,44 @@ export function useRoomPlayer(
       });
   }
   function retry() {
+    const engine = runtime.current?.engine;
+    const state = engine?.canonical();
+    if (!engine || !connected) return;
     setError("");
-    runtime.current?.engine.setCanPlay(
+    engine.setCanPlay(
       !chatOnly &&
         !suspended &&
-        (runtime.current.engine.canonical()?.source?.provider !== "youtube" ||
-          youtubeConsent),
+        (state?.source?.provider !== "youtube" || youtubeConsent),
     );
-    runtime.current?.engine.reload();
+    const resume = interrupted.current;
+    interrupted.current = null;
+    engine.reload(
+      resume && resume.revision === state?.rev && resume.position > 0
+        ? { previousPosition: resume.position }
+        : {},
+    );
     onRefresh();
   }
-  const acceptState = useCallback((input: unknown) => {
-    const parsed = playbackStateSchema.safeParse(input);
-    if (parsed.success) runtime.current?.engine.accept(parsed.data);
-  }, []);
-  const setYouTubeHost = useCallback((target: HTMLElement | null) => {
-    windowHost.current = target;
-    const host = target ?? youtube.current;
-    const instance = runtime.current;
-    if (!instance || !host || !instance.adapter.youtube.setHost(host)) return;
-    if (instance.engine.canonical()?.source?.provider === "youtube")
-      instance.engine.reload({ newPlayer: true });
-  }, []);
+  const setYouTubeHost = useCallback(
+    (target: HTMLElement | null) => {
+      const previous = windowHost.current?.ownerDocument;
+      previous?.removeEventListener("visibilitychange", updateWindowVisibility);
+      windowHost.current = target;
+      target?.ownerDocument.addEventListener(
+        "visibilitychange",
+        updateWindowVisibility,
+      );
+      updateWindowVisibility();
+      const host = target ?? youtube.current;
+      const instance = runtime.current;
+      if (!instance || !host) return;
+      const previousPosition = instance.adapter.youtube.snapshot().position;
+      if (!instance.adapter.youtube.setHost(host)) return;
+      if (instance.engine.canonical()?.source?.provider === "youtube")
+        instance.engine.reload({ newPlayer: true, previousPosition });
+    },
+    [updateWindowVisibility],
+  );
   const setLocalAudio = useCallback((volume: number, muted: boolean) => {
     runtime.current?.adapter.youtube.setLocalAudio(volume, muted);
     if (
@@ -519,6 +586,7 @@ export function useRoomPlayer(
     video,
     youtube,
     setYouTubeHost,
+    playerHidden,
     sync,
     playback,
     chatOnly,

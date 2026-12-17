@@ -418,19 +418,13 @@ test("member attribution, private realtime updates, owner cross removal and auto
       });
       await expect.poll(() => room.state.source?.ref ?? null).toBe(expected);
       if (expected) {
-        for (const target of [page, friend])
-          await expect
-            .poll(() =>
-              target.evaluate(
-                () =>
-                  (
-                    window as unknown as {
-                      __youtubePlayers: { id: string }[];
-                    }
-                  ).__youtubePlayers.at(-1)?.id,
-              ),
-            )
-            .toBe(expected);
+        for (const target of [page, friend]) {
+          const player = target.locator("iframe");
+          await expect(player).toHaveAttribute("data-video-id", expected);
+          // A new ID can still be buffering. Only finish a song which
+          // actually started on both peers, not the prior widget's ENDED.
+          await expect(player).toHaveAttribute("data-state", "playing");
+        }
       }
     }
     for (const target of [page, friend]) {

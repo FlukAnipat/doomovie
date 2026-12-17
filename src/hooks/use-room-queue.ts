@@ -20,6 +20,7 @@ export function useRoomQueue({
   canControl,
   canQueue,
   host,
+  waitForPlayer,
   playback,
   ended,
   endPosition,
@@ -30,6 +31,7 @@ export function useRoomQueue({
   canControl: boolean;
   canQueue: boolean;
   host: boolean;
+  waitForPlayer: boolean;
   playback: PlaybackState | null;
   ended: boolean;
   endPosition: number;
@@ -206,6 +208,10 @@ export function useRoomQueue({
   useEffect(() => {
     if (
       !ended ||
+      // Advancing starts the server clock immediately. When the only member
+      // cannot start the next song, keep that item queued. Clear a final
+      // completion normally, and never delay the queue for other members.
+      (waitForPlayer && items.length > 0) ||
       !host ||
       !connected ||
       playback?.status !== "playing" ||
@@ -232,7 +238,17 @@ export function useRoomQueue({
         setCompletionRetry((value) => value + 1);
       }, completionAttempts.current.count * 1500);
     });
-  }, [busy, completionRetry, connected, ended, host, next, playback]);
+  }, [
+    busy,
+    completionRetry,
+    connected,
+    ended,
+    host,
+    next,
+    playback,
+    waitForPlayer,
+    items.length,
+  ]);
   async function enqueue(url: string, title = "") {
     try {
       const selected = queueSelection(url, title);

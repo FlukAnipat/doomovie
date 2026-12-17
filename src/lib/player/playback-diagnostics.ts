@@ -4,6 +4,7 @@ type Event =
   | "cue"
   | "provider-state"
   | "provider-error"
+  | "provider-retry"
   | "provider-autoplay-blocked"
   | "app-play-blocked"
   | "transport"

@@ -2,7 +2,7 @@
 
 ## Separate video window on desktop
 
-With YouTube active, open **ข้อมูลและการใช้งาน → เล่นในหน้าต่างแยก** on
+With YouTube active, click **ฟังต่อเมื่อพับจอ** below the player on
 a browser offering [Document Picture-in-Picture](https://developer.chrome.com/docs/web-platform/document-picture-in-picture).
 Leave the small video window visible when changing tabs or minimizing the
 main window. If prompted, click **เล่นพร้อมเสียง** inside the new window.
@@ -28,27 +28,35 @@ mid-song, switch tabs and minimize the main window through the natural end.
 Verify a single queue advance and PLAYING with the previous volume/mute on
 the next video. Return to the room and close the small window; check that
 the room revision has not changed. This passed with the official YouTube
-player on desktop Edge and local Auth/room/queue doubles: the room document
+player on desktop Chrome and Edge and local Auth/room/queue doubles: the room document
 was hidden and the video document visible. The check observes player events,
 not speaker output. Headless Playwright uses a second document and provider
 doubles for failure, resize, guest, consent and queue cleanup checks.
 
 ## In-room playback
 
-YouTube-to-YouTube transitions now cue the next video on the existing ready,
-healthy official iframe instead of destroying it. This preserves local volume,
-mute settings and iframe/fullscreen identity without fetching media or using
-undocumented endpoints. A cue is awaited with cancellation, timeout and provider
-error handling. Failed/unready players still use normal reconstruction.
+After ENDED, a server-confirmed successor can start directly using
+`loadVideoById` on the same visible iframe. Other transitions cue first.
+An initial in-room autoplay block can use a muted fallback. After the player
+has played with sound, a subsequent block instead prompts for local playback.
+An existing video is not paused just because the room tab becomes hidden.
 
-This improves foreground continuity; it does **not** enable hidden-tab playback.
-The existing real-visibility gate for new play requests remains in place, as do
-autoplay restrictions and the visible-only muted fallback. A currently playing
-video is not paused solely because a tab becomes hidden. A next video cued while
-hidden waits for the player to become visible before the normal sync loop plays
-it. No visibility values are spoofed, permission checks removed, or automatic
-unmute added.
+When the database roster contains only the host, local drift correction
+follows the actual playhead after the approved start. If that player document
+is hidden at ENDED, a waiting song stays queued until the player returns or a
+second member joins. The last song still clears normally. Shared rooms follow
+the server clock; a hidden member can rejoin at the current room position.
 
-Tests use local API doubles, verify retained iframe/audio and cancellation, and
-explicitly verify that a new hidden play request remains blocked. They do not
-establish live YouTube or cross-device background playback support.
+A visible, playing embed reporting YouTube HTML5 error 5 can retry from the last
+observed position in its existing iframe. Limit retries to three per load and
+require at least eight seconds of progress between them. A failed hidden embed
+can recover on return if the approved revision still matches. A persistent
+failure offers **ลองเล่นต่อ** in the small window. None of these recoveries
+advances the queue or sends a playback command. Errors such as embedding
+denials do not qualify for automatic retry.
+
+Tests with local API doubles cover retained iframe/audio, cancellation and
+blocked hidden starts. In a headed Chrome run an actual error 5 recovered
+at about 42 seconds but recurred near 60 seconds. The same error reproduced
+with the official API alone in a visible document. A retry cannot guarantee
+that the browser and provider will be able to play the rest of a video.

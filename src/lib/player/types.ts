@@ -30,6 +30,8 @@ export type PlayerAction = {
   token: number;
   signal: AbortSignal;
   isCurrent: () => boolean;
+  /** Optional room-clock position for an approved, playing queue transition. */
+  startOnLoad?: number;
 };
 
 export interface PlayerAdapter {

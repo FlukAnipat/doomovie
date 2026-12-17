@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/browser";
@@ -16,6 +16,12 @@ export function AccountGate({
 }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  // The room layout persists between source menus. Keep the latest return
+  // path without tearing down the auth subscription on every navigation.
+  const redirectToLogin = useEffectEvent(() => {
+    setUser(null);
+    router.replace(`/login?next=${encodeURIComponent(accountNext(next))}`);
+  });
   useEffect(() => {
     let active = true;
     let generation = 0;
@@ -25,23 +31,15 @@ export function AccountGate({
       try {
         const { data, error } = await auth.getUser();
         if (!active || own !== generation) return;
-        if (error || data.user?.is_anonymous !== false) {
-          setUser(null);
-          router.replace(
-            `/login?next=${encodeURIComponent(accountNext(next))}`,
-          );
-        } else setUser(data.user);
+        if (error || data.user?.is_anonymous !== false) redirectToLogin();
+        else setUser(data.user);
       } catch {
-        if (active && own === generation) {
-          setUser(null);
-          router.replace(
-            `/login?next=${encodeURIComponent(accountNext(next))}`,
-          );
-        }
+        if (active && own === generation) redirectToLogin();
       }
     }
     void check();
-    const { data } = auth.onAuthStateChange(() => {
+    const { data } = auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
       queueMicrotask(() => {
         if (active) void check();
       });
@@ -51,7 +49,7 @@ export function AccountGate({
       generation++;
       data.subscription.unsubscribe();
     };
-  }, [next, router]);
+  }, []);
   return user ? (
     children(user)
   ) : (

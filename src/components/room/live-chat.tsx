@@ -47,8 +47,14 @@ export function LiveChat({
           แชทกับเพื่อน
         </h2>
         <span className={styles.chatOnline}>
-          <i aria-hidden="true" />
-          ออนไลน์ {onlineCount} คน · ข้อความชั่วคราว
+          {connected ? (
+            <>
+              <i aria-hidden="true" />
+              ออนไลน์ {onlineCount} คน · ข้อความชั่วคราว
+            </>
+          ) : (
+            <span role="status">กำลังเชื่อมต่อแชท…</span>
+          )}
         </span>
       </div>
       <div
@@ -124,7 +130,7 @@ export function LiveChat({
             value={text}
             maxLength={500}
             autoComplete="off"
-            disabled={sending}
+            readOnly={sending}
             onChange={(event) => setText(event.target.value)}
             placeholder={connected ? "คุยกับเพื่อนสักหน่อย…" : "กำลังรอเชื่อมต่อแชท…"}
           />

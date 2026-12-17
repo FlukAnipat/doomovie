@@ -42,6 +42,8 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
     const abort = new AbortController();
     let busy = false;
     let dirty = false;
+    let verified = false;
+    let version = 0;
     async function refresh() {
       if (abort.signal.aborted) return;
       if (busy) {
@@ -49,19 +51,25 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
         return;
       }
       busy = true;
+      const requestVersion = version;
       try {
         const allowed = await readSourceAccess(
           AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
+          verified,
         );
-        if (!abort.signal.aborted)
+        if (!abort.signal.aborted && requestVersion === version) {
+          verified = true;
           setValue({
             allowed,
             ready: true,
             failed: false,
           });
+        }
       } catch {
-        if (!abort.signal.aborted)
+        if (!abort.signal.aborted && requestVersion === version) {
+          verified = false;
           setValue({ allowed: denied, ready: true, failed: true });
+        }
       } finally {
         busy = false;
         if (dirty && !abort.signal.aborted) {
@@ -75,6 +83,8 @@ export function SourceAccessProvider({ children }: { children: ReactNode }) {
       if (!document.hidden || playerWindowVisible()) void refresh();
     };
     const changed = () => {
+      version++;
+      verified = false;
       setValue({ allowed: denied, ready: false, failed: false });
       void refresh();
     };

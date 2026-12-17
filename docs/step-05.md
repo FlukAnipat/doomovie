@@ -9,8 +9,12 @@
   are cleaned up and auth work is deferred outside the auth callback lock.
 - Controller subscribes once per channel instance, tracks after subscription,
   and waits for both channels plus Presence acknowledgement before enabling chat.
-- Room updates use an RLS-filtered Postgres Changes subscription on the state
-  channel. Re-read the canonical room and members after subscribe, Presence sync,
+- Playback can continue while the chat channel reconnects independently. After a
+  chat failure or repeated Presence timeouts, verify membership and topic before
+  rejoining chat. A changed topic, state disconnect or expired membership still
+  affects both channels. The browser SDK uses worker heartbeats when available.
+- Private broadcasts on the state channel invalidate the local snapshot.
+  Re-read the canonical room and members after subscribe, Presence sync,
   room change, reconnect, and successful 30-second membership heartbeat.
 - A changed `channel_id` removes both previous channels and recreates them,
   ignoring stale callbacks using generation tokens. SDK 2.120 reuses topics;
@@ -27,8 +31,9 @@
   memory. No chat history, replay, persistence or offline send queue.
 - UI retains drafts after send errors, shows connection status, escapes text
   through React, and scrolls only when the reader is near the bottom.
-- `canPlay` remains false while there is no player. No sync engine, clock
-  calibration, source adapter or playback commands are implemented in this step.
+- Brief player buffering does not immediately toggle Presence readiness. One
+  missed membership heartbeat prompts a fresh authorized read before resorting
+  to a full reconnect. A confirmed membership denial takes effect immediately.
 - No dependencies, schema changes, generated types or hosted settings changed.
 
 ## Files

@@ -109,6 +109,99 @@ function setup() {
   };
 }
 describe("YouTube official API adapter", () => {
+  it("recovers only progressing playback, keeps audio and ignores late errors after teardown", async () => {
+    const h = setup();
+    const videoId = "abcdefghijk";
+    const load = h.adapter.load(
+      { provider: "youtube", ref: videoId },
+      h.action,
+    );
+    await h.ready();
+    await load;
+    h.visible();
+    const widget = h.instances[0]!;
+    h.adapter.setLocalAudio(27, false);
+    await h.adapter.play(h.action);
+    const events = h.options().events;
+    for (const position of [42, 54, 76, 93]) {
+      widget.state = 1;
+      widget.getCurrentTime = () => position;
+      widget.getDuration = () => 120;
+      events.onStateChange({ data: 1, target: widget });
+      expect(h.adapter.snapshot().playing).toBe(true);
+      widget.state = -1;
+      widget.getCurrentTime = widget.getDuration = () => 0;
+      events.onError({ data: 5 });
+      expect(h.adapter.retryMediaError("lmnopqrstuv")).toBe(false);
+      if (position === 93) break;
+      expect(h.adapter.retryMediaError(videoId)).toBe(true);
+      expect(widget.loadVideoById).toHaveBeenLastCalledWith({
+        videoId,
+        startSeconds: position,
+      });
+      expect(h.adapter.snapshot()).toMatchObject({
+        duration: 120,
+        position,
+        ended: false,
+        playing: false,
+      });
+      expect(h.adapter.audioSnapshot()).toEqual({ volume: 27, muted: false });
+    }
+    expect(h.adapter.retryMediaError(videoId)).toBe(false);
+    expect(widget.loadVideoById).toHaveBeenCalledTimes(3);
+    expect(widget.seekTo).not.toHaveBeenCalled();
+    expect(widget.mute).not.toHaveBeenCalled();
+    await h.adapter.unload(h.action);
+    h.onChange.mockClear();
+    events.onError({ data: 5 });
+    expect(h.onChange).not.toHaveBeenCalled();
+    expect(h.adapter.retryMediaError(videoId)).toBe(false);
+    h.adapter.dispose();
+  });
+  it.each([-1, 0])(
+    "keeps sound and the next song when autoplay is blocked in state %i",
+    async (blockedState) => {
+      const h = setup();
+      const first = h.adapter.load(
+        { provider: "youtube", ref: "abcdefghijk" },
+        h.action,
+      );
+      await h.ready();
+      await first;
+      h.visible();
+      await h.adapter.play(h.action);
+      const player = h.instances[0]!;
+      player.state = 0;
+      h.options().events.onStateChange({ data: 0, target: player });
+      player.loadVideoById.mockImplementationOnce(() => {
+        player.state = blockedState;
+        h.options().events.onAutoplayBlocked();
+      });
+      const action = { ...h.action, token: 2, startOnLoad: 4 };
+      await h.adapter.load({ provider: "youtube", ref: "lmnopqrstuv" }, action);
+      expect(player.loadVideoById).toHaveBeenCalledExactlyOnceWith({
+        videoId: "lmnopqrstuv",
+        startSeconds: 4,
+      });
+      await expect(h.adapter.play(action)).rejects.toMatchObject({
+        name: "NotAllowedError",
+      });
+      expect(player.mute).not.toHaveBeenCalled();
+      if (blockedState === 0)
+        expect(player.cueVideoById).toHaveBeenLastCalledWith({
+          videoId: "lmnopqrstuv",
+          startSeconds: 4,
+        });
+      expect(h.adapter.snapshot()).toMatchObject({
+        ready: true,
+        playing: false,
+        ended: false,
+      });
+      h.adapter.resumeAfterGesture();
+      expect(h.adapter.snapshot().playing).toBe(true);
+      h.adapter.dispose();
+    },
+  );
   it("starts a late cued song at room time once without an audible intro or audio changes", async () => {
     const h = setup();
     const load = h.adapter.load(

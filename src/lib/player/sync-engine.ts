@@ -1,7 +1,22 @@
 import type { PlayerAction, PlayerAdapter } from "./types";
-import { playbackStateSchema, sameSource, type PlaybackState } from "./state";
+import {
+  playbackStateSchema,
+  projectedPosition,
+  sameSource,
+  type PlaybackState,
+} from "./state";
 import { planSync } from "./sync-plan";
 import type { ClockReading } from "./server-clock";
+
+function usableClock(clock: ClockReading | null): clock is ClockReading {
+  return (
+    !!clock &&
+    Number.isFinite(clock.now) &&
+    Number.isFinite(clock.uncertaintyMs) &&
+    clock.uncertaintyMs >= 0 &&
+    clock.uncertaintyMs <= 1500
+  );
+}
 
 export type SyncStatus =
   | "idle"
@@ -43,6 +58,10 @@ export class SyncEngine {
   private lastSeek = -Infinity;
   private endedRevision: number | null = null;
   private observedEnded = false;
+  private soloHost = false;
+  // A solo listener has nobody to catch up to. Start at the approved cue point
+  // once, then follow actual media time through stalls and tab switches.
+  private soloTarget: number | "player" | null = null;
   constructor(
     private adapter: PlayerAdapter,
     private clock: () => ClockReading | null,
@@ -60,10 +79,35 @@ export class SyncEngine {
     // Do not reset on ordinary revisions: a blocked source must not retry-loop.
     if (!sameSource(this.state?.source ?? null, parsed.data.source))
       this.gestureBlocked = false;
+    else if (
+      this.loaded?.provider === "youtube" &&
+      parsed.data.status === "playing" &&
+      this.adapter.snapshot().ended
+    ) {
+      // Consecutive requests can have the same video ID. Re-cue it on the
+      // existing iframe so the last ENDED cannot finish the new revision.
+      this.loaded = null;
+    }
+    this.soloTarget =
+      this.soloHost &&
+      this.connected &&
+      this.state &&
+      parsed.data.source?.provider === "youtube" &&
+      parsed.data.status === "playing"
+        ? parsed.data.position
+        : null;
+    if (this.soloTarget !== null) this.lastSeek = -Infinity;
     this.state = parsed.data;
     this.invalidate();
     this.tick();
     return "accepted";
+  }
+  setSoloHost(solo: boolean) {
+    if (this.soloHost === solo || this.stopped) return;
+    this.soloHost = solo;
+    this.soloTarget = null;
+    this.lastSeek = -Infinity;
+    this.tick();
   }
   canonical(): PlaybackState | null {
     return this.state
@@ -97,9 +141,13 @@ export class SyncEngine {
     this.gestureBlocked = false;
     this.tick();
   }
-  reload({ newPlayer = false } = {}) {
+  reload({ newPlayer = false, previousPosition = 0 } = {}) {
     if (this.stopped) return;
     if (newPlayer) this.gestureBlocked = false;
+    if (this.soloTarget === "player")
+      this.soloTarget = newPlayer ? previousPosition : null;
+    if (!newPlayer && this.soloHost && previousPosition > 0)
+      this.soloTarget = previousPosition;
     this.loaded = null;
     this.sourceLoad?.abort.abort();
     this.invalidate();
@@ -172,6 +220,7 @@ export class SyncEngine {
   private async clear(action: PlayerAction) {
     if (this.mediaAttached) {
       this.loaded = null;
+      this.soloTarget = null;
       this.observedEnded = false;
       this.endedRevision = null;
       await this.adapter.unload(action);
@@ -208,6 +257,13 @@ export class SyncEngine {
       return;
     }
     if (!sameSource(this.loaded, state.source)) {
+      const nextClock =
+        this.loaded?.provider === "youtube" &&
+        state.source.provider === "youtube" &&
+        state.status === "playing" &&
+        !this.gestureBlocked
+          ? this.clock()
+          : null;
       this.report("loading");
       this.loaded = null;
       this.observedEnded = false;
@@ -221,6 +277,14 @@ export class SyncEngine {
       this.sourceLoad = load;
       const loadAction: PlayerAction = {
         token: action.token,
+        ...(usableClock(nextClock)
+          ? {
+              startOnLoad:
+                typeof this.soloTarget === "number"
+                  ? this.soloTarget
+                  : projectedPosition(state, nextClock.now, null),
+            }
+          : {}),
         signal: load.abort.signal,
         isCurrent: () =>
           !this.stopped &&
@@ -250,14 +314,7 @@ export class SyncEngine {
       return;
     }
     const clock = this.clock();
-    if (
-      state.status === "playing" &&
-      (!clock ||
-        !Number.isFinite(clock.now) ||
-        !Number.isFinite(clock.uncertaintyMs) ||
-        clock.uncertaintyMs < 0 ||
-        clock.uncertaintyMs > 1500)
-    ) {
+    if (state.status === "playing" && !usableClock(clock)) {
       this.report("clock-pending", "กำลังเทียบเวลากับเซิร์ฟเวอร์");
       return;
     }
@@ -272,11 +329,23 @@ export class SyncEngine {
         return;
       }
     }
+    // This only changes local drift correction. A new revision or a second
+    // member immediately restores alignment to the corresponding room action.
+    const solo =
+      this.soloHost &&
+      state.source.provider === "youtube" &&
+      state.status === "playing";
+    const target = solo ? this.soloTarget : null;
     const plan = planSync(
-      state,
+      target === null
+        ? state
+        : {
+            ...state,
+            position: target === "player" ? snapshot.position : target,
+          },
       snapshot,
       this.adapter.capabilities,
-      state.status === "paused"
+      state.status === "paused" || target !== null
         ? state.anchorAt
         : (clock?.now ?? state.anchorAt),
       this.monotonicNow() - this.lastSeek,
@@ -338,6 +407,14 @@ export class SyncEngine {
           break;
       }
     }
+    if (
+      action.isCurrent() &&
+      solo &&
+      this.soloHost &&
+      !plan.blocked &&
+      snapshot.playing
+    )
+      this.soloTarget = "player";
     if (action.isCurrent())
       this.report(
         plan.blocked ? "limited" : "synced",

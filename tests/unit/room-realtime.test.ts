@@ -146,17 +146,60 @@ describe("private room lifecycle", () => {
     expect(h.latest().status).toBe("expired");
     h.controller.stop();
   });
-  it("reports a persistent presence failure after bounded retries and cancels retries on stop", async () => {
+  it("isolates a persistent presence failure after bounded retries and cancels retries on stop", async () => {
     const h = harness();
     await h.connect();
     h.wires[0]!.track.mockResolvedValue("timed out");
     h.controller.setCanPlay(true);
     await vi.advanceTimersByTimeAsync(1600);
-    expect(h.latest().status).toBe("reconnecting");
+    expect(h.latest()).toMatchObject({
+      status: "connected",
+      chatConnected: false,
+    });
+    expect(h.wires[1]!.close).not.toHaveBeenCalled();
     expect(h.wires[0]!.track).toHaveBeenCalledTimes(4);
     h.controller.stop();
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.wires).toHaveLength(2);
+  });
+  it("keeps both sockets on a single failed heartbeat and checks membership immediately", async () => {
+    const h = harness();
+    await h.connect();
+    h.transport.heartbeat.mockRejectedValueOnce(new Error("network"));
+    await h.controller.maintain();
+    expect(h.transport.read).toHaveBeenCalledTimes(2);
+    expect(h.latest()).toMatchObject({
+      status: "connected",
+      chatConnected: true,
+    });
+    h.transport.heartbeat.mockRejectedValueOnce(new MembershipExpired());
+    await h.controller.maintain();
+    expect(h.latest().status).toBe("expired");
+    h.controller.stop();
+  });
+  it("ignores stale chat callbacks and respects revoked membership during chat repair", async () => {
+    const h = harness();
+    await h.connect();
+    h.wires[0]!.status!("CHANNEL_ERROR");
+    expect(await h.controller.send("draft")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.wires.map((wire) => wire.kind)).toEqual(["chat", "state", "chat"]);
+    h.wires[2]!.status!("SUBSCRIBED");
+    await vi.advanceTimersByTimeAsync(300);
+    h.wires[0]!.status!("CLOSED");
+    expect(h.latest()).toMatchObject({
+      status: "connected",
+      chatConnected: true,
+    });
+    expect(await h.controller.send("hello")).toBeNull();
+    expect(h.wires[2]!.send).toHaveBeenCalledOnce();
+    h.wires[2]!.status!("TIMED_OUT");
+    h.transport.read.mockRejectedValueOnce(new MembershipExpired());
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(h.latest().status).toBe("expired");
+    expect(h.wires).toHaveLength(3);
+    expect(h.wires[1]!.close).toHaveBeenCalledOnce();
+    h.controller.stop();
   });
   it("tracks readiness only on changes and persists it through membership heartbeat", async () => {
     const h = harness();
@@ -319,6 +362,30 @@ describe("private room lifecycle", () => {
     expect(
       isStateInvalidation({ roomId, state: { rev: Number.MAX_VALUE } }, roomId),
     ).toBe(false);
+    h.controller.stop();
+  });
+  it("reads again when a new playback change arrives during a slow roster read", async () => {
+    const h = harness();
+    await h.connect();
+    await vi.advanceTimersByTimeAsync(200);
+    let release!: (value: RoomSnapshot) => void;
+    h.transport.read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const pending = h.controller.refresh();
+    const reads = h.transport.read.mock.calls.length;
+    for (const rev of [2, 3])
+      h.wires[1]!.handlers.state({ roomId, state: { rev } });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(h.transport.read).toHaveBeenCalledTimes(reads);
+    release(snapshot());
+    await pending;
+    await vi.advanceTimersByTimeAsync(250);
+    expect(h.transport.read).toHaveBeenCalledTimes(reads + 1);
+    expect(h.wires).toHaveLength(2);
     h.controller.stop();
   });
 });

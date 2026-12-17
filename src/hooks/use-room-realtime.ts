@@ -8,6 +8,7 @@ import type { RealtimeView, Room } from "@/lib/room/realtime-model";
 
 const initialView: RealtimeView = {
   status: "connecting",
+  chatConnected: false,
   snapshot: null,
   presence: [],
   messages: [],
@@ -62,7 +63,13 @@ export function useRoomRealtime(
     };
   }, [room, name, self]);
   useEffect(() => {
-    controller.current?.setCanPlay(canPlay);
+    // Buffering and seeks briefly change local readiness, not attendance.
+    if (canPlay) {
+      controller.current?.setCanPlay(true);
+      return;
+    }
+    const timer = setTimeout(() => controller.current?.setCanPlay(false), 1200);
+    return () => clearTimeout(timer);
   }, [canPlay, room, name, self]);
   const refresh = useCallback(() => {
     void controller.current?.refresh();
