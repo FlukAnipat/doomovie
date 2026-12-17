@@ -6,6 +6,11 @@
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>ตัวเล่น doomovie</title>
     <style>
+      html {
+        /* A browser that declines resizeBy can still scroll to the button
+           without taking any width from the 200px iframe. */
+        scrollbar-width: none;
+      }
       body {
         margin: 0;
         background: #091521;
@@ -16,6 +21,9 @@
         display: grid;
         height: 100vh;
         grid-template-rows: minmax(0, 1fr) auto;
+      }
+      body:has(footer button:not(.activate)) {
+        grid-template-rows: minmax(200px, 1fr) auto;
       }
       main,
       footer {
@@ -96,7 +104,7 @@
       p {
         display: none;
       }
-      @media (max-width: 199px), (max-height: 231px) {
+      @media (width < 200px), (height < 200px) {
         main,
         footer {
           display: none;
@@ -124,6 +132,26 @@
         }
         document.addEventListener("visibilitychange", ready);
         ready();
+
+        // Only a blocked player or a retry needs extra space. Return to
+        // the original size afterwards unless the listener resized it.
+        const controls = document.getElementById("controls");
+        let compactHeight = 0;
+        let expandedHeight = 0;
+        new MutationObserver(() => {
+          const button = controls.querySelector("button:not(.activate)");
+          if (button && !compactHeight && innerHeight >= 200) {
+            const required = 200 + controls.offsetHeight;
+            if (innerHeight >= required) return;
+            compactHeight = innerHeight;
+            expandedHeight = required;
+            window.resizeBy(0, required - innerHeight);
+          } else if (!button && compactHeight) {
+            if (innerHeight === expandedHeight)
+              window.resizeBy(0, compactHeight - innerHeight);
+            compactHeight = 0;
+          }
+        }).observe(controls, { childList: true });
       }
     </script>
   </body>

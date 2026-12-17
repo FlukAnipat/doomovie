@@ -1204,7 +1204,7 @@ test("automatic mini player opens once for audible playback and returns to the r
   expect(area!.width).toBeGreaterThanOrEqual(200);
   expect(area!.width).toBeLessThanOrEqual(260);
   expect(area!.height).toBeGreaterThanOrEqual(200);
-  expect(area!.height).toBeLessThanOrEqual(240);
+  expect(area!.height).toBeLessThanOrEqual(201);
   await page.evaluate(() => {
     delete (document as unknown as Record<string, unknown>).visibilityState;
     document.dispatchEvent(new Event("visibilitychange"));
@@ -1352,6 +1352,10 @@ test("the same site player starts with sound and survives repeated tab returns w
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   const { view, player } = await open();
   await expect(player).toHaveAttribute("data-state", "playing");
+  const area = await player.boundingBox();
+  expect(area!.width).toBe(200);
+  expect(area!.height).toBeGreaterThanOrEqual(200);
+  expect(area!.height).toBeLessThanOrEqual(201);
   const initial = await player.elementHandle();
   for (let n = 0; n < 3; n++) {
     for (const state of ["hidden", "visible"]) {
@@ -1376,6 +1380,40 @@ test("the same site player starts with sound and survives repeated tab returns w
   await page.getByRole("button", { name: "ย้ายวิดีโอกลับมาที่ห้อง" }).click();
   await expect.poll(() => view.isClosed()).toBe(true);
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
+});
+
+test("disabling automatic windows keeps playback inline, survives reload and still allows a manual window", async ({
+  page,
+}) => {
+  const { handlerReady, open, counts } = await playerWindowFixture(
+    page,
+    false,
+    "allowed",
+  );
+  const play = page.getByRole("button", { name: "เล่นทั้งห้อง", exact: true });
+  const disclosure = page.getByText("ข้อมูลและการใช้งาน", { exact: true });
+  const automatic = page.getByRole("checkbox", {
+    name: "เปิดหน้าต่างเล็กอัตโนมัติเมื่อพับจอหรือสลับแท็บ",
+  });
+  await play.click();
+  await expect.poll(handlerReady).toBe(true);
+  const inline = page.locator("iframe");
+  const original = await inline.elementHandle();
+  await disclosure.click();
+  await automatic.uncheck();
+  await expect.poll(handlerReady).toBe(false);
+  await expect(inline).toHaveAttribute("data-state", "playing");
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(counts.writes).toBe(1);
+  await page.reload();
+  await disclosure.click();
+  await expect(automatic).not.toBeChecked();
+  await disclosure.click();
+  await expect(inline).toHaveAttribute("data-state", "playing");
+  expect(await handlerReady()).toBe(false);
+  const { player } = await open();
+  await expect(player).toHaveAttribute("data-state", "playing");
+  await expect(player).toHaveAttribute("data-muted", "false");
 });
 
 test("a covered player keeps playing and hands the approved next song back to the visible room", async ({
@@ -1474,17 +1512,18 @@ test("a visible player window advances with sound after one click while the room
   await expect(page.locator("iframe")).toHaveAttribute("data-state", "playing");
   const { view, shell, player } = await open();
   await expect(shell.getByRole("status")).toContainText("แตะเพื่ออนุญาต");
+  expect((await player.boundingBox())!.height).toBeGreaterThanOrEqual(200);
   await shell.getByRole("button", { name: "เล่นพร้อมเสียง" }).click();
   await expect(player).toHaveAttribute("data-state", "playing");
   await expect(player).toHaveAttribute("data-muted", "false");
   const first = await player.elementHandle();
   // A document too small to show the official player must pause locally,
   // and expanding it should restore playback without a shared pause.
-  await view.setViewportSize({ width: 240, height: 205 });
+  await view.setViewportSize({ width: 200, height: 199 });
   await expect(shell.getByText("ขยายหน้าต่างเพื่อดูต่อ")).toBeVisible();
   await expect(player).toHaveAttribute("data-state", "paused");
   expect(room.state.status).toBe("playing");
-  await view.setViewportSize({ width: 240, height: 232 });
+  await view.setViewportSize({ width: 200, height: 200 });
   await expect(player).toHaveAttribute("data-state", "playing");
   const finish = () =>
     player.evaluate((el) => {

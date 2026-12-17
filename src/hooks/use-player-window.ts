@@ -34,6 +34,17 @@ function windowApi() {
 }
 const subscribe = () => () => {};
 const supported = () => typeof windowApi()?.requestWindow === "function";
+const autoWindowKey = "doomovie.autoPlayerWindow";
+function readAutoWindow() {
+  try {
+    return (
+      typeof window === "undefined" ||
+      localStorage.getItem(autoWindowKey) !== "off"
+    );
+  } catch {
+    return true;
+  }
+}
 
 let popupPlayer: Document | null = null;
 export function playerWindowVisible() {
@@ -46,14 +57,14 @@ export function playerWindowVisible() {
 // A same-site top-level navigation can carry Chrome's audio permission from
 // the real play click. A new about:blank Document PiP often cannot.
 function openPopup() {
-  const left = Math.max(0, screen.availWidth - 280);
-  const top = Math.max(0, screen.availHeight - 350);
-  // Chrome on Windows can round a requested 232px viewport down to 231px.
-  // Allow some headroom for the 200px player plus the optional 32px footer.
+  // Leave room for Chrome's own frame at the lower-right edge. Windows
+  // Chrome rounds the requested inner height down by one CSS pixel.
+  const left = Math.max(0, screen.availWidth - 224);
+  const top = Math.max(0, screen.availHeight - 284);
   return window.open(
     "/player-window.html",
     "_blank",
-    `popup,width=240,height=240,left=${left},top=${top}`,
+    `popup,width=200,height=201,left=${left},top=${top}`,
   );
 }
 
@@ -159,7 +170,18 @@ export function usePlayerWindow(
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(readAutoWindow);
   const close = useCallback(() => session.current?.stop.abort(), []);
+  function changeAutoOpen(enabled: boolean) {
+    setAutoOpen(enabled);
+    setBlocked(false);
+    if (!enabled && session.current?.automatic) close();
+    try {
+      localStorage.setItem(autoWindowKey, enabled ? "on" : "off");
+    } catch {
+      // The current room still honors the choice without persistent storage.
+    }
+  }
   useEffect(() => {
     window.addEventListener("pagehide", close);
     return () => {
@@ -227,7 +249,7 @@ export function usePlayerWindow(
           }
           view = await api.requestWindow({
             width: 200,
-            height: 240,
+            height: 200,
             preferInitialWindowPlacement: true,
           });
           if (signal.aborted) return view.close();
@@ -284,7 +306,8 @@ export function usePlayerWindow(
   );
 
   useEffect(() => {
-    if (!available || !allowed || !playingWithSound || surface) return;
+    if (!autoOpen || !available || !allowed || !playingWithSound || surface)
+      return;
     const media = navigator.mediaSession;
     const enter = (details: PiPAction) => {
       const reason = details.enterPictureInPictureReason ?? details.reason;
@@ -335,6 +358,16 @@ export function usePlayerWindow(
       const pending = session.current;
       if (pending?.automatic && pending.pending) pending.stop.abort();
     };
-  }, [available, allowed, playingWithSound, surface, open, blocked]);
-  return { available, surface, opening, error, blocked, open, close };
+  }, [autoOpen, available, allowed, playingWithSound, surface, open, blocked]);
+  return {
+    available,
+    surface,
+    opening,
+    error,
+    blocked,
+    open,
+    close,
+    autoOpen,
+    changeAutoOpen,
+  };
 }

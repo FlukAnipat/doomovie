@@ -677,11 +677,25 @@ export function LivePlayer({
                     การเล่นเมื่อเปลี่ยนแท็บขึ้นกับเบราว์เซอร์
                   </p>
                   {playerWindow.available && (
-                    <p className="small muted">
-                      ฟังต่อเมื่อพับจอหรือสลับแท็บใน Chrome: กดไอคอนข้างที่อยู่เว็บ เลือก
-                      “การตั้งค่าเว็บไซต์” แล้วตั้ง “เสียง” และ “ป๊อปอัปและการเปลี่ยนเส้นทาง”
-                      เป็น “อนุญาต” จากนั้นโหลดหน้าห้องใหม่
-                    </p>
+                    <>
+                      <label className={styles.autoWindow}>
+                        <input
+                          type="checkbox"
+                          checked={playerWindow.autoOpen}
+                          onChange={(event) =>
+                            playerWindow.changeAutoOpen(
+                              event.currentTarget.checked,
+                            )
+                          }
+                        />
+                        เปิดหน้าต่างเล็กอัตโนมัติเมื่อพับจอหรือสลับแท็บ
+                      </label>
+                      <p className="small muted">
+                        {playerWindow.autoOpen
+                          ? "ใน Chrome กดไอคอนข้างที่อยู่เว็บ เลือก “การตั้งค่าเว็บไซต์” แล้วตั้ง “เสียง” และ “ป๊อปอัปและการเปลี่ยนเส้นทาง” เป็น “อนุญาต” จากนั้นโหลดหน้าห้องใหม่"
+                          : "ตัวเล่นจะอยู่ในหน้าห้อง เพลงที่กำลังเล่นอาจหยุดเมื่อพับจอ และเพลงถัดไปอาจต้องรอให้กลับมาที่ห้อง"}
+                      </p>
+                    </>
                   )}
                   <PlaybackDiagnostics />
                 </details>

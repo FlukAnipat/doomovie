@@ -4,9 +4,20 @@
 
 While YouTube is playing with sound in desktop Chrome, switching tabs or
 minimizing the room requests a small same-site player window. A 350 ms delay
-allows the OS to finish minimizing and cancels brief switches. The requested
-viewport is 240×240 CSS pixels. Chrome may round the actual dimensions.
-The browser decides whether to open it and whether it can play with sound.
+allows the OS to finish minimizing and cancels brief switches. The target is
+the 200×200 CSS pixel minimum. The lower-right popup requests 201px height
+because Windows Chrome rounds it down by a pixel. Native PiP requests 200×200.
+Chrome controls the final size, position and browser frame. A popup can grow
+temporarily to fit an audio or retry button below the video.
+In a headed Windows Chrome check, the official iframe measured 200×200 at
+the original volume, unmuted. A separate shell check measured a 200×232
+viewport with the button and 200×200 again after removing it.
+
+In **ข้อมูลและการใช้งาน**, uncheck **เปิดหน้าต่างเล็กอัตโนมัติเมื่อพับจอหรือสลับแท็บ**
+to keep the player in the room. The preference is local to this browser.
+The manual window button still works. The browser and YouTube decide if an
+existing video continues in a background tab; the app does not start a new
+song in a hidden player or provide audio-only playback.
 
 A top-level same-origin navigation can carry audio permission from a recent
 play click. To allow later switches in Chrome, use the icon beside the address

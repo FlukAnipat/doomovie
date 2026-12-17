@@ -878,6 +878,18 @@
   cursor: pointer;
   padding-block: 5px;
 }
+.autoWindow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--foreground);
+  font-size: 13px;
+  cursor: pointer;
+}
+.autoWindow input {
+  accent-color: var(--primary);
+}
 .playbackDiagnostics {
   margin-top: 12px;
   padding: 10px;
